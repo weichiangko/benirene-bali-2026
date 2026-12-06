@@ -1398,6 +1398,8 @@ a.lk:hover{background:color-mix(in srgb,var(--green) 8%,var(--paper));border-col
 .offbtn[disabled]{cursor:default}
 html.touch .offbtn{height:40px;font-size:var(--fs-button,13px)}
 /* 寬螢幕版（iPad 橫放、加到主畫面）：上方讓出狀態列、下方讓出主畫面橫條；一般瀏覽器兩者都是 0 */
+/* 加到主畫面時 iOS 回報的 100% 高度會少掉底部一截（橫放時露出一條空白），改用整個螢幕高度 */
+@media (display-mode:standalone){html:not(.touch) .app{position:absolute;top:0;left:0;right:0;height:var(--apph,100lvh)}}
 html:not(.touch) .topbar{height:calc(68px + var(--sat));padding-top:var(--sat)}
 html:not(.touch) .scroll{padding-bottom:calc(32px + var(--sab))}
 html:not(.touch) .scroll.cover{padding-bottom:var(--sab)!important}
