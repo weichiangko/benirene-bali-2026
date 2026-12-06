@@ -1117,11 +1117,15 @@ html.touch .hero-cap{bottom:12px;right:16px}
 .cvedit{position:absolute;left:48px;top:24px;display:flex;gap:8px;z-index:2}
 html.touch .cvedit{left:20px;top:calc(80px + env(safe-area-inset-top))}
 .hero.anim .hero-img{animation:heroIn 1.8s cubic-bezier(.2,.7,.2,1) both}
-.hero.anim .hero-txt{animation:rise .9s .15s cubic-bezier(.2,.7,.2,1) both}
+/* 外層只做位移，淡入放在各個子元素（按鈕各自淡入）：外層透明度變化時，iOS 不會畫裡面按鈕的毛玻璃，動畫結束才突然出現 */
+.hero.anim .hero-txt{animation:slideUp .9s .15s cubic-bezier(.2,.7,.2,1) both}
+.hero.anim .hero-txt>:not(.hero-cta),.hero.anim .hero-cta>*{animation:fadeIn .9s .15s cubic-bezier(.2,.7,.2,1) both}
 .hero.anim .hero-side{animation:rise .9s .35s cubic-bezier(.2,.7,.2,1) both}
 @keyframes heroIn{from{transform:scale(1.07)}to{transform:none}}
 @keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.hero.anim .hero-img,.hero.anim .hero-txt,.hero.anim .hero-side{animation:none}}
+@keyframes slideUp{from{transform:translateY(16px)}to{transform:none}}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.hero.anim .hero-img,.hero.anim .hero-txt,.hero.anim .hero-txt>*,.hero.anim .hero-cta>*,.hero.anim .hero-side{animation:none}}
 .cv-intro{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:64px;align-items:end;padding-top:80px}
 .cv-intro:not(:has(.lede)){grid-template-columns:1fr}
 .cv-intro:not(:has(.lede)) .stats{grid-template-columns:repeat(4,1fr)}
