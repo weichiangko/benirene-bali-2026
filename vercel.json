@@ -57,6 +57,14 @@
       "destination": "/api/site?f=llms"
     },
     {
+      "source": "/skill.md",
+      "destination": "/api/site?f=skill"
+    },
+    {
+      "source": "/SKILL.md",
+      "destination": "/api/site?f=skill"
+    },
+    {
       "source": "/install.sh",
       "destination": "/api/site?f=install"
     },
@@ -83,6 +91,12 @@
   ],
   "functions": {
     "api/site.js": {
+      "includeFiles": "docs/**"
+    },
+    "api/mcp.js": {
+      "includeFiles": "docs/**"
+    },
+    "api/tools.js": {
       "includeFiles": "docs/**"
     }
   }

@@ -56,6 +56,14 @@ if has claude; then
   if run claude mcp add --transport http --scope user "$NAME" "$URL" >/dev/null 2>&1; then ok "Claude Code"; else fail "Claude Code（請手動執行：claude mcp add --transport http --scope user $NAME $URL）"; fi
 else SKIP="$SKIP Claude Code、"; fi
 
+# Claude Code 技能：把使用手冊裝成 skill，Claude Code 編輯行程前會自動讀到
+if has claude || [ -d "$HOME/.claude" ]; then
+  SK="$HOME/.claude/skills/$NAME-guide"
+  if [ "${DRY_RUN:-}" = "1" ]; then say "  (dry-run) 下載使用手冊 → $SK/SKILL.md"; ok "Claude Code 使用手冊"
+  elif mkdir -p "$SK" && curl -fsS -m 20 "{{SITE}}/skill.md" -o "$SK/SKILL.md.tmp" && mv "$SK/SKILL.md.tmp" "$SK/SKILL.md"; then ok "Claude Code 使用手冊（$SK）"
+  else rm -f "$SK/SKILL.md.tmp"; fail "Claude Code 使用手冊（可改用 get_guide 工具讀取）"; fi
+fi
+
 # Codex CLI
 if has codex; then
   codex mcp remove "$NAME" >/dev/null 2>&1 || true

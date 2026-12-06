@@ -6,6 +6,7 @@ const { duplicateSite } = require('./_lib/duplicate');
 const { syncRoutes } = require('./_lib/route');
 const ST = require('./_lib/settings');
 const B = require('./_lib/budget');
+const D = require('./_lib/docs');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
@@ -31,6 +32,7 @@ const dayN = { type: 'integer', minimum: 1, description: '第幾天（1 起算�
 
 async function itinerary(a = {}) {
   const r = await T.getItinerary(a);
+  r.guide = '修改前先讀使用手冊：get_guide（或 ' + T.SITE + '/skill.md）';
   if (!a.day) { try { const t = await ST.tripBrief(); r.trip = { title: t.title, travelers: t.travelers, start_date: t.start_date, end_date: t.end_date, theme: t.theme.preset_name, cover: t.link }; } catch (e) { /* 封面設定讀不到不影響行程 */ } }
   return r;
 }
@@ -53,6 +55,7 @@ async function stdFetch({ id }) {
 }
 
 const TOOLS = [
+  ['get_guide', '使用手冊（第一次修改前必讀）：卡片怎麼形成（有位置＝地圖上的一站，沒位置＝過場列）、交通的寫法與地圖線條、新增景點必備的資訊（位置、照片、訂位、必點、雨備、旅費）、分類用語、照片授權、金額格式與完成前的檢查清單。topic 可只讀一節，例如「交通」「4」「照片」。', obj({ topic: str('只讀某一節：節號或關鍵字，例如 3、交通、景點、照片、檢查；不給回傳整份') }), D.getGuide, true],
   ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。', obj({ day: dayN }), itinerary, true],
   ['get_trip', '讀取封面（旅程標題、日期、介紹、封面照片）、行前區塊的標題與說明、目前主題（配色、字體字族與字級、地圖風格），以及可用的主題、顏色欄位、字級欄位。typography_for_destination 是依目前目的地建議的字體，還沒寫進主題。', obj({}), ST.getTrip, true],
   ['update_trip', '修改封面與行前區塊：旅程標題、副標、同行的人、目的地、出發／結束日期（封面倒數用）、介紹文字、封面照片、行前區塊標題與說明、須知分頁開關（國內行程關掉、國外行程打開）。只傳要改的欄位。封面照片可用 cover_from_item（行程中某項目的照片）、cover_image_url（網路圖片或 /api/upload 回傳網址）、cover_image_base64。', obj({
@@ -91,7 +94,7 @@ const TOOLS = [
   }), ST.setIcon],
   ['get_item', '讀取單一項目的完整內容。', obj({ item_id: str('項目 id') }, ['item_id']), T.getItem, true],
   ['search_itinerary', '用關鍵字搜尋所有項目（名稱、說明、餐點、預訂、雨備）。', obj({ query: str('關鍵字') }, ['query']), T.search, true],
-  ['add_place', '在某一天新增景點／餐廳／行程。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。', obj({ day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
+  ['add_place', '在某一天新增景點／餐廳／行程，或新增交通過場列（交通不要給位置）。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。新增景點時照 get_guide 第 4 節補齊照片、訂位、必點、雨備與前後交通。', obj({ day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
   ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）。', obj({ item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
   ['move_item', '把項目在當天的順序往前或往後移一格。', obj({ item_id: str('項目 id'), direction: { type: 'string', enum: ['up', 'down'] } }, ['item_id', 'direction']), T.moveItem],
   ['delete_item', '刪除項目（可用 undo_change 還原）。', obj({ item_id: str('項目 id') }, ['item_id']), T.deleteItem],
@@ -105,13 +108,12 @@ const TOOLS = [
   ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
   ['get_budget', '查看旅費總覽：總計與每人新台幣、已付／待付／預估、各類別小計、未報價與缺匯率的項目，以及每筆費用（含 expense_id）。金額都是依網站設定的匯率約略換算。', obj({}), B.getBudget, true],
-  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。跟某一天有關就給 day，出發前或整趟的（機票、保險、網卡）不給或給 0。', obj({
+  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。', obj({
     expense_id: str('要修改的費用 id；新增時不給'), title: str('名稱，例如「Bambu 晚餐」「來回機票」'),
     category: str('類別：住宿、交通、餐飲、活動、按摩、購物、其他'),
     amount: { type: ['number', 'null'], description: '原幣金額；null 表示未報價' }, currency: str('幣別代碼，例如 TWD、IDR、USD；預設 TWD'),
     tax: { type: 'string', enum: ['included', 'excluded', 'unknown'], description: 'included＝稅服後（含稅與服務費）、excluded＝稅服前（另加稅服）、unknown＝未確認' },
     status: { type: 'string', enum: ['paid', 'due', 'estimate'], description: 'paid＝已付、due＝已確定待付、estimate＝預估' },
-    day: { type: ['integer', 'null'], minimum: 0, description: '第幾天；0 或 null＝出發前・整趟' },
     paid_by: str('誰付的，例如 Ben'), note: str('備註，例如報價來源與日期、[訂單](https://…) 連結'),
   }), B.saveExpense],
   ['delete_expense', '刪除一筆旅費（可用 undo_change 還原）。', obj({ expense_id: str('費用 id') }, ['expense_id']), B.deleteExpense],
@@ -135,6 +137,7 @@ const TOOLS = [
 ];
 const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程';
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
+**修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條、新增景點必須補上照片（附授權）、訂位、必點、雨備與旅費，完成前照手冊的檢查清單自我檢查。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
@@ -144,12 +147,14 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 const INSTRUCTIONS = instructions('旅行行程');
 
 const TITLES = {
+  get_guide: '使用手冊',
   get_itinerary: '查看行程', get_trip: '查看封面與風格', update_trip: '修改封面', set_theme: '設計網站風格', set_icon: '設定網站圖示', get_item: '查看項目', search_itinerary: '搜尋行程',
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
   delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站',
 };
+const GUIDE_URI = 'trip://guide';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const ICON = `${T.SITE}/icon-192.png`;
 const toolList = () => TOOLS.map(([name, description, inputSchema, , ro]) => ({
@@ -171,11 +176,15 @@ async function handle(msg) {
   if (method === 'initialize') {
     let label = '旅行行程';
     try { label = tripLabel(await ST.tripBrief()); } catch (e) { /* 讀不到封面時用通用名稱 */ }
-    return ok({ protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0], capabilities: { tools: { listChanged: false } }, serverInfo: { name: MCP_NAME, title: label, version: '1.2.0', websiteUrl: T.SITE, icons: [{ src: ICON, mimeType: 'image/png', sizes: ['192x192'] }] }, instructions: instructions(label) });
+    return ok({ protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0], capabilities: { tools: { listChanged: false }, resources: { listChanged: false } }, serverInfo: { name: MCP_NAME, title: label, version: '1.2.0', websiteUrl: T.SITE, icons: [{ src: ICON, mimeType: 'image/png', sizes: ['192x192'] }] }, instructions: instructions(label) });
   }
   if (method === 'ping') return ok({});
   if (method === 'tools/list') return ok({ tools: toolList() });
-  if (method === 'resources/list') return ok({ resources: [] });
+  if (method === 'resources/list') return ok({ resources: [{ uri: GUIDE_URI, name: 'guide', title: '使用手冊（修改前必讀）', description: '卡片、交通、景點必備資訊、分類、照片與檢查清單', mimeType: 'text/markdown' }] });
+  if (method === 'resources/read') {
+    if (params.uri !== GUIDE_URI) return { jsonrpc: '2.0', id, error: { code: -32002, message: `Resource not found: ${params.uri}` } };
+    return ok({ contents: [{ uri: GUIDE_URI, mimeType: 'text/markdown', text: await D.guideText() }] });
+  }
   if (method === 'resources/templates/list') return ok({ resourceTemplates: [] });
   if (method === 'prompts/list') return ok({ prompts: [] });
   if (method === 'tools/call') {
@@ -205,7 +214,7 @@ module.exports = async function handler(req, res) {
       for (const k of ['day', 'limit']) if (args[k] !== undefined) args[k] = Number(args[k]);
       try { return res.status(200).json(await t[3](args)); } catch (e) { return res.status(400).json({ error: String(e.message || e) }); }
     }
-    return res.status(200).json({ name: `${MCP_NAME} MCP server`, transport: 'streamable-http', endpoint: `${T.SITE}/api/mcp`, docs: `${T.SITE}/llms.txt`, tools: TOOLS.map(t => t[0]) });
+    return res.status(200).json({ name: `${MCP_NAME} MCP server`, transport: 'streamable-http', endpoint: `${T.SITE}/api/mcp`, docs: `${T.SITE}/llms.txt`, guide: `${T.SITE}/skill.md`, tools: TOOLS.map(t => t[0]) });
   }
   if (req.method === 'DELETE') return res.status(200).end();
   if (req.method !== 'POST') return res.status(405).end();

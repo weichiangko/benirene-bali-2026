@@ -1,6 +1,7 @@
 // 旅費：每筆費用存原幣金額，依 trip.budget 的匯率換算成新台幣（換算邏輯與 dist/app.js 的 twdOf 一致）
 const T = require('./trip');
 const { SITE } = require('./env');
+// 旅費依類別列出、不分天；expenses.day_id 欄位保留但不再使用
 
 const CATS = ['住宿', '交通', '餐飲', '活動', '按摩', '購物', '其他'];
 const STATUS = { paid: '已付', due: '待付', estimate: '預估' };
@@ -20,20 +21,17 @@ function twdOf(e, b) {
 }
 
 async function load() {
-  const [expenses, days, trip] = await Promise.all([
+  const [expenses, trip] = await Promise.all([
     T.rest('expenses?select=*&order=position,id'),
-    T.rest('days?select=id,position,date,title&order=position,id'),
     T.rest('trip?select=budget,travelers'),
   ]);
-  days.forEach((d, i) => { d.number = i + 1; });
-  return { expenses, days, budget: (one(trip) || {}).budget || {} };
+  return { expenses, budget: (one(trip) || {}).budget || {} };
 }
 
-function brief(e, b, days) {
-  const d = days.find(d => d.id === e.day_id);
+function brief(e, b) {
   const t = twdOf(e, b);
   return {
-    id: e.id, title: e.title, category: e.category, day: d ? d.number : null,
+    id: e.id, title: e.title, category: e.category,
     amount: e.amount == null ? null : Number(e.amount), currency: cur(e.currency),
     twd: t == null ? null : round(t),
     ...(e.amount == null ? { quote: '未報價' } : t == null ? { warning: `沒有 ${cur(e.currency)} 的匯率，用 set_budget 設定後才會換算` } : {}),
@@ -41,7 +39,7 @@ function brief(e, b, days) {
   };
 }
 
-function summary({ expenses, days, budget: b }) {
+function summary({ expenses, budget: b }) {
   const rows = expenses.map(e => ({ e, t: twdOf(e, b) }));
   const sum = f => round(rows.filter(f).reduce((s, r) => s + (r.t || 0), 0));
   const total = sum(() => true), people = Number(b.people) || 0;
@@ -59,7 +57,7 @@ function summary({ expenses, days, budget: b }) {
 
 async function getBudget() {
   const all = await load();
-  return { summary: summary(all), expenses: all.expenses.map(e => brief(e, all.budget, all.days)), link: `${SITE}/#prep`, categories: CATS };
+  return { summary: summary(all), expenses: all.expenses.map(e => brief(e, all.budget)), link: `${SITE}/#prep`, categories: CATS };
 }
 
 function num(v, label) {
@@ -78,21 +76,17 @@ async function saveExpense(args) {
   if (args.status !== undefined) { if (!STATUS[args.status]) throw new Error('status 只能是 paid、due、estimate'); p.status = args.status; }
   if (args.paid_by !== undefined) p.paid_by = String(args.paid_by).trim();
   if (args.note !== undefined) p.note = String(args.note).trim();
-  if (args.day !== undefined) {
-    if (args.day === null || +args.day === 0) p.day_id = null;
-    else { const days = await T.rest('days?select=id&order=position,id'); const d = days[Number(args.day) - 1]; if (!d) throw new Error(`沒有第 ${args.day} 天`); p.day_id = d.id; }
-  }
   const all = await load();
   if (args.expense_id) {
     if (!Object.keys(p).length) throw new Error('沒有要修改的欄位');
     const r = one(await T.rest(`expenses?id=eq.${enc(args.expense_id)}`, { method: 'PATCH', body: p, prefer: 'return=representation' }));
     if (!r) throw new Error(`找不到費用 ${args.expense_id}`);
-    return { updated: brief(r, all.budget, all.days) };
+    return { updated: brief(r, all.budget) };
   }
   if (!p.title) throw new Error('新增費用需要 title');
   p.position = all.expenses.length ? Math.max(...all.expenses.map(e => e.position)) + 10 : 0;
   const r = one(await T.rest('expenses', { method: 'POST', body: p, prefer: 'return=representation' }));
-  return { added: brief(r, all.budget, all.days) };
+  return { added: brief(r, all.budget) };
 }
 async function deleteExpense({ expense_id }) {
   const rows = await T.rest(`expenses?id=eq.${enc(expense_id)}`, { method: 'DELETE', prefer: 'return=representation' });

@@ -742,7 +742,9 @@ svg{flex-shrink:0}
 .meta{font-size:var(--fs-label,13px);color:var(--muted)}
 .dh p{margin:0;font-size:var(--fs-body,14px);line-height:1.6}
 .tools{display:flex;gap:6px;flex-wrap:wrap}
-.pill{height:38px;padding:0 14px;border-radius:999px;font-size:var(--fs-button,13px);border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:38px;padding:0 14px;border-radius:999px;font-size:var(--fs-button,13px);border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+.pill .pic{flex:none}
+.pill[hidden]{display:none}
 .pill[aria-pressed=true].rainbtn{border-color:var(--green);background:var(--green);color:var(--paper)}
 .pill[aria-pressed=true].allbtn{border-color:var(--green);background:var(--soft);color:var(--green)}
 
@@ -878,7 +880,16 @@ svg{flex-shrink:0}
 html.touch .topbar{display:none}
 html.touch .stage{display:block}
 html.touch .mapwrap{position:absolute;inset:0}
-html.touch .ov-tl,html.touch .ov-tr,html.touch .curf{display:none}
+html.touch .ov-tl,html.touch .curf{display:none}
+/* 觸控版（參考 Google 地圖）：頂端放日期與動作；地圖操作放在面板上緣右側，跟著面板升降，與左側「下載離線地圖」對稱 */
+html.touch .ov-tr{top:auto;right:12px;bottom:calc(var(--sheet) + 34px);z-index:1040}
+html.touch.cover .ov-tr{display:none}
+/* 面板拉到接近全高時，地圖上的浮動按鈕淡出（不會卡在頂列下面） */
+html.touch .ov-tr,html.touch .leaflet-bottom{transition:opacity .2s}
+html.sheethigh .ov-tr,html.sheethigh .leaflet-bottom{opacity:0;pointer-events:none}
+html.touch .ov-tr #zin,html.touch .ov-tr #zout,html.touch .ov-tr #rainMap{display:none}
+html.touch #fit{width:44px;height:44px;padding:0;gap:0;font-size:0;border:0;box-shadow:0 2px 10px color-mix(in srgb,var(--ink) 14%,transparent)}
+html.touch #fit .pic{width:20px;height:20px}
 html.touch .only-desk{display:none!important}
 html.touch .only-touch{display:flex!important}
 html.touch .leaflet-bottom{bottom:var(--sheet)}
@@ -1156,6 +1167,12 @@ html.touch .pgrid{grid-template-columns:1fr;gap:40px}
 .bkt{display:flex;flex-direction:column;gap:10px;min-width:0}
 .bkt b{font-size:var(--fs-title,14px);font-weight:600}
 .cv-sec .aibox{padding:24px}
+/* 網頁版「工具與紀錄」：AI 與複製網站並排，修改紀錄在下 */
+.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
+.tgrid .dupbox{margin-top:0}
+.tgrid .aibox{height:100%;box-sizing:border-box}
+html.tab .tgrid{grid-template-columns:1fr}
+#tools > #hist summary{font-weight:600}
 
 
 /* ===== 照片相簿（全螢幕，左右滑動／方向鍵） ===== */
@@ -1195,9 +1212,54 @@ html.touch .pcard,html.touch #prepList{scroll-margin-top:calc(84px + env(safe-ar
 [aria-selected=true] .pn{background:color-mix(in srgb,var(--gold) 16%,var(--paper))}
 .ppanel{padding:24px;display:flex;flex-direction:column;gap:16px}
 html.phone .ppanel{padding:16px}
-html.phone .ptabs{padding:6px}
+html.phone .ptabs{padding:6px;gap:2px}
 html.phone .ptabs .pl{display:none}
-html.phone .ptabs [role=tab]{padding:0 10px;font-size:var(--fs-button,13.5px);gap:6px;height:42px}
+/* 手機：行前資料改成三行摘要入口 */
+.pentries{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:24px;overflow:hidden}
+.pent{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto 10px;gap:14px;align-items:center;min-height:76px;padding:14px 16px;cursor:pointer;border-top:1px solid var(--line);-webkit-tap-highlight-color:transparent;transition:background .15s}
+.pent:first-child{border-top:0}
+.pent.nov{grid-template-columns:44px minmax(0,1fr) 10px}
+.pent:active{background:var(--bg)}
+.pent:focus-visible{outline:2px solid var(--gold);outline-offset:-2px}
+.pei{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--green);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums}
+.pei.pring{background:radial-gradient(closest-side,var(--paper) 76%,transparent 78%),conic-gradient(var(--green) calc(var(--p) * 1%),var(--line) 0)}
+.pei.pmini{background:radial-gradient(closest-side,var(--paper) 58%,transparent 60%),var(--mini)}
+.pei.pdoc{background:var(--soft)}
+.pet{display:flex;flex-direction:column;gap:3px;min-width:0}
+.pet b{font-size:15.5px;font-weight:600;color:var(--ink)}
+.pet small{font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pev{font-size:14.5px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.pech{color:var(--muted);font-size:22px;line-height:1}
+/* 手機：底部面板 */
+dialog#ps{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;height:calc(100dvh - env(safe-area-inset-top) - 28px);max-height:none;border:0;padding:0;border-radius:24px 24px 0 0;background:var(--paper);color:var(--ink);box-shadow:0 -12px 40px rgba(0,0,0,.18);overflow:hidden}
+dialog#ps[open]{display:flex;flex-direction:column;animation:psIn .36s cubic-bezier(.2,.8,.2,1)}
+dialog#ps::backdrop{background:color-mix(in srgb,var(--green-d) 45%,transparent);animation:psFade .3s;transition:opacity .24s}
+dialog#ps.closing::backdrop{opacity:0}
+@keyframes psIn{from{transform:translateY(100%)}}
+@keyframes psFade{from{opacity:0}}
+.psh{flex:none;padding:8px 16px 10px;border-bottom:1px solid var(--line);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.psbar{display:block;width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 6px}
+.pshr{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:44px}
+.pshr h2{margin:0;font-family:var(--sans);font-size:17px;font-weight:600;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pshr h2 small{margin-left:10px;font-size:14px;font-weight:600;color:var(--brown);font-variant-numeric:tabular-nums}
+.psx{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.psx:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+dialog#ps .ppanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
+.pent.act .pet b{color:var(--green)}
+.pglabel{margin:0 0 -12px 18px;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
+html.phone .pmore{padding-top:44px}
+.pfoot{padding:0 18px;text-align:center}
+/* 面板裡的 AI／複製網站說明：標題已在面板頂端，拿掉卡片外框 */
+dialog#ps .aibox{border:0;padding:0;background:none;border-radius:0;gap:12px}
+dialog#ps .aibox>h2{display:none}
+dialog#ps .dupbox{margin:0}
+dialog#ps .hlist .hist li{padding:12px 0}
+/* 網頁版：可展開的區塊有最大高度，內容在區塊內捲動 */
+html:not(.phone) .det[open] .dc{max-height:min(60vh,520px);overflow-y:auto;overscroll-behavior:contain}
+/* 襯線字的數字一律用等高數字（Cormorant 預設是舊式數字，會比 $ 和 NT 小） */
+.brand b,.days a .dn,.dh h1,.sec h2,.sheethead h1,.dmenu .dmn,.hero h1,.cd b,.lede,.stats dd,.cv-head h2,.dno,.dtx b,.bkd,.pgd,.edh h2{font-variant-numeric:lining-nums}
+@media (prefers-reduced-motion:reduce){dialog#ps[open],dialog#ps::backdrop{animation:none}}
+html.phone .ptabs [role=tab]{padding:0 8px;font-size:var(--fs-button,13.5px);gap:6px;height:42px}
 .ppanel .prog{display:flex;flex-direction:column;gap:8px}
 .ppanel .checks{display:block;columns:2;column-gap:12px}
 .ppanel .checkw{break-inside:avoid;margin-bottom:10px}
@@ -1231,7 +1293,7 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .bsum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px 24px;align-items:center;padding:20px 22px;border-radius:20px;background:var(--bg)}
 html.touch .bsum{grid-template-columns:1fr;padding:18px}
 .btot small{display:block;font-size:var(--fs-label,12px);font-weight:600;letter-spacing:.16em;color:var(--brown)}
-.btot b{display:block;margin:6px 0 4px;font-family:var(--serif);font-size:38px;font-weight:500;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+.btot b{display:block;margin:6px 0 4px;font-family:var(--serif);font-size:38px;font-weight:500;line-height:1.1;color:var(--ink);font-variant-numeric:lining-nums tabular-nums}
 html.phone .btot b{font-size:32px}
 .btot span{font-size:var(--fs-body,13.5px);color:var(--muted)}
 .bstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
@@ -1241,13 +1303,30 @@ html.phone .btot b{font-size:32px}
 html.phone .bstat{grid-template-columns:1fr;gap:6px}
 html.phone .bstat div{display:flex;justify-content:space-between;align-items:baseline;padding:8px 12px}
 html.phone .bstat dd{margin:0}
-.pgt .pst{color:var(--ink);font-variant-numeric:tabular-nums}
 .bwarn{grid-column:1/-1;margin:0;padding:8px 12px;border-radius:12px;background:var(--warnbg);color:var(--warn);font-size:var(--fs-label,12.5px)}
-.bcats{display:flex;flex-direction:column;gap:10px;padding:0 2px}
-.bcat{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;font-size:var(--fs-body,13.5px)}
-.bcat .bar{height:8px}
-.bcat em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:120px;text-align:right}
-.bcat em small{display:inline-block;min-width:38px;margin-left:6px;color:var(--muted)}
+.bchart{display:grid;grid-template-columns:168px minmax(0,1fr);gap:28px;align-items:center;padding:4px 2px}
+.donut{width:168px;height:168px;display:block}
+.donut .dnk{font-size:10px;fill:var(--muted);font-family:var(--sans)}
+.donut .dnv{font-size:15px;font-weight:600;fill:var(--ink);font-family:var(--sans);font-variant-numeric:tabular-nums}
+.blegend{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.blegend li{display:block}
+.blegend button{all:unset;box-sizing:border-box;display:grid;grid-template-columns:10px minmax(0,1fr) auto 40px;gap:10px;align-items:center;min-height:40px;padding:4px 10px;margin:-4px -10px;width:calc(100% + 20px);border-radius:10px;cursor:pointer;font-variant-numeric:tabular-nums;transition:background .15s,opacity .15s}
+.blegend button:hover{background:var(--bg)}
+.blegend button:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.blegend button[aria-pressed=true]{background:var(--bg)}
+.blegend button[aria-pressed=true] span{font-weight:600}
+.blegend .dim{opacity:.45}
+.blegend span em{font-style:normal;margin-left:8px;font-size:12px;color:var(--muted);font-weight:400}
+.donut circle[data-bcat]{cursor:pointer;transition:stroke-dasharray .4s,opacity .15s}
+.donut circle.dim{opacity:.25}
+.bfilter{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-radius:12px;background:var(--bg);font-size:14px}
+.bfilter .linkbtn{white-space:nowrap;flex:none}
+.blegend i{width:10px;height:10px;border-radius:3px}
+.blegend b{font-weight:600;white-space:nowrap}
+.blegend small{color:var(--muted);text-align:right}
+html.phone .bchart{grid-template-columns:1fr;justify-items:center;gap:18px}
+html.phone .blegend{width:100%}
+@media (prefers-reduced-motion:reduce){.donut circle[data-bcat],.blegend button{transition:none}}
 .exps{display:flex;flex-direction:column;gap:8px}
 .expw{background:var(--bg);border-radius:16px}
 .exp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 14px;align-items:start}
@@ -1341,6 +1420,7 @@ html.tab .toast{top:calc(env(safe-area-inset-top) + 90px)}
 html.picking #map{cursor:crosshair}
 .hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
 .hist li{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.hist li [data-restore]{flex:none;white-space:nowrap}
 .hm{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-body,13px);min-width:0}.hm b{font-size:var(--fs-label,12px);color:var(--brown);font-weight:600}.hm small{color:var(--muted);font-size:var(--fs-label,12px)}
 .sync{color:var(--muted)}
 .addpill{background:var(--green);color:var(--paper);border-color:var(--green);cursor:pointer;font-weight:600}
@@ -1375,6 +1455,16 @@ details.more summary small{font-weight:400;color:var(--muted);font-size:var(--fs
 .duprows li .aiics{margin:3px 0 0;flex:none}
 .duprows b{display:block;color:var(--ink);font-weight:600}
 .aitabs{display:flex;flex-wrap:wrap;gap:6px}
+.aitab{display:inline-flex;align-items:center;min-width:0}
+.aitab .aiics{flex:none}
+.aitab span:not(.aiics){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.aitab .sh{display:none}
+/* 手機：三個等寬的分段按鈕，圖示在上、短名稱在下，不換行也不超出卡片 */
+html.phone .aitabs{width:100%;align-self:stretch;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;flex-wrap:nowrap}
+html.phone .aitab{flex-direction:column;justify-content:center;gap:4px;height:auto;min-height:60px;padding:8px 6px;border-radius:16px;line-height:1.2}
+html.phone .aitab .aiics{margin:0;vertical-align:0}
+html.phone .aitab .lg{display:none}
+html.phone .aitab .sh{display:block}
 .aitab{font:inherit;font-size:var(--fs-button,13px);height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .aitab[aria-selected=true]{background:var(--green);border-color:var(--green);color:var(--paper)}
 .aisteps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px;font-size:var(--fs-body,13.5px);line-height:1.6}
@@ -1402,8 +1492,8 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 <div id="map" role="region" aria-label="行程地圖"></div>
 <button class="mbtn ov ov-tl" id="togglePanel" aria-expanded="true" aria-label="收合行程清單"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#223c35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect id="tpFill" x="3" y="4" width="18" height="16" rx="3" fill="#e8eee5"></rect><path d="M9 4v16"></path></svg></button>
 <div class="ov ov-tr">
-<button class="pill rainbtn" id="rainMap" aria-pressed="false" hidden>雨天 ☂</button>
-<button class="pill" id="fit">全程範圍 ⤢</button>
+<button class="pill rainbtn" id="rainMap" aria-pressed="false" hidden><svg class="pic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6.5a2 2 0 0 1-4 0"/><path d="M12 3v0"/></svg>雨天</button>
+<button class="pill" id="fit" aria-label="全程範圍"><svg class="pic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg>全程範圍</button>
 <button class="mbtn" id="zin" aria-label="放大地圖">+</button>
 <button class="mbtn" id="zout" aria-label="縮小地圖">−</button>
 </div>
@@ -1439,6 +1529,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 <button class="lbnav next" id="lbNext" aria-label="下一張">›</button>
 <div class="lbf"><div><small id="lbI"></small><h3 id="lbT"></h3><p id="lbC"></p></div><a id="lbS" class="chip" target="_blank" rel="noopener noreferrer">照片來源 ↗</a></div>
 </dialog>
+<dialog id="ps" class="psheet" aria-labelledby="psT"></dialog>
 <dialog id="ed" aria-labelledby="edT">
 <form method="dialog" class="edw" novalidate>
 <header class="edh"><h2 id="edT">編輯</h2><button type="button" class="lbx edx" id="edCancel" aria-label="關閉，不儲存">×</button></header>

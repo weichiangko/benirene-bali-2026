@@ -4,6 +4,8 @@
 
 MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
+**修改行程前必讀使用手冊：{{SITE}}/skill.md**（連上 MCP 後也可以呼叫 `get_guide`）。手冊說明卡片怎麼形成、交通怎麼寫、新增景點必須補上的資訊、分類用語與完成前的檢查清單。
+
 ## 1. 先看是不是已經連上
 
 如果你已經有 `{{NAME}}` 的工具（可能顯示為 `get_itinerary`、`{{NAME}}.get_itinerary` 或 `mcp__{{NAME}}__get_itinerary`），直接呼叫 `get_itinerary`，成功就跳到第 3 步。不要重複安裝。
@@ -69,6 +71,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 
 ## 4. 編輯規則
 
+- **第一次修改前先讀使用手冊**：`get_guide`（或 {{SITE}}/skill.md）。以下是摘要，細節以手冊為準。
 - 先用 `get_itinerary`（可加 `day`）取得現況與項目 `id`，再修改。
 - 新增地點用 `add_place`：有 Google 地圖連結就放 `google_maps_url`（名稱與座標自動帶入）；沒有就給 `place_name`。回傳 `approximate: true` 時要提醒使用者確認位置。
 - 有填 `time`（例如 `"19:00"`）就會依時間自動排序，不必再手動調整。
@@ -99,7 +102,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
   - 金額一律記**原幣**（`amount` + `currency`，例如 IDR 1250000），網站依 `set_budget` 的 `rates`（1 單位外幣＝多少新台幣）換算成約新台幣，並顯示匯率與 `rate_date`。設定匯率請用實際查到的數字並給日期。
   - 區分稅服：`tax` 用 `included`（稅服後）、`excluded`（稅服前）或 `unknown`。`surcharge_percent` 有設定時，稅服前的金額會加計後再換算。
   - 還沒有報價的項目不要給 `amount`，網站會標「未報價」；不要估算或捏造金額。`status`：`paid` 已付、`due` 確定待付、`estimate` 預估。
-  - 跟某一天有關的給 `day`；機票、保險、網卡等整趟費用不給 `day`（或給 0），會排在「出發前・整趟」。
+  - 網站依類別（住宿、交通、餐飲、活動、按摩、購物、其他）列出，不分天；名稱寫清楚是哪一筆，例如「Alma Berawa 晚餐（2 人）」。
 - 網站風格：`set_theme`。不要只套預設主題，請依目的地自己設計。配色與字體是同一套決定：看行程目的地的文化、建築、自然，以及國旗或地方的性格（不是只看旗幟的色塊）。
   1. 從目的地的文化、建築、自然色彩與封面照片的色調，挑 1 個主色（深、可放白字）、1 個強調色（地圖路線與重點，要在地圖上醒目）、淺色背景與卡片色。
   2. 字體跟顏色一起挑。`fonts` 要有：
@@ -128,6 +131,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 
 ## 工具一覽
 
+- 使用手冊：`get_guide`（修改前必讀；`topic` 可只讀一節）
 - 讀取：`get_itinerary`、`get_item`、`search_itinerary`、`get_note_section`、`get_trip`、`get_history`、`search`／`fetch`（ChatGPT 標準格式）
 - 封面與風格：`update_trip`、`set_theme`、`set_icon`
 - 行程項目：`add_place`、`update_item`、`move_item`、`delete_item`

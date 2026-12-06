@@ -1,7 +1,7 @@
 -- 旅費：行前區塊的第三個分頁。每筆費用記原幣金額，網站依 trip.budget 的匯率換算成新台幣。
 -- amount 留空＝還沒有報價（不估算）；tax：incl＝稅服後、excl＝稅服前、空白＝未確認
 -- status：paid＝已付、due＝待付、estimate＝預估
--- day_id 留空＝出發前・整趟（機票、保險、網卡等）
+-- day_id 目前沒有使用（旅費依類別列出、不分天）
 create table if not exists expenses(
   id text primary key default ('e-'||substr(md5(random()::text),1,10)),
   position double precision not null default 0,
