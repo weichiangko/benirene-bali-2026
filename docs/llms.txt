@@ -97,6 +97,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 封面：`update_trip`（title、subtitle、travelers、destination、start_date、end_date、intro、封面照片、prep_title、prep_intro）。封面照片可用 `cover_from_item`（行程裡某項目的照片）或 `cover_image_url`（伺服器會下載並存一份）；主體被裁到時調 `cover_focus`，例如 `center 30%`。
 - 行前區塊有三個分頁：「待辦與預訂」（一定有）、「須知」（可開關）和「旅費」。**國外行程**打開須知（`update_trip` 的 `notes_enabled: true`，名稱用 `notes_title`，預設「入境與須知」），寫簽證、入境申報、旅遊稅、海關；**國內行程**通常用 `notes_enabled: false` 關掉，只留待辦與預訂。
 - 須知內容用 `save_note_section`，網站會排成步驟清單：前言一段（可省略）→ 每個步驟一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，不加句號）＋一段內容（每句以「。」結尾，會變成條列點）→ 最後一段只放連結 `[名稱](網址)｜[名稱](網址)`，會變成參考連結按鈕。
+- 卡片內文（`food`、`booking`、`notes_for_day`、`rain_plan`）每個字串一行：`**小標**` 是小標、`- ` 開頭是條列、行首「標籤：」自動加粗。超過兩件事就分組條列，不要寫成一大段。
 - 行前待辦：`add_checklist_item`／`update_checklist_item`／`delete_checklist_item`。標題開頭寫日期（例如「12/30 …」）會自動歸到那一天；訂位、購票也寫成待辦，例如標題「12/29 訂位｜Alma Berawa」、說明寫人數與注意事項並附 `[訂位頁](https://…)` 連結，訂好就勾選完成；整趟通用的（網卡、住宿、保險）不寫日期。說明區塊（簽證、入境、保險等）：`save_note_section`。
 - 旅費：`get_budget` 看總覽（總計、每人、已付／待付／預估、類別小計、未報價與缺匯率的項目）；`save_expense` 新增或修改（給 `expense_id` 為修改）、`delete_expense` 刪除；`set_budget` 設匯率、人數與稅服加計。
   - 金額一律記**原幣**（`amount` + `currency`，例如 IDR 1250000），網站依 `set_budget` 的 `rates`（1 單位外幣＝多少新台幣）換算成約新台幣，並顯示匯率與 `rate_date`。設定匯率請用實際查到的數字並給日期。

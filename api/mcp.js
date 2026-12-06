@@ -19,10 +19,10 @@ const ITEM_PROPS = {
   reserve: str('預訂狀態，例如 "需訂位"、"待購買"、"已訂"。訂好後改成「已訂」或「已購買」。需要訂位／購票的事項請另外用 add_checklist_item 建一則待辦，把連結寫在說明裡'),
   booking_url: str('預訂連結'),
   travel_mode: { type: 'string', enum: ['car', 'boat', 'plane'], description: '從前一個地點到這裡的交通方式：car 開車（預設，地圖沿道路畫實線）、boat 搭船、plane 搭飛機（地圖畫直線虛線）。例如到佩尼達島的快艇碼頭→島上第一站用 boat' },
-  food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每段一個字串' },
-  booking: { type: 'array', items: { type: 'string' }, description: '預訂方式說明，每段一個字串' },
-  notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項' },
-  rain_plan: { type: 'array', items: { type: 'string' }, description: '雨天／延誤的替代方案' },
+  food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串' },
+  booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段' },
+  notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列' },
+  rain_plan: { type: 'array', items: { type: 'string' }, description: '雨天／延誤的替代方案，每行一個字串；多件事用 "- " 條列' },
 };
 const LOC_PROPS = {
   google_maps_url: str('Google 地圖連結（含 maps.app.goo.gl 短網址）。會自動帶入名稱與座標，最推薦'),
@@ -100,7 +100,7 @@ const TOOLS = [
   ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）。', obj({ item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
   ['move_item', '把項目在當天的順序往前或往後移一格。', obj({ item_id: str('項目 id'), direction: { type: 'string', enum: ['up', 'down'] } }, ['item_id', 'direction']), T.moveItem],
   ['delete_item', '刪除項目（可用 undo_change 還原）。', obj({ item_id: str('項目 id') }, ['item_id']), T.deleteItem],
-  ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('當天摘要'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
+  ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
   ['add_day', '在行程最後新增一天。', obj({ date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
   ['delete_day', '刪除整天與其所有項目。破壞性操作，執行前請先向使用者確認。', obj({ day: dayN }, ['day']), T.deleteDay],
   ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ title: str('待辦事項'), detail: str('說明') }, ['title']), T.checklistAdd],
