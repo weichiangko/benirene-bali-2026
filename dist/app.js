@@ -854,7 +854,7 @@ async function boot(){
  let fresh=false;
  if(!raw&&sb&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null}}
  if(!raw){try{raw=await (await fetch('seed.json')).json()}catch(e){raw={days:[],items:[],checks:[],notes:[]}}}
- raw.trip=raw.trip||[];build(raw);relayout();initMap();route();initOffline();
+ raw.trip=raw.trip||[];build(raw);relayout();initMap();route();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
  if(fresh){reroute();migrateLocalChecks();startRealtime();updateStatus();needRoutes()}
  else if(sb&&navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){online=false;updateStatus()}startRealtime()}
  else{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel()}updateStatus()}}

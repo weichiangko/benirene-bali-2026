@@ -16,6 +16,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="description" content="旅行行程：每日路線地圖、景點照片、餐點與預訂方式，可離線使用，也能讓 AI 直接編輯。">
 <title>旅行行程</title>
+<script>/* 第一次畫好前先藏起 HTML 骨架（桌機版排版、預設標題），避免手機打開時閃一下；萬一程式出錯，8 秒後照樣顯示 */document.documentElement.classList.add('booting');setTimeout(function(){document.documentElement.classList.remove('booting')},8000);</script>
 <script>/* 先套用上次的主題，避免載入時閃一下預設配色 */try{var _t=JSON.parse(localStorage.getItem('trip-theme')||'null');if(_t){var _s=document.createElement('style');_s.id='themeVars';_s.textContent=_t.css;document.head.appendChild(_s);if(_t.u){var _l=document.createElement('link');_l.id='themeFonts';_l.rel='stylesheet';_l.href=_t.u;document.head.appendChild(_l)}document.documentElement.dataset.map=_t.map;document.querySelector('meta[name=theme-color]').content=_t.tc}}catch(e){}</script>
 <style>/* required styles */
 
@@ -684,6 +685,13 @@ svg.leaflet-image-layer.leaflet-interactive path {
 :root{--bg:#f5f2ea;--paper:#fffdf8;--ink:#223c35;--muted:#5d6c65;--green:#214f43;--green-d:#163a31;--line:#dce1d6;--soft:#e8eee5;--gold:#a76c3f;--brown:#8a5530;--map:#e4eadd;--ph:#dfe6d8;--warnbg:#f5e8da;--warn:#7d4a24;--dash:#c9b39c;--handle:#b9c1b4;--sel:#a76c3f;--serif:Georgia,'Songti TC','Noto Serif TC',serif;--sans:-apple-system,system-ui,'PingFang TC','Noto Sans TC',sans-serif;--sheet:0px;--sat:env(safe-area-inset-top,0px);--sab:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg)}
+html.booting .app{visibility:hidden}
+/* 開啟畫面：像 App 一樣先顯示網站圖示，第一次畫好後淡出（載入很快時圖示來不及出現，就直接進封面） */
+#splash{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:var(--bg);transition:opacity .3s ease}
+#splash img{width:88px;height:88px;border-radius:22.5%;box-shadow:0 8px 28px rgba(0,0,0,.14);opacity:0;animation:splashIn .4s .1s cubic-bezier(.2,.7,.2,1) forwards}
+@keyframes splashIn{from{opacity:0;transform:scale(.9)}to{opacity:1;transform:none}}
+html:not(.booting) #splash{opacity:0;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#splash img{animation:splashFade .3s .1s forwards}@keyframes splashFade{to{opacity:1}}}
 body{color:var(--ink);font-family:var(--sans);font-size:var(--fs-body,15px);-webkit-font-smoothing:antialiased}
 a{color:var(--green)}a:hover{color:var(--green-d)}
 button{font-family:inherit;cursor:pointer;color:inherit}
@@ -1540,6 +1548,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 </style>
 </head>
 <body>
+<div id="splash" aria-hidden="true"><img src="apple-touch-icon.png" alt="" width="88" height="88"></div>
 <div class="app">
 <header class="topbar">
 <a class="brand" href="#d1"><b>旅行行程</b><small></small></a>
