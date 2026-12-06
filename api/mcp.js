@@ -53,7 +53,7 @@ async function stdFetch({ id }) {
 
 const TOOLS = [
   ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。', obj({ day: dayN }), itinerary, true],
-  ['get_trip', '讀取封面（旅程標題、日期、介紹、封面照片）、行前區塊的標題與說明、目前主題（配色、字體、地圖風格），以及可用的主題與顏色欄位。', obj({}), ST.getTrip, true],
+  ['get_trip', '讀取封面（旅程標題、日期、介紹、封面照片）、行前區塊的標題與說明、目前主題（配色、字體字族與字級、地圖風格），以及可用的主題、顏色欄位、字級欄位。typography_for_destination 是依目前目的地建議的字體，還沒寫進主題。', obj({}), ST.getTrip, true],
   ['update_trip', '修改封面與行前區塊：旅程標題、副標、同行的人、目的地、出發／結束日期（封面倒數用）、介紹文字、封面照片、行前區塊標題與說明、須知分頁開關（國內行程關掉、國外行程打開）。只傳要改的欄位。封面照片可用 cover_from_item（行程中某項目的照片）、cover_image_url（網路圖片或 /api/upload 回傳網址）、cover_image_base64。', obj({
     title: str('封面大標題，例如「峇里島跨年」'), subtitle: str('封面副標，一句話'), travelers: str('同行的人，例如「Ben & Irene」'), destination: str('目的地英文，例如「Bali, Indonesia」，顯示在封面小字'),
     start_date: str('出發日期 YYYY-MM-DD'), end_date: str('回程日期 YYYY-MM-DD'), intro: str('封面介紹文字（2–3 句）'),
@@ -64,11 +64,17 @@ const TOOLS = [
     notes_enabled: { type: 'boolean', description: '行前區塊要不要顯示「須知」分頁。出國行程用 true（簽證、入境申報、旅遊稅、海關等）；國內行程通常不需要，用 false，只留「待辦與預訂」' },
     notes_title: str('須知分頁的名稱，預設「入境與須知」；例如日本可用「入境與須知」，國內長途可用「出發須知」'),
   }), ST.updateTrip],
-  ['set_theme', '設計整個網站的主題（配色、字體、地圖底圖與色調），所有人立即看到。規劃新目的地或使用者想換風格時，請依目的地文化與封面照片自己設計一套主題：傳完整的 colors（全部欄位）、fonts（標題與內文各一個 Google Fonts 字體）、map_style 加上 map 細調（底圖、飽和、亮度、染色等，讓地圖色調跟主題一致），並取個 name（例如「羅馬・大理石與赭紅」）。preset 只是起點範例，不必只用預設。回傳 contrast_warnings 時請修正顏色再呼叫一次。', obj({
+  ['set_theme', '設計整個網站的主題（配色、字體字族與字級、地圖底圖與色調），所有人立即看到。規劃新目的地時，字體要跟配色一樣依目的地的文化來挑，不要只改顏色：fonts 要有標題與內文（Google Fonts 英文名稱，中文會自動用蘋方／Noto／微軟正黑體），以及 sizes（body 約 15、label 與 button 至少 14）。可先看 get_trip 的 typography_for_destination。傳完整的 colors、fonts、map_style 與 map 細調，並取個 name。preset 只是起點。回傳 contrast_warnings 或 readability_warnings 時請修正再呼叫一次。', obj({
     name: str('這套主題的名稱，例如「羅馬・大理石與赭紅」'),
     preset: { type: 'string', enum: Object.keys(THEMES.PRESETS), description: '起點範例（會清除先前的自訂）：' + Object.entries(THEMES.PRESETS).map(([k, p]) => `${k}＝${p.name}`).join('；') },
     colors: { type: 'object', additionalProperties: false, properties: Object.fromEntries(Object.entries(THEMES.COLOR_KEYS).map(([k, d]) => [k, { type: 'string', description: `${d}。#RRGGBB；空字串表示回到起點範例的顏色` }])), description: '配色。background／surface 用淺色（文字是深色）；primary 要夠深（按鈕上的字是 surface 色）；accent 用來畫地圖路線與重點，要在地圖上醒目；map 是地圖底色與手機狀態列色' },
-    fonts: { type: 'object', additionalProperties: false, properties: { display: str('標題字體（Google Fonts 英文名稱），例如 Playfair Display、Cinzel、Cormorant Garamond、Noto Serif TC'), display_kind: { type: 'string', enum: ['serif', 'sans'], description: '標題字體是襯線或無襯線（中文字會用對應的宋體或黑體）' }, body: str('內文字體，例如 Inter、DM Sans；system-sans 為裝置字體（最快）'), body_kind: { type: 'string', enum: ['serif', 'sans'] } } },
+    fonts: { type: 'object', additionalProperties: false, description: '字體。標題與內文各一個字族，再加上字級。沒傳的字級維持舊版大小。網站是繁體中文：西文字體沒有中文字形時會自動接上蘋方、Noto Serif TC、Noto Sans TC、微軟正黑體。', properties: {
+      display: str('標題字體（Google Fonts 英文名稱），例如 Playfair Display、Libre Baskerville、Cormorant Garamond、Noto Serif TC；或 system-serif'),
+      display_kind: { type: 'string', enum: ['serif', 'sans'], description: '標題是襯線或無襯線。中文會用對應的宋體或黑體' },
+      body: str('內文字體，例如 Source Sans 3、DM Sans、Noto Sans TC；system-sans 為裝置字體（蘋方／微軟正黑體，中文最清楚）'),
+      body_kind: { type: 'string', enum: ['serif', 'sans'], description: '內文是襯線或無襯線' },
+      sizes: { type: 'object', additionalProperties: false, description: '字級，單位 px。標籤 label 與按鈕 button 至少 14，內文 body 約 15。不傳的項目維持各元素原本的大小；空字串表示回到起點範例的字級。', properties: Object.fromEntries(Object.entries(THEMES.SIZE_KEYS).map(([k, [d, lo, hi]]) => [k, { type: 'number', minimum: lo, maximum: hi, description: `${d}（${lo}～${hi}）` }])) },
+    } },
     map_style: { type: 'string', enum: Object.keys(THEMES.MAP_STYLES), description: '地圖風格起點（換風格會清掉先前的 map 細調）：' + Object.entries(THEMES.MAP_STYLES).map(([k, v]) => `${k}＝${v.name}`).join('、') },
     map: { type: 'object', additionalProperties: false, description: '地圖細調。地圖色調是主題的一部分：每個 preset 都內建搭配好的地圖色調，只改顏色時地圖會自動跟著主題色；要微調才傳這裡，逐項覆蓋，傳空字串表示回到預設。建議依目的地與主題色調整：例如海島用 ocean 或 tint 藍綠、古城用 vintage 或 sepia、極簡主題用 light_gray＋tint accent（雙色）。', properties: {
       base: { type: 'string', enum: Object.keys(THEMES.MAP_BASES), description: '底圖：' + Object.entries(THEMES.MAP_BASES).map(([k, v]) => `${k}＝${v.name}`).join('、') },
@@ -115,7 +121,7 @@ const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' '
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
-規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片的色調自己設計配色、字體與地圖風格。取代現有行程前先跟使用者確認。
+規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
 使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。`;

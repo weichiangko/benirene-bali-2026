@@ -6,7 +6,7 @@ https://benirene-bali-2026.vercel.app
 
 ## 結構
 
-- `dist/`：靜態網站。`app.js` 主程式、`themes.js` 主題（配色、字體、地圖底圖與色調）、`sw.js` 離線快取、`seed.json` 範本行程。
+- `dist/`：靜態網站。`app.js` 主程式、`themes.js` 主題（配色、字體字族與字級、地圖底圖與色調）、`sw.js` 離線快取、`seed.json` 範本行程。字級寫在 `trip.theme.fonts.sizes`；沒寫的舊行程維持原本字級。複製網站時會依目的地建議一組字體（見 `docs/llms.txt`）。
 - `docs/`：依部署環境產生的文字範本（`{{SITE}}` 等變數換成這個網站的網址與旅程名稱），由 `api/site.js` 提供：`/ai`（`llms.txt`，給 AI 的說明）、`/install.sh`、`/duplicate`（複製網站的步驟）、`/manifest.webmanifest`；`/config.js` 也由它依環境變數產生。
 - `api/`：Vercel 函式。
   - `mcp.js`：MCP 伺服器（`/mcp`，Streamable HTTP，免登入），Claude 聊天、ChatGPT、Grok Bot、Claude Code、Codex 等都能接。包含 `duplicate_site` 工具。

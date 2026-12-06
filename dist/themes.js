@@ -1,5 +1,6 @@
-/* 網站主題：配色、字體、地圖風格。網頁（window.TRIP_THEMES）與 MCP 伺服器（require）共用同一份。
- * 主題存在資料庫 trip.theme：{ preset, name, colors:{…}, fonts:{…}, map_style, map:{ base, saturation, …, tint } }，只需寫要覆蓋的項目。 */
+/* 網站主題：配色、字體（字族與字級）、地圖風格。網頁（window.TRIP_THEMES）與 MCP 伺服器（require）共用同一份。
+ * 主題存在資料庫 trip.theme：{ preset, name, colors:{…}, fonts:{ display, body, display_kind, body_kind, sizes:{…} }, map_style, map:{…} }，只需寫要覆蓋的項目。
+ * 沒寫 fonts.sizes 的舊行程維持原本的字級（各元素 CSS 裡的預設 px）；有寫的才覆蓋。 */
 (function (root) {
   // 每個顏色欄位的用途（給 AI 與編輯表單看）
   var COLOR_KEYS = {
@@ -72,9 +73,10 @@
 
   var PRESETS = {
     bali: {
-      name: '峇里島・熱帶文化', description: '森林綠＋陶土棕，古典襯線標題，溫潤的米色紙感',
+      name: '峇里島・熱帶文化', description: '森林綠＋陶土棕，古典襯線標題，溫潤的米色紙感。標題 Cormorant Garamond（中文落到宋體），內文系統黑體；標籤 14px、按鈕與內文 15px',
       colors: { background: '#f5f2ea', surface: '#fffdf8', text: '#223c35', muted: '#5d6c65', primary: '#214f43', primary_dark: '#163a31', accent: '#a76c3f', accent_dark: '#8a5530', border: '#dce1d6', soft: '#e8eee5', map: '#e4eadd', photo_bg: '#dfe6d8', warn_bg: '#f5e8da', warn: '#7d4a24', dash: '#c9b39c', handle: '#b9c1b4' },
-      fonts: { display: 'Cormorant Garamond', display_kind: 'serif', body: 'system-sans', body_kind: 'sans' },
+      // 字族維持原本的搭配（高對比襯線＋系統黑體，中文靠備援）。字級是可讀性修正：沒寫 sizes 的其他主題不會套用。
+      fonts: { display: 'Cormorant Garamond', display_kind: 'serif', body: 'system-sans', body_kind: 'sans', sizes: { body: 15, label: 14, button: 15 } },
       map_style: 'natural',
       map: { base: 'street', saturation: 10, brightness: 110, contrast: 90, tint: 'primary', tint_strength: 7 },
     },
@@ -110,6 +112,58 @@
 
   var HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
   var FONT = /^[A-Za-z0-9 \-]{2,48}$/;
+  // 字級（px）。沒設定的鍵不輸出 CSS 變數，畫面維持各元素原本的大小。
+  // [說明, 最小, 最大]。label／button 至少 14，body 約 15（下限 14，低於 15 會警告）。
+  var SIZE_KEYS = {
+    body: ['內文與段落', 14, 24],
+    label: ['標籤、眉題、時間註記、說明小字', 14, 22],
+    button: ['按鈕、膠囊、分頁', 14, 24],
+    title: ['項目標題', 14, 32],
+    heading: ['區塊標題', 16, 64],
+    display: ['頁面大標題（電腦）', 20, 96],
+    display_touch: ['頁面大標題（手機、平板）', 18, 48],
+  };
+  var SIZE_VAR = {
+    body: '--fs-body', label: '--fs-label', button: '--fs-button', title: '--fs-title',
+    heading: '--fs-heading', display: '--fs-display', display_touch: '--fs-display-touch',
+  };
+  // 跟配色一樣，依目的地的氣質挑字，而不是只套一個預設。每個字體都要能顯示繁體中文：
+  // 西文字體沒有中文字形時，stack() 會接上蘋方／Noto／微軟正黑體（見 FALLBACK）。
+  var READABLE_SIZES = { body: 15, label: 14, button: 15 };
+  var FONT_PLACES = [
+    { keys: ['bali', 'indonesia', 'ubud', '峇里'], display: 'Cormorant Garamond', display_kind: 'serif', body: 'system-sans', body_kind: 'sans', why: '峇里島用高對比襯線標題（廟宇石刻與旅遊雜誌的感覺），內文用系統黑體，繁體中文最清楚。' },
+    { keys: ['turkey', 'turkiye', 'istanbul', 'cappadocia', 'anatolia', '土耳其'], display: 'Libre Baskerville', display_kind: 'serif', body: 'Source Sans 3', body_kind: 'sans', why: '土耳其行程常以大地赭褐為主色（卡帕多奇亞、奧斯曼），標題用溫暖的文學襯線，內文用易讀黑體。' },
+    { keys: ['united kingdom', 'britain', 'england', 'scotland', 'wales', 'london', 'uk', '英國'], display: 'Playfair Display', display_kind: 'serif', body: 'Libre Franklin', body_kind: 'sans', why: '英國用旗幟的藍、黑或紅當主色時，標題配高對比英式襯線，內文配俐落黑體。' },
+    { keys: ['japan', 'kyoto', 'tokyo', 'osaka', '日本', '京都'], display: 'Shippori Mincho', display_kind: 'serif', body: 'system-sans', body_kind: 'sans', why: '日本用明朝標題，內文用系統黑體（中文會落到蘋方或 Noto Sans TC）。' },
+    { keys: ['italy', 'rome', 'roma', 'florence', 'venice', '義大利', '羅馬'], display: 'Cormorant Garamond', display_kind: 'serif', body: 'DM Sans', body_kind: 'sans', why: '義大利用旅誌襯線標題，像大理石與舊印刷。' },
+    { keys: ['greece', 'athens', 'santorini', '希臘'], display: 'DM Serif Display', display_kind: 'serif', body: 'DM Sans', body_kind: 'sans', why: '希臘用現代襯線，配愛琴海的藍白。' },
+    { keys: ['france', 'paris', '法國', '巴黎'], display: 'Cormorant Garamond', display_kind: 'serif', body: 'DM Sans', body_kind: 'sans', why: '法國用古典襯線標題。' },
+    { keys: ['iceland', 'norway', 'sweden', 'denmark', 'finland', 'nordic', '冰島', '挪威'], display: 'Inter Tight', display_kind: 'sans', body: 'Inter', body_kind: 'sans', why: '北歐用無襯線，冷而乾淨。' },
+    { keys: ['taiwan', 'taipei', '台灣', '臺灣', '台北', '臺北'], display: 'Noto Serif TC', display_kind: 'serif', body: 'Noto Sans TC', body_kind: 'sans', why: '台灣標題與內文都用繁體中文網頁字體。' },
+  ];
+  var FONT_DEFAULT = { display: 'Cormorant Garamond', display_kind: 'serif', body: 'Noto Sans TC', body_kind: 'sans', why: '沒有對上已知地區：標題用旅誌襯線（中文自動落到 Noto Serif TC），內文用 Noto Sans TC，繁體中文一定看得清楚。請再依目的地的建築、文字傳統與封面照片換一組。' };
+  var CJK_NOTE = '網站內容是繁體中文。西文 Google Fonts 沒有中文字時，標題會依序用 Songti TC、Noto Serif TC，內文會依序用蘋方（PingFang TC）、Noto Sans TC、微軟正黑體。襯線標題會一併載入 Noto Serif TC，給沒有內建宋體的手機。不要選只有簡體、或完全沒有中文備援的字體。';
+  function placeHit(text, keys) {
+    var i, k, re;
+    for (i = 0; i < keys.length; i++) {
+      k = keys[i];
+      if (/[a-z]/i.test(k)) {
+        re = new RegExp('(?:^|[^a-z0-9])' + k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?:[^a-z0-9]|$)', 'i');
+        if (re.test(text)) return true;
+      } else if (String(text).toLowerCase().indexOf(k.toLowerCase()) >= 0) return true;
+    }
+    return false;
+  }
+  function suggestFonts(text) {
+    var raw = String(text || ''), i, hit = null;
+    for (i = 0; i < FONT_PLACES.length; i++) if (placeHit(raw, FONT_PLACES[i].keys)) { hit = FONT_PLACES[i]; break; }
+    if (!hit) hit = FONT_DEFAULT;
+    return {
+      fonts: { display: hit.display, display_kind: hit.display_kind, body: hit.body, body_kind: hit.body_kind, sizes: { body: READABLE_SIZES.body, label: READABLE_SIZES.label, button: READABLE_SIZES.button } },
+      why: hit.why,
+      cjk: CJK_NOTE,
+    };
+  }
 
   // 合併預設主題與自訂覆蓋，回傳完整主題
   function resolve(theme) {
@@ -123,7 +177,16 @@
       display_kind: f.display_kind === 'sans' || f.display_kind === 'serif' ? f.display_kind : (FONT.test(f.display || '') ? 'serif' : bf.display_kind),
       body: FONT.test(f.body || '') ? f.body : bf.body,
       body_kind: f.body_kind === 'serif' || f.body_kind === 'sans' ? f.body_kind : (FONT.test(f.body || '') ? 'sans' : bf.body_kind),
+      sizes: {},
     };
+    // 字級：這次覆寫 > 起點範例。兩邊都沒寫的鍵留空，CSS 就維持舊版大小。
+    var fsizes = f.sizes || {}, bsizes = bf.sizes || {}, sk;
+    for (sk in SIZE_KEYS) {
+      var raw = fsizes[sk] != null && fsizes[sk] !== '' ? fsizes[sk] : bsizes[sk];
+      if (raw == null || raw === '') continue;
+      var sn = +raw;
+      if (!isNaN(sn)) fonts.sizes[sk] = Math.round(sn * 10) / 10;
+    }
     // 地圖色調是主題的一部分：map 細調 ＞ 主題內建的地圖色調（沒換 map_style 時）＞ map_style 起點 ＞ 預設值
     var style = MAP_STYLES[theme.map_style] ? theme.map_style : base.map_style, st = MAP_STYLES[style], mo = theme.map || {}, m = { style: style };
     var pm = style === base.map_style ? (base.map || {}) : {};
@@ -182,6 +245,18 @@
         if (v !== 'serif' && v !== 'sans') throw new Error(k + ' 只能是 serif 或 sans');
         out.fonts[k] = v;
       });
+      if (input.fonts.sizes) {
+        out.fonts.sizes = out.fonts.sizes || {};
+        for (var sk in input.fonts.sizes) {
+          if (!SIZE_KEYS[sk]) throw new Error('沒有這個字級：' + sk + '。可用：' + Object.keys(SIZE_KEYS).join('、'));
+          var sv = input.fonts.sizes[sk];
+          if (sv === null || sv === '') { delete out.fonts.sizes[sk]; continue; }
+          var sn = Number(sv), range = SIZE_KEYS[sk];
+          if (!isFinite(sn) || sn < range[1] || sn > range[2]) throw new Error('fonts.sizes.' + sk + ' 要在 ' + range[1] + '～' + range[2] + ' px（' + range[0] + '）');
+          out.fonts.sizes[sk] = Math.round(sn * 10) / 10;
+        }
+        if (!Object.keys(out.fonts.sizes).length) delete out.fonts.sizes;
+      }
     }
     if (input.map_style != null) {
       if (!MAP_STYLES[input.map_style]) throw new Error('map_style 只能是：' + Object.keys(MAP_STYLES).join('、'));
@@ -222,6 +297,13 @@
       .forEach(function (p) { var r = contrast(c[p[0]], c[p[1]]); if (r < p[2]) w.push((p[3] || (p[0] + ' 在 ' + p[1] + ' 上')) + '對比 ' + r.toFixed(1) + '，建議至少 ' + p[2]); });
     return w;
   }
+  function checkType(t) {
+    var s = (t.fonts && t.fonts.sizes) || {}, w = [];
+    if (s.body != null && s.body < 15) w.push('body 是 ' + s.body + 'px，內文建議約 15px');
+    if (s.label != null && s.label < 14) w.push('label 是 ' + s.label + 'px，標籤至少 14px');
+    if (s.button != null && s.button < 14) w.push('button 是 ' + s.button + 'px，按鈕至少 14px');
+    return w;
+  }
 
   // 地圖的 CSS filter 與圖磚網址（網頁用）
   function mapFilter(m) {
@@ -238,7 +320,7 @@
     var b = MAP_BASES[m.base] || MAP_BASES.street, u = function (l) { return ESRI + l + '/MapServer/tile/{z}/{y}/{x}'; };
     return { base: b.layers.map(u), labels: b.labels ? u(b.labels) : '', max: b.max };
   }
-  var api = { PRESETS: PRESETS, COLOR_KEYS: COLOR_KEYS, CSS_VAR: CSS_VAR, MAP_STYLES: MAP_STYLES, MAP_BASES: MAP_BASES, MAP_ADJUST: MAP_ADJUST, mapFilter: mapFilter, tileLayers: tileLayers, resolve: resolve, stack: stack, fontsUrl: fontsUrl, clean: clean, check: check, contrast: contrast };
+  var api = { PRESETS: PRESETS, COLOR_KEYS: COLOR_KEYS, CSS_VAR: CSS_VAR, SIZE_KEYS: SIZE_KEYS, SIZE_VAR: SIZE_VAR, CJK_NOTE: CJK_NOTE, MAP_STYLES: MAP_STYLES, MAP_BASES: MAP_BASES, MAP_ADJUST: MAP_ADJUST, mapFilter: mapFilter, tileLayers: tileLayers, resolve: resolve, stack: stack, fontsUrl: fontsUrl, suggestFonts: suggestFonts, clean: clean, check: check, checkType: checkType, contrast: contrast };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TRIP_THEMES = api;
 })(this);
