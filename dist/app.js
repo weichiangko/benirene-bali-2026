@@ -721,9 +721,13 @@ function migrateLocalChecks(){const old=lsGet('bali-prep-v1');if(!old||lsGet('ba
  const todo=raw.checks.filter(c=>saved[c.id]&&!c.done);lsSet('bali-prep-migrated','1');if(todo.length&&sb)Promise.all(todo.map(c=>sb.from('checks').update({done:true}).eq('id',c.id))).then(()=>refresh(0)).catch(()=>{})}
 async function boot(){
  try{const c=lsGet(CACHE_KEY);if(c)raw=JSON.parse(c)}catch(e){}
+ // 沒有快取（第一次打開）時先等正式資料，不要先畫範本 seed.json 的舊封面再跳成真的；讀不到才用範本
+ let fresh=false;
+ if(!raw&&sb&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null}}
  if(!raw){try{raw=await (await fetch('seed.json')).json()}catch(e){raw={days:[],items:[],checks:[],notes:[]}}}
  raw.trip=raw.trip||[];build(raw);relayout();initMap();route();initOffline();
- if(sb&&navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){online=false;updateStatus()}startRealtime()}
+ if(fresh){reroute();migrateLocalChecks();startRealtime();updateStatus();needRoutes()}
+ else if(sb&&navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){online=false;updateStatus()}startRealtime()}
  else{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel()}updateStatus()}}
 boot();
 
