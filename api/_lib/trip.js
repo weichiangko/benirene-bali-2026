@@ -285,7 +285,7 @@ async function undoChange({ history_id }) {
 }
 
 module.exports = {
-  SITE, tripCenter, getItinerary, getItem, search, addPlace, updateItem, moveItem, updateDay, addDay, deleteDay,
+  rest, SITE, tripCenter, getItinerary, getItem, search, addPlace, updateItem, moveItem, updateDay, addDay, deleteDay,
   deleteItem: ({ item_id }) => deleteRow('items', item_id, '項目'),
   checklistAdd, checklistUpdate, checklistDelete: ({ check_id }) => deleteRow('checks', check_id, '待辦'),
   getNote, saveNote, deleteNote: ({ note_id }) => deleteRow('notes', note_id, '說明區塊'),

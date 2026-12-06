@@ -89,12 +89,17 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 
 ## 封面、行前資料與網站風格
 
-網站第一頁是「封面＋行前資料」（`#prep`，沒有地圖）：封面照片、旅程標題、出發倒數、旅程一覽、出發前待辦（含訂位、購票）、入境須知。
+網站第一頁是「封面＋行前資料」（`#prep`，沒有地圖）：封面照片、旅程標題、出發倒數、旅程一覽、出發前待辦（含訂位、購票）、入境須知、旅費。
 
 - 封面：`update_trip`（title、subtitle、travelers、destination、start_date、end_date、intro、封面照片、prep_title、prep_intro）。封面照片可用 `cover_from_item`（行程裡某項目的照片）或 `cover_image_url`（伺服器會下載並存一份）；主體被裁到時調 `cover_focus`，例如 `center 30%`。
-- 行前區塊有兩個分頁：「待辦與預訂」（一定有）和「須知」（可開關）。**國外行程**打開須知（`update_trip` 的 `notes_enabled: true`，名稱用 `notes_title`，預設「入境與須知」），寫簽證、入境申報、旅遊稅、海關；**國內行程**通常用 `notes_enabled: false` 關掉，只留待辦與預訂。
+- 行前區塊有三個分頁：「待辦與預訂」（一定有）、「須知」（可開關）和「旅費」。**國外行程**打開須知（`update_trip` 的 `notes_enabled: true`，名稱用 `notes_title`，預設「入境與須知」），寫簽證、入境申報、旅遊稅、海關；**國內行程**通常用 `notes_enabled: false` 關掉，只留待辦與預訂。
 - 須知內容用 `save_note_section`，網站會排成步驟清單：前言一段（可省略）→ 每個步驟一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，不加句號）＋一段內容（每句以「。」結尾，會變成條列點）→ 最後一段只放連結 `[名稱](網址)｜[名稱](網址)`，會變成參考連結按鈕。
 - 行前待辦：`add_checklist_item`／`update_checklist_item`／`delete_checklist_item`。標題開頭寫日期（例如「12/30 …」）會自動歸到那一天；訂位、購票也寫成待辦，例如標題「12/29 訂位｜Alma Berawa」、說明寫人數與注意事項並附 `[訂位頁](https://…)` 連結，訂好就勾選完成；整趟通用的（網卡、住宿、保險）不寫日期。說明區塊（簽證、入境、保險等）：`save_note_section`。
+- 旅費：`get_budget` 看總覽（總計、每人、已付／待付／預估、類別小計、未報價與缺匯率的項目）；`save_expense` 新增或修改（給 `expense_id` 為修改）、`delete_expense` 刪除；`set_budget` 設匯率、人數與稅服加計。
+  - 金額一律記**原幣**（`amount` + `currency`，例如 IDR 1250000），網站依 `set_budget` 的 `rates`（1 單位外幣＝多少新台幣）換算成約新台幣，並顯示匯率與 `rate_date`。設定匯率請用實際查到的數字並給日期。
+  - 區分稅服：`tax` 用 `included`（稅服後）、`excluded`（稅服前）或 `unknown`。`surcharge_percent` 有設定時，稅服前的金額會加計後再換算。
+  - 還沒有報價的項目不要給 `amount`，網站會標「未報價」；不要估算或捏造金額。`status`：`paid` 已付、`due` 確定待付、`estimate` 預估。
+  - 跟某一天有關的給 `day`；機票、保險、網卡等整趟費用不給 `day`（或給 0），會排在「出發前・整趟」。
 - 網站風格：`set_theme`。不要只套預設主題，請依目的地自己設計。配色與字體是同一套決定：看行程目的地的文化、建築、自然，以及國旗或地方的性格（不是只看旗幟的色塊）。
   1. 從目的地的文化、建築、自然色彩與封面照片的色調，挑 1 個主色（深、可放白字）、1 個強調色（地圖路線與重點，要在地圖上醒目）、淺色背景與卡片色。
   2. 字體跟顏色一起挑。`fonts` 要有：
@@ -118,7 +123,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 3. 照片：**每一天都要有照片**：封面「旅程一覽」的每日卡片會用當天項目的第 1 張照片，沒有照片就是一塊空白。替每天最有代表性的景點用 `add_photo` 加一張有授權的照片（Wikimedia Commons 最方便：`image_url` 用 `https://commons.wikimedia.org/wiki/Special:FilePath/<檔名>?width=1600`，填 `credit`（作者／授權，例如「Wikimedia / CC BY-SA 4.0」）與 `source`（檔案頁網址））；不要用沒有授權的圖片。copy 的話，範本裡和新目的地無關的照片要一起換掉或刪除。最後用 `get_itinerary` 檢查每天至少有一個項目 `photos` 不是空的。
 4. `update_trip` 改封面：標題、日期、介紹，選一張最能代表這趟旅程的照片當封面。
 5. `set_theme` 依上面的方法設計這個目的地的風格。
-6. 用 `add_checklist_item`、`save_note_section` 補上簽證、交通卡、預訂等行前準備。
+6. 用 `add_checklist_item`、`save_note_section` 補上簽證、交通卡、預訂等行前準備；使用者有預算或報價時用 `set_budget`、`save_expense` 記進旅費。
 7. 回報網址，請使用者打開看看。
 
 ## 工具一覽
@@ -130,6 +135,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 日程：`update_day`、`add_day`、`delete_day`
 - 行前待辦：`add_checklist_item`、`update_checklist_item`、`delete_checklist_item`
 - 說明區塊：`save_note_section`、`delete_note_section`
+- 旅費：`get_budget`、`save_expense`、`delete_expense`、`set_budget`
 - 還原：`undo_change`
 
 網站：`#prep` 為封面與行前資料（首頁），`#d1`、`#d2`… 為各天，`#<項目 id>` 直達單一項目。

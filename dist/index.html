@@ -1227,6 +1227,44 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .pgl{display:flex;flex-direction:column;gap:8px}
 .pgk{font-size:var(--fs-label,11.5px);font-weight:600;letter-spacing:.16em;color:var(--brown)}
 
+/* 旅費：總計、類別、依天分組的費用 */
+.bsum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px 24px;align-items:center;padding:20px 22px;border-radius:20px;background:var(--bg)}
+html.touch .bsum{grid-template-columns:1fr;padding:18px}
+.btot small{display:block;font-size:var(--fs-label,12px);font-weight:600;letter-spacing:.16em;color:var(--brown)}
+.btot b{display:block;margin:6px 0 4px;font-family:var(--serif);font-size:38px;font-weight:500;line-height:1.1;color:var(--ink);font-variant-numeric:tabular-nums}
+html.phone .btot b{font-size:32px}
+.btot span{font-size:var(--fs-body,13.5px);color:var(--muted)}
+.bstat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0}
+.bstat div{padding:10px 12px;border-radius:14px;background:var(--paper);min-width:0}
+.bstat dt{font-size:var(--fs-label,12px);color:var(--muted)}
+.bstat dd{margin:2px 0 0;font-size:var(--fs-title,14px);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.phone .bstat{grid-template-columns:1fr;gap:6px}
+html.phone .bstat div{display:flex;justify-content:space-between;align-items:baseline;padding:8px 12px}
+html.phone .bstat dd{margin:0}
+.pgt .pst{color:var(--ink);font-variant-numeric:tabular-nums}
+.bwarn{grid-column:1/-1;margin:0;padding:8px 12px;border-radius:12px;background:var(--warnbg);color:var(--warn);font-size:var(--fs-label,12.5px)}
+.bcats{display:flex;flex-direction:column;gap:10px;padding:0 2px}
+.bcat{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:12px;align-items:center;font-size:var(--fs-body,13.5px)}
+.bcat .bar{height:8px}
+.bcat em{font-style:normal;font-variant-numeric:tabular-nums;white-space:nowrap;min-width:120px;text-align:right}
+.bcat em small{display:inline-block;min-width:38px;margin-left:6px;color:var(--muted)}
+.exps{display:flex;flex-direction:column;gap:8px}
+.expw{background:var(--bg);border-radius:16px}
+.exp{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 14px;align-items:start}
+.exp>div>b{font-size:var(--fs-title,14px);font-weight:600;line-height:1.4}
+.exp .em{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:4px;font-size:var(--fs-label,12px);color:var(--muted)}
+.exp .em i{font-style:normal;opacity:.6}
+.exp .ea{text-align:right;font-variant-numeric:tabular-nums}
+.exp .ea b{display:block;font-size:var(--fs-title,14px);font-weight:600;white-space:nowrap}
+.exp .ea small{display:block;margin-top:2px;font-size:var(--fs-label,12px);color:var(--muted);white-space:nowrap}
+.exp .nq{color:var(--warn)}
+.exp .en{grid-column:1/-1;font-size:var(--fs-label,12.5px);line-height:1.6;color:var(--muted);word-break:break-word}
+.est{padding:1px 8px;border-radius:999px;background:var(--soft);color:var(--green);font-weight:600}
+.est.paid{background:var(--green);color:var(--paper)}
+.est.estimate{background:transparent;box-shadow:inset 0 0 0 1px var(--dash);color:var(--muted)}
+.expw .ebar{padding:0 14px 12px}
+.bfx .linkbtn{margin-left:4px}
+
 /* 待辦裡的連結：小按鈕，顯示網站名稱 */
 a.lk{display:inline-flex;align-items:center;gap:3px;margin:1px 2px;padding:1px 9px 2px;border-radius:999px;border:1px solid color-mix(in srgb,var(--green) 28%,transparent);background:var(--paper);color:var(--green)!important;font-size:var(--fs-button,12px);font-weight:600;line-height:1.6;text-decoration:none!important;white-space:nowrap;vertical-align:1px;transition:background .15s,border-color .15s}
 a.lk span{font-size:var(--fs-label,11px);opacity:.75}

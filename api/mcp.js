@@ -5,6 +5,7 @@ const { MCP_NAME } = require('./_lib/env');
 const { duplicateSite } = require('./_lib/duplicate');
 const { syncRoutes } = require('./_lib/route');
 const ST = require('./_lib/settings');
+const B = require('./_lib/budget');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
@@ -103,6 +104,21 @@ const TOOLS = [
   ['get_note_section', '讀取行前說明區塊（例如簽證與入境）的內容。', obj({ note_id: str('區塊 id') }, ['note_id']), T.getNote, true],
   ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
+  ['get_budget', '查看旅費總覽：總計與每人新台幣、已付／待付／預估、各類別小計、未報價與缺匯率的項目，以及每筆費用（含 expense_id）。金額都是依網站設定的匯率約略換算。', obj({}), B.getBudget, true],
+  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。跟某一天有關就給 day，出發前或整趟的（機票、保險、網卡）不給或給 0。', obj({
+    expense_id: str('要修改的費用 id；新增時不給'), title: str('名稱，例如「Bambu 晚餐」「來回機票」'),
+    category: str('類別：住宿、交通、餐飲、活動、按摩、購物、其他'),
+    amount: { type: ['number', 'null'], description: '原幣金額；null 表示未報價' }, currency: str('幣別代碼，例如 TWD、IDR、USD；預設 TWD'),
+    tax: { type: 'string', enum: ['included', 'excluded', 'unknown'], description: 'included＝稅服後（含稅與服務費）、excluded＝稅服前（另加稅服）、unknown＝未確認' },
+    status: { type: 'string', enum: ['paid', 'due', 'estimate'], description: 'paid＝已付、due＝已確定待付、estimate＝預估' },
+    day: { type: ['integer', 'null'], minimum: 0, description: '第幾天；0 或 null＝出發前・整趟' },
+    paid_by: str('誰付的，例如 Ben'), note: str('備註，例如報價來源與日期、[訂單](https://…) 連結'),
+  }), B.saveExpense],
+  ['delete_expense', '刪除一筆旅費（可用 undo_change 還原）。', obj({ expense_id: str('費用 id') }, ['expense_id']), B.deleteExpense],
+  ['set_budget', '設定旅費的匯率與人數。rates 是「1 單位外幣＝多少新台幣」，例如 {"IDR": 0.00196, "USD": 32.4}，設定時請一併給 rate_date（匯率查詢日期，YYYY-MM-DD），並使用實際查到的匯率；給 null 移除某幣別。people 用來算每人金額。surcharge_percent 是稅服前金額要加計的百分比（例如峇里島餐廳常見的 ++ 標示），留空則不加。', obj({
+    rates: { type: 'object', additionalProperties: { type: ['number', 'null'] }, description: '幣別 → 新台幣匯率' }, rate_date: str('匯率日期 YYYY-MM-DD'),
+    people: { type: ['integer', 'null'], minimum: 1, description: '分攤人數' }, surcharge_percent: { type: ['number', 'null'], minimum: 0, description: '稅服前金額加計 %；null 表示不加' },
+  }), B.setBudget],
   ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
   ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
   ['remove_photo', '從項目移除一張照片（可用 undo_change 還原）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1 } }, ['item_id', 'index']), T.removePhoto],
@@ -120,7 +136,7 @@ const TOOLS = [
 const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程';
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
-網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
+網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
@@ -131,7 +147,7 @@ const TITLES = {
   get_itinerary: '查看行程', get_trip: '查看封面與風格', update_trip: '修改封面', set_theme: '設計網站風格', set_icon: '設定網站圖示', get_item: '查看項目', search_itinerary: '搜尋行程',
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
-  delete_note_section: '刪除說明區塊', add_photo: '新增照片', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
+  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站',
 };
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];

@@ -13,8 +13,9 @@ const ORIGIN=location.protocol==='file:'?(CFG.site||''):location.origin;
 const API=location.protocol==='file:'?ORIGIN:'';
 const sb=window.supabase&&CFG.url?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false}}):null;
 const CACHE_KEY='bali-trip-v2';
-const TABLES=['days','items','checks','notes','trip'];
-let raw=null,data={days:[],extras:[],checks:[],trip:null},synced=null,online=navigator.onLine;
+const TABLES=['days','items','checks','notes','trip','expenses'];
+const OPTIONAL=new Set(['expenses']); // 舊資料庫還沒有這張表時當成空的
+let raw=null,data={days:[],extras:[],checks:[],expenses:[],trip:null},synced=null,online=navigator.onLine;
 // 沒有資料庫設定時的封面預設值（資料庫 trip 表為準）
 const DEFAULT_TRIP={id:'main',title:'峇里島跨年',subtitle:'8 天 7 夜 · 烏布森林、火山日出、佩尼達島與海邊跨年',travelers:'Ben & Irene',destination:'Bali, Indonesia',start_date:'2026-12-26',end_date:'2027-01-02',intro:'',cover_image:'img/87c7e2e1df829e99.webp',cover_caption:'Mount Batur 火山日出',cover_focus:'center 45%',prep_title:'行前資料與預訂清單',notes_enabled:true,notes_title:'入境與須知',prep_intro:'勾選和內容都會同步給所有看這個網站的人；店家是否接受預約，以實際確認信為準。',theme:{preset:'bali'}};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
@@ -39,7 +40,7 @@ function build(r){
   const g=d.row.route_geometry;d.routeGeometry=g&&d.row.route_sig&&d.row.route_sig===pinSig(d)?g:null});
  const trip={...DEFAULT_TRIP,...((r.trip&&r.trip[0])||{})};
  const stamps=[...r.days,...r.items,...r.checks,...r.notes,...(r.trip||[])].map(x=>x.updated_at).filter(Boolean).sort();
- data={days,extras:[...r.notes].sort(byPos),checks:[...r.checks].sort(byPos),trip,updated:stamps[stamps.length-1]||null};applyTheme(trip.theme)}
+ data={days,extras:[...r.notes].sort(byPos),checks:[...r.checks].sort(byPos),expenses:[...(r.expenses||[])].sort(byPos),trip,updated:stamps[stamps.length-1]||null};applyTheme(trip.theme)}
 
 /* ---------- 主題：配色、字體（字族與字級）、地圖風格（themes.js；存在 trip.theme） ---------- */
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -58,8 +59,8 @@ function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T
 async function fetchRemote(){
  if(!sb)throw new Error('no-client');
  const res=await Promise.all(TABLES.map(t=>sb.from(t).select('*')));
- const bad=res.find(r=>r.error);if(bad)throw bad.error;
- const r={};TABLES.forEach((t,i)=>r[t]=res[i].data);return r}
+ const bad=res.find((r,i)=>r.error&&!OPTIONAL.has(TABLES[i]));if(bad)throw bad.error;
+ const r={};TABLES.forEach((t,i)=>r[t]=res[i].data||[]);return r}
 function cacheRaw(){lsSet(CACHE_KEY,JSON.stringify(raw))}
 let refT=null,refBusy=false;
 function refresh(delay=250){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400);return}refBusy=true;try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild()}catch(e){if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
@@ -69,7 +70,7 @@ function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type
 function rebuild(){build(raw);if(S.day>data.days.length)S.day=data.days.length||0;const d=day();if(d&&S.sel&&!d.items.some(x=>x.id===S.sel))S.sel=null;renderChrome();renderPanel();drawMap();updateStatus();needRoutes()}
 
 /* ---------- 狀態 ---------- */
-const S={ptab:lsGet('bali-ptab')==='notes'?'notes':'prep',aiTab:'claude',day:1,sel:null,open:new Set(),all:false,rain:false,panel:true,snap:null,search:false,edit:lsGet('bali-edit')==='1',picking:null};
+const S={ptab:['notes','budget'].includes(lsGet('bali-ptab'))?lsGet('bali-ptab'):'prep',aiTab:'claude',day:1,sel:null,open:new Set(),all:false,rain:false,panel:true,snap:null,search:false,edit:lsGet('bali-edit')==='1',picking:null};
 let map,overlay,markers={},drag=null;
 const mqDesk=matchMedia('(min-width:1100px)'),mqPhone=matchMedia('(max-width:699px)');
 const L_=()=>mqDesk.matches?'desk':mqPhone.matches?'phone':'tab';
@@ -173,6 +174,40 @@ const ckSort=C=>[...C].sort((a,b)=>(a.done-b.done)||(ckDate(a)-ckDate(b))||(a.po
 // 每天挑一張代表照片：優先景點、餐廳（略過交通、航班）
 const photoScore=x=>{const t=plain(x.type);return /景點|市集|海灘/.test(t)?3:/跨年|晚餐|音療/.test(t)?2.5:/早餐|住宿|休息|交通|退房|機場|入住|航|行程|按摩/.test(t)?0:2};
 function dayPhotos(){const used=new Set();return data.days.map(d=>{const c=d.items.filter(x=>x.photos&&x.photos[0]&&x.photos[0].image).sort((a,b)=>photoScore(b)-photoScore(a));const x=c.find(x=>!used.has(x.photos[0].image))||c[0];if(!x)return null;used.add(x.photos[0].image);return x.photos[0]})}
+/* ---------- 旅費：原幣金額 × 匯率（trip.budget）＝約新台幣；與 api/_lib/budget.js 的 twdOf 一致 ---------- */
+const CUR=c=>String(c||'TWD').trim().toUpperCase();
+const ECATS=['住宿','交通','餐飲','活動','按摩','購物','其他'];
+const EST={paid:'已付',due:'待付',estimate:'預估'},ETAX={incl:'稅服後',excl:'稅服前'};
+const CURN={TWD:'新台幣',IDR:'印尼盾',USD:'美元',JPY:'日圓',EUR:'歐元',SGD:'新加坡幣',AUD:'澳幣'};
+const bset=()=>((data.trip||{}).budget)||{};
+const noAmt=e=>e.amount==null||e.amount==='';
+function twdOf(e,b=bset()){if(noAmt(e))return null;const c=CUR(e.currency),rate=c==='TWD'?1:Number((b.rates||{})[c]);if(!rate)return null;let v=Number(e.amount)*rate;if(e.tax==='excl'&&Number(b.surcharge)>0)v*=1+Number(b.surcharge)/100;return v}
+const nt=n=>'NT$'+Math.round(n).toLocaleString('en-US');
+const ntS=n=>n>=10000?'NT$'+String(+(n/10000).toFixed(n>=100000?0:1))+' 萬':nt(n);
+const amtF=(n,c)=>CUR(c)+' '+Number(n).toLocaleString('en-US',{maximumFractionDigits:2});
+function budgetSum(){const b=bset(),rows=data.expenses.map(e=>({e,t:twdOf(e,b)}));const s=f=>rows.filter(f).reduce((a,r)=>a+(r.t||0),0);
+ const cats={};rows.forEach(r=>{if(r.t!=null){const k=r.e.category||'其他';cats[k]=(cats[k]||0)+r.t}});
+ return{b,rows,total:s(()=>true),paid:s(r=>r.e.status==='paid'),due:s(r=>r.e.status==='due'),est:s(r=>r.e.status==='estimate'),cats:Object.entries(cats).sort((a,c)=>c[1]-a[1]),noQuote:rows.filter(r=>noAmt(r.e)).length,noRate:[...new Set(rows.filter(r=>r.t==null&&!noAmt(r.e)).map(r=>CUR(r.e.currency)))],people:+b.people||0}}
+const rateTxt=(c,r)=>r<0.01?`${c} 10,000 ≈ NT$${+(r*1e4).toFixed(2)}`:`1 ${c} ≈ NT$${+r.toFixed(4)}`;
+function budgetHtml(bud){const{b,rows}=bud,ed=S.edit;
+ const expHtml=({e,t})=>{const c=CUR(e.currency);
+  const meta=[`<span class="est ${esc(e.status)}">${EST[e.status]||esc(e.status)}</span>`,esc(e.category||'其他'),ETAX[e.tax]||'稅服未確認',e.paid_by?esc(e.paid_by)+' 付':''].filter(Boolean).join('<i aria-hidden="true">·</i>');
+  const amt=noAmt(e)?'<b class="nq">未報價</b>':t==null?`<b>${esc(amtF(e.amount,c))}</b><small class="nq">缺 ${esc(c)} 匯率</small>`:`<b>${c==='TWD'&&e.tax!=='excl'?'':'約 '}${nt(t)}</b>${c!=='TWD'?`<small>${esc(amtF(e.amount,c))}</small>`:e.tax==='excl'&&+b.surcharge>0?`<small>稅服前 ${esc(amtF(e.amount,c))}</small>`:''}`;
+  return `<div class="expw"><div class="exp"><div><b>${esc(e.title)}</b><span class="em">${meta}</span></div><div class="ea">${amt}</div>${e.note?`<div class="en">${linkify(e.note)}</div>`:''}</div>${ed?`<div class="ebar"><button type="button" class="ebtn" data-editexp="${esc(e.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delexp="${esc(e.id)}">刪除</button></div>`:''}</div>`};
+ const grp=(label,title,sub,list,dayId)=>{const tot=list.reduce((a,r)=>a+(r.t||0),0);const st=list.length?(tot?'小計 '+nt(tot):'未計入總額'):'';return `<div class="pg"><div class="pgh"><span class="pgd">${label}</span><span class="pgt"><b>${title}</b>${sub?`<small>${sub}</small>`:''}${st?`<small class="pst">${st}</small>`:''}</span></div><div class="pgb">${list.length?`<div class="exps">${list.map(expHtml).join('')}</div>`:''}${ed?`<button type="button" class="addbtn sm" data-addexp="${dayId??''}">＋ ${dayId?'在這天新增費用':'新增整趟費用'}</button>`:''}</div></div>`};
+ const general=rows.filter(r=>r.e.day_id==null||!data.days.some(d=>d.id===r.e.day_id));
+ const groups=[general.length||ed?grp('出發前','整趟旅程','機票、保險、網卡等',general,null):'',...data.days.map(d=>{const list=rows.filter(r=>r.e.day_id===d.id);return list.length||ed?grp('D'+d.idx,esc(d.title),esc(d.date),list,d.id):''})].join('');
+ const rates=Object.entries(b.rates||{}).filter(([,r])=>+r>0);
+ const warn=[bud.noQuote?bud.noQuote+' 項未報價':'',bud.noRate.length?`缺 ${bud.noRate.join('、')} 匯率的項目`:''].filter(Boolean);
+ const fx=`<p class="foot bfx">${rates.length?`匯率：${rates.map(([c,r])=>rateTxt(c,+r)).join('；')}${b.rate_date?`（${esc(String(b.rate_date).replace(/-/g,'/'))} 查詢）`:'（未註明日期）'}。`:'還沒有設定外幣匯率，外幣金額不會計入總額。'}${+b.surcharge>0?`稅服前的金額已加計 ${+b.surcharge}% 稅與服務費。`:''}新台幣金額為約略換算，實際以付款時的匯率與帳單為準。${ed?' <button type="button" class="linkbtn" data-editbudget>設定匯率與人數</button>':''}</p>`;
+ if(!rows.length&&!ed)return `<p class="simple">還沒有記錄旅費。按「編輯」就能新增，或請 AI 用 save_expense 記錄；外幣記原幣金額，網站會依匯率換算新台幣。</p>${fx}`;
+ const max=bud.cats.length?bud.cats[0][1]:0;
+ return `<div class="bsum"><div class="btot"><small>旅費總計</small><b>${bud.total?'約 '+nt(bud.total):'—'}</b><span>${bud.people>1&&bud.total?`每人約 ${nt(bud.total/bud.people)}（${bud.people} 人分攤）`:rows.length+' 筆費用'}</span></div>
+ <dl class="bstat"><div><dt>已付</dt><dd>${nt(bud.paid)}</dd></div><div><dt>待付</dt><dd>${nt(bud.due)}</dd></div><div><dt>預估</dt><dd>${nt(bud.est)}</dd></div></dl>
+ ${warn.length?`<p class="bwarn">${warn.join('、')}，沒有計入總額。</p>`:''}</div>
+ ${bud.cats.length?`<div class="bcats" role="list" aria-label="各類別花費">${bud.cats.map(([k,v])=>`<div class="bcat" role="listitem"><span>${esc(k)}</span><span class="bar"><i style="width:${max?Math.max(2,v/max*100):0}%"></i></span><em>${nt(v)}<small>${bud.total?Math.round(v/bud.total*100):0}%</small></em></div>`).join('')}</div>`:''}
+ ${ed?'<button type="button" class="addbtn" data-addexp="">＋ 新增費用</button>':''}
+ <div class="pgs">${groups}</div>${fx}`}
 function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filter(c=>c.done).length,pct=C.length?Math.round(done/C.length*100):0,ph=tripPhase(),s=pd(t.start_date),e=pd(t.end_date);
  const nights=s&&e?Math.round((e-s)/864e5):null,len=nights!=null?`${nights+1} 天 ${nights} 夜`:`${N()} 天`;
  const range=s?`${fmtD(s)}${e?' — '+fmtD(e):''}`:'';
@@ -183,7 +218,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>✎ 編輯封面</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">早餐｜${esc(d.breakfast)}</span>`:''}</span></a>`}).join('');
  const ckHtml=c=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(c.title)}</strong><small>${linkify(c.detail)}</small></span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
- const notesOn=t.notes_enabled!==false,tab=notesOn?S.ptab:'prep';
+ const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" ${data.extras.length===1?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">刪除</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
  const dayOf=c=>{const m=plain(c.title).match(/(\d{1,2})\/(\d{1,2})/);if(!m)return null;return data.days.find(d=>plain(d.date).startsWith(`${+m[1]}/${+m[2]}`))||null};
@@ -202,12 +237,14 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>旅程一覽</h2><p>${len} · 點選任一天看路線地圖與每站細節</p></div><div class="dgrid">${cards}</div>${S.edit?'<button type="button" class="addbtn" data-addday>＋ 新增一天</button>':''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||'行前資料與預訂清單')}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  <div class="pcard">
-  ${notesOn?`<div class="ptabs" role="tablist" aria-label="行前資料">
-   <button type="button" role="tab" id="pt-prep" aria-controls="pp" aria-selected="${S.ptab==='prep'}" data-ptab="prep">待辦與預訂<span class="pn">${done}/${C.length}</span></button>
-   <button type="button" role="tab" id="pt-notes" aria-controls="pp" aria-selected="${S.ptab==='notes'}" data-ptab="notes"><span>${esc(t.notes_title||'入境與須知')}</span><span class="pn">${data.extras.length}</span></button>
-  </div>`:''}
-  <div class="ppanel" id="pp" ${notesOn?`role="tabpanel" aria-labelledby="pt-${tab}"`:''}>
+  <div class="ptabs" role="tablist" aria-label="行前資料">
+   <button type="button" role="tab" id="pt-prep" aria-controls="pp" aria-selected="${tab==='prep'}" data-ptab="prep">待辦與預訂<span class="pn">${done}/${C.length}</span></button>
+   ${notesOn?`<button type="button" role="tab" id="pt-notes" aria-controls="pp" aria-selected="${tab==='notes'}" data-ptab="notes"><span>${esc(t.notes_title||'入境與須知')}</span><span class="pn">${data.extras.length}</span></button>`:''}
+   <button type="button" role="tab" id="pt-budget" aria-controls="pp" aria-selected="${tab==='budget'}" data-ptab="budget">旅費${bud.total?`<span class="pn pl">${ntS(bud.total)}</span>`:''}</button>
+  </div>
+  <div class="ppanel" id="pp" role="tabpanel" aria-labelledby="pt-${tab}">
   ${tab==='prep'?`<div class="prog"><span id="progT">已確認 ${done} / ${C.length} 項 · 依日期排列，完成的排在每組最後</span><div class="bar"><i id="progB" style="width:${pct}%"></i></div></div>${S.edit?'<button type="button" class="addbtn" data-addcheck="">＋ 新增待辦</button>':''}<div class="pgs">${groups||'<p class="simple">還沒有待辦或預訂。</p>'}</div><p class="foot">預訂入口會開啟店家或票券的官方頁面；出發前請再核對最新規定。</p>`
+  :tab==='budget'?budgetHtml(bud)
   :`<div class="notes">${notes||'<p class="simple">還沒有說明區塊。</p>'}</div>${S.edit?'<button type="button" class="addbtn" data-addnote>＋ 新增說明區塊</button>':''}`}
   </div>
  </div>
@@ -409,7 +446,7 @@ function field(f,v){const id='f_'+f.k,hint=f.hint?`<small class="fh">${f.hint}</
  if(f.type==='area')return `<label class="fl" for="${id}"><span>${f.label}</span>${hint}<textarea id="${id}" name="${f.k}" rows="${f.rows||3}" placeholder="${esc(f.ph||'')}">${esc(v)}</textarea></label>`;
  if(f.type==='select')return `<label class="fl" for="${id}"><span>${f.label}</span>${hint}<select id="${id}" name="${f.k}">${f.options.map(([val,t])=>`<option value="${esc(val)}" ${String(val)===String(v)?'selected':''}>${esc(t)}</option>`).join('')}</select></label>`;
  if(f.type==='loc')return `<div class="fl"><label for="${id}"><span>${f.label}</span></label>${hint}<div class="locrow"><input id="${id}" name="${f.k}" value="${esc(v)}" placeholder="例：-8.5069, 115.2625" inputmode="decimal" autocomplete="off"><button type="button" class="ebtn" data-pick-map>在地圖上點選</button><button type="button" class="ebtn ic" data-clear-loc aria-label="清除位置">✕</button></div><small class="fh" id="locMsg"></small></div>`;
- return `<label class="fl" for="${id}"><span>${f.label}</span>${hint}<input id="${id}" name="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph||'')}" autocomplete="off" ${f.type==='url'?'inputmode="url"':''} ${f.type==='date'?'type="date"':''}></label>`}
+ return `<label class="fl" for="${id}"><span>${f.label}</span>${hint}<input id="${id}" name="${f.k}" value="${esc(v)}" placeholder="${esc(f.ph||'')}" autocomplete="off" ${f.type==='url'?'inputmode="url"':f.type==='num'?'inputmode="decimal"':''} ${f.type==='date'?'type="date"':''}></label>`}
 const dayOpts=()=>data.days.map(d=>[d.id,`DAY ${pad(d.idx)} · ${plain(d.date)} · ${plain(d.title)}`]);
 const LINKHINT='每行一段。連結可寫成 [顯示文字](https://網址)，或直接貼網址。';
 const FORMS={
@@ -451,9 +488,33 @@ const FORMS={
   toForm:r=>{const has=coverOpts().some(o=>o[0]===r.cover_image);return{...r,start_date:r.start_date||'',end_date:r.end_date||'',cover_pick:has?r.cover_image:'',cover_url:has?'':r.cover_image}},
   fromForm:(f,r)=>({...r,id:'main',title:f.title.trim(),subtitle:f.subtitle.trim(),travelers:f.travelers.trim(),destination:f.destination.trim(),start_date:f.start_date||null,end_date:f.end_date||null,intro:f.intro.trim(),cover_image:f.cover_url.trim()||f.cover_pick,cover_caption:f.cover_caption.trim(),cover_focus:f.cover_focus||'center',prep_title:f.prep_title.trim(),prep_intro:f.prep_intro.trim()}),
   check:f=>!f.title.trim()?'請填旅程標題':f.start_date&&f.end_date&&f.end_date<f.start_date?'回程日期不能早於出發日期':''},
+ expense:{title:r=>r.id?'編輯費用':'新增費用',fields:[
+  {k:'title',label:'名稱',ph:'例：Bambu 晚餐、來回機票'},
+  {k:'amount',label:'金額（原幣）',type:'num',ph:'還沒有報價就留空',hint:'留空會標示「未報價」，不計入總額；不要填估不準的數字'},
+  {k:'currency',label:'幣別',type:'select',options:()=>curOpts()},
+  {k:'tax',label:'稅與服務費',type:'select',options:[['incl','稅服後（已含稅與服務費）'],['excl','稅服前（另加稅服，例如標 ++）'],['','未確認']]},
+  {k:'status',label:'狀態',type:'select',options:[['estimate','預估'],['due','已確定，待付'],['paid','已付']]},
+  {k:'category',label:'類別',type:'select',options:()=>catOpts()},
+  {k:'day_id',label:'日期',type:'select',options:()=>[['','出發前・整趟'],...dayOpts()]},
+  {k:'paid_by',label:'誰付的',ph:'例：Ben'},
+  {k:'note',label:'備註',type:'area',rows:2,hint:'報價來源與日期、訂單連結。連結可寫成 [顯示文字](https://網址)，或直接貼網址。'}],
+  toForm:r=>({...r,amount:r.amount??'',currency:CUR(r.currency),day_id:r.day_id??'',paid_by:r.paid_by||'',note:r.note||''}),
+  fromForm:(f,r)=>({...r,title:f.title.trim(),category:f.category||'其他',amount:f.amount.trim()===''?null:Number(f.amount.replace(/[,\s]/g,'')),currency:CUR(f.currency),tax:f.tax,status:f.status,day_id:f.day_id?+f.day_id:null,paid_by:f.paid_by.trim(),note:f.note.trim()}),
+  check:f=>!f.title.trim()?'請填名稱':f.amount.trim()&&!(Number(f.amount.replace(/[,\s]/g,''))>=0)?'金額要是數字（還沒有報價就留空）':''},
+ budget:{title:()=>'匯率與人數',fields:[
+  {k:'rates',label:'匯率（1 單位外幣＝多少新台幣）',type:'area',rows:3,ph:'IDR=0.00196',hint:'每行一個幣別，例如 IDR=0.00196；請填實際查到的匯率'},
+  {k:'rate_date',label:'匯率查詢日期',type:'date'},
+  {k:'people',label:'分攤人數',type:'num',ph:'例：2',hint:'用來算每人金額'},
+  {k:'surcharge',label:'稅服前金額加計 %',type:'num',ph:'留空則不加',hint:'標「稅服前」的費用會加上這個百分比再換算'}],
+  toForm:r=>{const b=r.budget||{};return{people:b.people??'',rates:Object.entries(b.rates||{}).map(([k,v])=>k+'='+v).join('\n'),rate_date:b.rate_date||'',surcharge:b.surcharge??''}},
+  fromForm:(f,r)=>{const rates={};f.rates.split('\n').forEach(l=>{const m=l.trim().match(RATE_RE);if(m&&CUR(m[1])!=='TWD')rates[CUR(m[1])]=Number(m[2].replace(/,/g,''))});return{...r,id:'main',budget:{...(r.budget||{}),rates,rate_date:f.rate_date||'',people:f.people.trim()?Math.max(1,Math.round(+f.people)):null,surcharge:f.surcharge.trim()?Number(f.surcharge):null}}},
+  check:f=>{const bad=f.rates.split('\n').map(l=>l.trim()).filter(l=>l&&!(RATE_RE.test(l)&&Number(l.match(RATE_RE)[2].replace(/,/g,''))>0));return bad.length?'看不懂這行匯率：'+bad[0]+'（格式 IDR=0.00196）':f.people.trim()&&!(+f.people>=1)?'人數要是 1 以上的數字':f.surcharge.trim()&&!(Number(f.surcharge)>=0)?'加計 % 要是數字':''}},
  note:{title:r=>r.id?'編輯說明區塊':'新增說明區塊',fields:[{k:'title',label:'標題'},{k:'paragraphs',label:'內容',type:'area',rows:10,hint:LINKHINT}],
   toForm:r=>({...r,paragraphs:linesOut(r.paragraphs)}),fromForm:(f,r)=>({...r,title:f.title.trim(),paragraphs:linesIn(f.paragraphs)}),check:f=>f.title.trim()?'':'請填標題'}};
-const TBL={item:'items',day:'days',check:'checks',note:'notes',trip:'trip'};
+const TBL={item:'items',day:'days',check:'checks',note:'notes',trip:'trip',expense:'expenses',budget:'trip'};
+const RATE_RE=/^([A-Za-z]{3})\s*[=:＝：]\s*([\d.,]+)$/;
+const catOpts=()=>{const c=[...ECATS];data.expenses.forEach(e=>{if(e.category&&!c.includes(e.category))c.push(e.category)});return c.map(x=>[x,x])};
+const curOpts=()=>{const c=['TWD',...Object.keys(bset().rates||{}),'IDR','USD'];data.expenses.forEach(e=>c.push(CUR(e.currency)));return[...new Set(c)].map(x=>[x,CURN[x]?x+' '+CURN[x]:x])};
 function coverOpts(){const seen=new Set(),o=[['','不使用照片（純色封面）']];data.days.forEach(d=>d.items.forEach(x=>(x.photos||[]).forEach(p=>{if(p.image&&!seen.has(p.image)){seen.add(p.image);o.push([p.image,`D${d.idx} · ${plain(p.title||x.ttl)}`])}})));const cur=(data.trip||{}).cover_image;if(cur&&!seen.has(cur)&&!/^https?:/.test(cur))o.push([cur,'目前的封面照片']);return o}
 function focusOpts(){const o=[['center','置中'],['center 30%','偏上'],['center 70%','偏下'],['center top','最上方'],['center bottom','最下方'],['30% center','偏左'],['70% center','偏右']],cur=(data.trip||{}).cover_focus;if(cur&&!o.some(x=>x[0]===cur))o.unshift([cur,`目前：${cur}`]);return o}
 
@@ -520,13 +581,13 @@ function endPick(){S.picking=null;S.pickCancel=null;$('#pickbar').hidden=true;do
 $('#pickX').onclick=()=>{const c=S.pickCancel;endPick();if(c)c()};
 
 /* ---------- 修改紀錄 ---------- */
-const OPN={INSERT:'新增',UPDATE:'修改',DELETE:'刪除'},TBN={days:'日程',items:'項目',checks:'待辦',notes:'說明',trip:'封面與主題'};
+const OPN={INSERT:'新增',UPDATE:'修改',DELETE:'刪除'},TBN={days:'日程',items:'項目',checks:'待辦',notes:'說明',trip:'封面與主題',expenses:'旅費'};
 let histRows=[];
 async function loadHistory(){const box=$('#histList');if(!box)return;if(!sb){box.innerHTML='<p class="simple">沒有連到資料庫。</p>';return}
  const{data:rows,error}=await sb.from('history').select('*').order('at',{ascending:false}).limit(60);
  if(error){box.innerHTML='<p class="simple">讀取失敗，請稍後再試。</p>';return}histRows=rows;
  box.innerHTML=rows.length?`<ul class="hist">${rows.map((h,i)=>{const r=h.new||h.old||{};const name=plain(r.title||r.id);return `<li><span class="hm"><b>${OPN[h.op]||h.op}${TBN[h.tbl]||h.tbl}</b>${esc(name)}<small>${fmtTime(h.at)}${h.op==='UPDATE'?' · '+esc(diffText(h)):''}</small></span><button type="button" class="ebtn" data-restore="${i}">${h.op==='INSERT'?'撤銷新增':'還原成修改前'}</button></li>`}).join('')}</ul>`:'<p class="simple">還沒有任何修改。</p>'}
-const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',theme:'主題',travel_mode:'交通方式'};
+const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>FN[k]||k))];return ks.join('、')||'—'}
 async function restore(h){const t=h.tbl;
  if(h.op==='INSERT'){const{error}=await sb.from(t).delete().eq('id',h.new.id);if(error)throw error}
@@ -536,7 +597,7 @@ document.addEventListener('toggle',e=>{if(e.target.id==='hist'&&e.target.open)lo
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
+ const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
  if(!e.target.closest('.search,.msearch,#msBtn'))$$('.results').forEach(r=>r.classList.remove('show'));
  if(!e.target.closest('.dpick'))setDayMenu(false);else if(e.target.closest('#dmenu a'))setDayMenu(false);
  if(!t)return;const ds=t.dataset;
@@ -567,6 +628,10 @@ document.addEventListener('click',e=>{
  else if(ds.editnote){const r=raw.notes.find(r=>r.id===ds.editnote);if(r)openEditor('note',r)}
  else if(ds.delnote){const r=raw.notes.find(r=>r.id===ds.delnote);if(r)delRow('notes',r.id,r.title)}
  else if(ds.addnote!==undefined)openEditor('note',{position:nextPos(raw.notes),title:'',paragraphs:[]});
+ else if(ds.editexp){const r=(raw.expenses||[]).find(r=>r.id===ds.editexp);if(r)openEditor('expense',r)}
+ else if(ds.delexp){const r=(raw.expenses||[]).find(r=>r.id===ds.delexp);if(r)delRow('expenses',r.id,r.title)}
+ else if(ds.addexp!==undefined){const rk=Object.keys(bset().rates||{});openEditor('expense',{position:nextPos(raw.expenses||[]),title:'',category:'其他',amount:null,currency:rk[0]||'TWD',tax:'',status:'estimate',day_id:ds.addexp?+ds.addexp:null,paid_by:'',note:''})}
+ else if(ds.editbudget!==undefined)openEditor('budget',(raw.trip&&raw.trip[0])||data.trip||DEFAULT_TRIP);
  else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;restore(h).then(()=>{toast('已還原');loadHistory()}).catch(err=>{t.disabled=false;toast('還原失敗：'+(err.message||err))})}}});
 document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}run(()=>save('checks',{...r,done:c.checked}))});
 document.addEventListener('keydown',e=>{
