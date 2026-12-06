@@ -41,11 +41,12 @@ function build(r){
  const stamps=[...r.days,...r.items,...r.checks,...r.notes,...(r.trip||[])].map(x=>x.updated_at).filter(Boolean).sort();
  data={days,extras:[...r.notes].sort(byPos),checks:[...r.checks].sort(byPos),trip,updated:stamps[stamps.length-1]||null};applyTheme(trip.theme)}
 
-/* ---------- 主題：配色、字體、地圖風格（themes.js；存在 trip.theme） ---------- */
+/* ---------- 主題：配色、字體（字族與字級）、地圖風格（themes.js；存在 trip.theme） ---------- */
 const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 let themeKey='',curTheme=null;
 function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T.resolve(th),k=JSON.stringify(t);if(k===themeKey)return;themeKey=k;curTheme=t;
- const css='html:root{'+Object.entries(T.CSS_VAR).map(([c,v])=>v+':'+t.colors[c]).join(';')+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+';--map-filter:'+T.mapFilter(t.map)+'}';
+ const sizes=t.fonts.sizes||{},sizeCss=Object.entries(T.SIZE_VAR).filter(([key])=>sizes[key]!=null).map(([key,v])=>v+':'+sizes[key]+'px').join(';');
+ const css='html:root{'+Object.entries(T.CSS_VAR).map(([c,v])=>v+':'+t.colors[c]).join(';')+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+(sizeCss?';'+sizeCss:'')+';--map-filter:'+T.mapFilter(t.map)+'}';
  let st=document.getElementById('themeVars');if(!st){st=document.createElement('style');st.id='themeVars';document.head.appendChild(st)}st.textContent=css;
  const u=T.fontsUrl(t);let ln=document.getElementById('themeFonts');
  if(u){if(!ln){ln=document.createElement('link');ln.id='themeFonts';ln.rel='stylesheet';document.head.appendChild(ln)}if(ln.getAttribute('href')!==u)ln.setAttribute('href',u)}else if(ln)ln.remove();

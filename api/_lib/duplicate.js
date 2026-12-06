@@ -1,5 +1,6 @@
 // duplicate_site：回傳把這個網站複製到使用者自己 Vercel 帳號的步驟。本身不改任何資料。
 const { SITE, TEMPLATE_REPO } = require('./env');
+const THEMES = require('../../dist/themes.js');
 
 const QUESTIONS = [
   { key: 'title', ask: '這趟旅程叫什麼？（例如「羅馬七日」）' },
@@ -56,6 +57,7 @@ async function duplicateSite(a = {}) {
   if (a.start_from && !MODES.includes(a.start_from)) throw new Error(`start_from 只能是 ${MODES.join('、')}`);
   const from = a.start_from || 'copy';
   const trip = Object.fromEntries(['title', 'travelers', 'destination', 'start_date', 'end_date'].filter(k => a[k]).map(k => [k, String(a[k]).trim()]));
+  const typography = THEMES.suggestFonts([a.destination, a.title].filter(Boolean).join(' · '));
   const v = 'npx -y vercel@latest';
   // 只有 copy 在部署時放內容；import／plan／blank 都從空白開始，部署後由 AI 填
   const env = [['SEED', from === 'copy' ? 'copy' : 'blank'], ...(from === 'copy' ? [['SEED_FROM', SITE]] : []), ['MCP_NAME', name]];
@@ -73,6 +75,7 @@ async function duplicateSite(a = {}) {
   return {
     next: 'deploy',
     project_name: name,
+    theme_fonts: typography,
     expected_url: `https://${name}.vercel.app`,
     start_from: from,
     // 能執行指令的 AI（Grok Bot、Claude Code、Claude 桌面版的 Code、Codex、Cursor…）；在自己雲端電腦上的（Grok Bot）把網址傳給使用者，不用 open
@@ -85,7 +88,7 @@ async function duplicateSite(a = {}) {
         then: [
           '上面最後兩個指令一定要執行：install.sh 把新網站的 MCP 接到使用者的 AI 工具，open 打開網站；工具還沒出現前用 POST <部署後的網址>/mcp 呼叫',
           `用新網站的 MCP 呼叫 update_trip：${JSON.stringify(trip)}`,
-          '用 set_theme 依目的地設計配色、字體與地圖風格',
+          `用 set_theme 依目的地設計配色與地圖，字體用這組（已依行程目的地挑好字族與字級，可再微調）：${JSON.stringify(typography.fonts)}。${typography.why} 標籤與按鈕不要小於 14px，內文約 15px。西文字體的繁體中文會自動用蘋方、Noto Serif TC、Noto Sans TC、微軟正黑體。`,
           AFTER[from],
           from === 'blank' ? '' : '每一天都要有照片：替每天的代表景點用 add_photo 加有授權的照片（例如 Wikimedia Commons，填 credit 與 source），封面的每日卡片才不會空白；copy 的話把和新目的地無關的範本照片換掉。最後用 get_itinerary 檢查每天都有照片，再用 update_trip 選封面照片',
           `告訴使用者新網址、MCP 接到了哪些 AI 工具；分享給旅伴用這句：閱讀 <部署後的網址>/ai ，幫我連上我們的行程並打開網站`,
@@ -96,7 +99,7 @@ async function duplicateSite(a = {}) {
     if_you_cannot_run_commands: {
       deploy_button: deployButton(name),
       say: '把 deploy_button 連結給使用者：登入 Vercel → 照畫面建立 Supabase → 按 Deploy。完成後請使用者把新網址貼回來，你再用新網址的 /mcp（或 /api/mcp?tool=… 與 POST /mcp）幫他改封面、主題與行程。',
-      note: `用按鈕部署的網站會先帶入範本行程（seed.json）。部署好後：${AFTER[from]}`,
+      note: `用按鈕部署的網站會先帶入範本行程（seed.json）。部署好後：${AFTER[from]} 接著用 set_theme，字體用 theme_fonts.fonts（${typography.why}）。`,
     },
   };
 }

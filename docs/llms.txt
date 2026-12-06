@@ -62,7 +62,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 上傳照片到某個項目（網路圖片網址或電腦裡的圖片）、改照片說明、換封面、刪除照片
 - 修改某一天的標題、區域、早餐；新增或刪除一天
 - 改封面：旅程標題、日期（封面倒數）、介紹、封面照片
-- 換整個網站的風格：配色、字體、地圖風格（例如改成英倫紅黑白、京都藍與朱）
+- 換整個網站的風格：配色、字體（標題／內文的字族，以及字級）、地圖風格（例如改成英倫紅黑白、京都藍與朱）
 - 規劃一趟新旅程：每天的行程、封面照片與符合當地的網站風格一次做好
 - 行前待辦：新增、勾選完成、修改、刪除；編輯簽證與入境等說明
 - 查看修改紀錄、把任何一筆修改還原
@@ -95,12 +95,20 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 行前區塊有兩個分頁：「待辦與預訂」（一定有）和「須知」（可開關）。**國外行程**打開須知（`update_trip` 的 `notes_enabled: true`，名稱用 `notes_title`，預設「入境與須知」），寫簽證、入境申報、旅遊稅、海關；**國內行程**通常用 `notes_enabled: false` 關掉，只留待辦與預訂。
 - 須知內容用 `save_note_section`，網站會排成步驟清單：前言一段（可省略）→ 每個步驟一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，不加句號）＋一段內容（每句以「。」結尾，會變成條列點）→ 最後一段只放連結 `[名稱](網址)｜[名稱](網址)`，會變成參考連結按鈕。
 - 行前待辦：`add_checklist_item`／`update_checklist_item`／`delete_checklist_item`。標題開頭寫日期（例如「12/30 …」）會自動歸到那一天；訂位、購票也寫成待辦，例如標題「12/29 訂位｜Alma Berawa」、說明寫人數與注意事項並附 `[訂位頁](https://…)` 連結，訂好就勾選完成；整趟通用的（網卡、住宿、保險）不寫日期。說明區塊（簽證、入境、保險等）：`save_note_section`。
-- 網站風格：`set_theme`。不要只套預設主題，請依目的地自己設計：
+- 網站風格：`set_theme`。不要只套預設主題，請依目的地自己設計。配色與字體是同一套決定：看行程目的地的文化、建築、自然，以及國旗或地方的性格（不是只看旗幟的色塊）。
   1. 從目的地的文化、建築、自然色彩與封面照片的色調，挑 1 個主色（深、可放白字）、1 個強調色（地圖路線與重點，要在地圖上醒目）、淺色背景與卡片色。
-  2. 傳完整的 `colors`（17 個欄位都給，`selected` 是選中項目的外框與標記色）、`fonts`（標題一個有個性的 Google Fonts 字體＋內文一個易讀字體，標明 serif／sans）、`map_style`，再取個 `name`。
-  3. 地圖也要跟著主題：`map_style` 選起點（natural、muted、mono、warm、cool、vintage、pastel、duotone、ink、night、terrain、satellite、ocean），再用 `map` 細調 `base`（street、topo、light_gray、dark_gray、satellite、ocean）、`saturation`、`brightness`、`contrast`、`hue_rotate`、`sepia`、`grayscale`、`tint`（#RRGGBB 或 accent 等主題色名）＋`tint_strength`、`label_opacity`。路線用 accent 色，底圖別搶走路線的顏色。地圖色調和主題是同一套：`tint` 請用主題顏色名稱（例如 `primary`、`accent`），改配色時地圖會自動跟著變；底圖要淡、低飽和，讓路線和標記跳出來。
-  4. 回傳 `contrast_warnings` 時調整顏色再呼叫一次，直到沒有警告。
-  - 例：羅馬 → 標題 Cinzel 或 Cormorant Garamond（serif）、主色深赭紅、強調色金黃、背景大理石米白、地圖 warm；英國 → Playfair Display、墨黑主色、郵筒紅強調、白底、地圖 mono。
+  2. 字體跟顏色一起挑。`fonts` 要有：
+     - `display`／`body`：標題一個有個性的 Google Fonts 字體，內文一個易讀字體。`display_kind`／`body_kind` 標 `serif` 或 `sans`。
+     - `sizes`：`body` 約 15（內文、段落）、`label` 至少 14（標籤、眉題、時間註記）、`button` 至少 14（按鈕、膠囊、分頁）。也可以設 `title`、`heading`、`display`、`display_touch`。沒傳的字級維持各元素原本的大小，所以舊行程如果不寫 `sizes`，畫面不會因為字級改動（峇里島這個網站的預設主題除外，它已把小字調大）。
+     - 內容是繁體中文。西文字體沒有中文字時，標題會依序用 Songti TC、Noto Serif TC，內文會依序用蘋方（PingFang TC）、Noto Sans TC、微軟正黑體。襯線標題會另外載入 Noto Serif TC。可以用 `system-sans` 當內文（中文最清楚）。不要選只有簡體的字。
+  3. 傳完整的 `colors`（17 個欄位都給，`selected` 是選中項目的外框與標記色）、上面的 `fonts`、`map_style`，再取個 `name`。
+  4. 地圖也要跟著主題：`map_style` 選起點（natural、muted、mono、warm、cool、vintage、pastel、duotone、ink、night、terrain、satellite、ocean），再用 `map` 細調 `base`（street、topo、light_gray、dark_gray、satellite、ocean）、`saturation`、`brightness`、`contrast`、`hue_rotate`、`sepia`、`grayscale`、`tint`（#RRGGBB 或 accent 等主題色名）＋`tint_strength`、`label_opacity`。路線用 accent 色，底圖別搶走路線的顏色。地圖色調和主題是同一套：`tint` 請用主題顏色名稱（例如 `primary`、`accent`），改配色時地圖會自動跟著變；底圖要淡、低飽和，讓路線和標記跳出來。
+  5. 回傳 `contrast_warnings` 時調整顏色再呼叫一次；回傳 `readability_warnings` 時把 `fonts.sizes` 調到標籤／按鈕至少 14、內文約 15，再呼叫一次，直到沒有警告。
+  - 例：羅馬 → 標題 Cinzel 或 Cormorant Garamond（serif）、內文 DM Sans、主色深赭紅、強調色金黃、背景大理石米白、地圖 warm，`sizes` 為 body 15、label 14、button 15。
+  - 英國 → Playfair Display（serif）＋ Libre Franklin、墨黑或旗幟藍為主色、郵筒紅強調、白底、地圖 mono，字級同上。
+  - 土耳其 → 主色用大地赭褐（卡帕多奇亞、奧斯曼的性格；旗幟本身是紅新月），標題 Libre Baskerville、內文 Source Sans 3，字級同上。
+  - 峇里島 → Cormorant Garamond ＋ `system-sans`（系統黑體），森林綠與陶土棕，字級 body 15、label 14、button 15。
+  - `get_trip` 的 `typography_for_destination` 會依目前目的地給一組可直接傳給 `set_theme` 的 `fonts`。複製網站時 `duplicate_site` 也會在回傳的 `theme_fonts` 給好。
 - 網站圖示（瀏覽器分頁 favicon、加到手機主畫面的 App 圖示）：預設依主題配色自動產生，`set_theme` 之後會自動跟著變，不用另外處理。使用者想要專屬圖示時用 `set_icon`（`image_url`、`image_base64` 或 `from_item`），選主體大、背景單純、縮到 32px 也認得出來的圖（地標剪影、插畫、標誌），風景照通常太細；`reset: true` 回到自動圖示。
 
 ### 使用者說「幫我規劃去 X 的 N 天行程」

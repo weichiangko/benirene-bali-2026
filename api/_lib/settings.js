@@ -47,6 +47,15 @@ async function getTrip() {
     ...brief(t),
     theme_presets: Object.fromEntries(Object.entries(THEMES.PRESETS).map(([k, p]) => [k, `${p.name}：${p.description}`])),
     color_fields: THEMES.COLOR_KEYS,
+    font_fields: {
+      display: '標題字體。Google Fonts 英文名稱，或 system-serif／system-sans',
+      display_kind: 'serif 或 sans。中文會改用對應的宋體或黑體',
+      body: '內文字體。Google Fonts 英文名稱，或 system-sans／system-serif',
+      body_kind: 'serif 或 sans',
+      sizes: Object.fromEntries(Object.entries(THEMES.SIZE_KEYS).map(([k, v]) => [k, `${v[0]}（${v[1]}～${v[2]} px）。不傳則維持這個元素原本的大小`])),
+    },
+    cjk_fallback: THEMES.CJK_NOTE,
+    typography_for_destination: THEMES.suggestFonts([t.destination, t.title].filter(Boolean).join(' · ')),
     map_styles: Object.fromEntries(Object.entries(THEMES.MAP_STYLES).map(([k, v]) => [k, v.name])),
     map_bases: Object.fromEntries(Object.entries(THEMES.MAP_BASES).map(([k, v]) => [k, v.name])),
     map_adjust: Object.fromEntries(Object.entries(THEMES.MAP_ADJUST).map(([k, v]) => [k, `${v[0]}（${v[1]}～${v[2]}，預設 ${v[3]}）`])),
@@ -104,7 +113,11 @@ async function setTheme(args) {
   const r = await rest('trip?id=eq.main', { method: 'PATCH', body: { theme }, prefer: 'return=representation' });
   const res = THEMES.resolve(r[0].theme);
   const warnings = THEMES.check(res);
-  return { theme: { name: res.name, based_on: res.preset, saved: r[0].theme, resolved: res }, ...(warnings.length ? { contrast_warnings: warnings, hint: '有文字不易閱讀，請調整對應顏色後再呼叫一次 set_theme' } : { contrast: '文字對比都足夠' }), note: '所有開著網站的人會立刻看到新主題', link: `${SITE}/#prep` };
+  const typeWarnings = THEMES.checkType(res);
+  const designing = args && (args.colors || args.fonts || args.preset || args.name);
+  const sz = res.fonts.sizes || {};
+  if (designing && (sz.body == null || sz.label == null || sz.button == null)) typeWarnings.push('字級還沒設齊。請在 fonts.sizes 提供 body（約 15）、label（至少 14）、button（至少 14）。沒設的項目會維持舊版較小的字');
+  return { theme: { name: res.name, based_on: res.preset, saved: r[0].theme, resolved: res }, ...(warnings.length ? { contrast_warnings: warnings, hint: '有文字不易閱讀，請調整對應顏色後再呼叫一次 set_theme' } : { contrast: '文字對比都足夠' }), ...(typeWarnings.length ? { readability_warnings: typeWarnings } : {}), note: '所有開著網站的人會立刻看到新主題', link: `${SITE}/#prep` };
 }
 
 // 網站圖示（favicon、手機主畫面、MCP）：上傳一張圖片，或 reset 回到依主題自動產生
