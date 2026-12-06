@@ -316,7 +316,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
 ${ptabsH}${pp}
  </div>`;
  return `<div class="scroll cover" id="scroll">
-<section class="hero${img?'':' noimg'}${S.heroAnim?' anim':''}">${img}<div class="hero-shade"></div>
+<section class="hero${img?'':' noimg'}${S.heroAnim?' anim':''}"${img?` style="background-image:url(${esc(JSON.stringify(t.cover_image))});background-position:${esc(t.cover_focus||'center')}"`:''}>${img}<div class="hero-shade"></div>
  <div class="hero-in cv-in">
   <div class="hero-txt"><span class="hero-eb">${esc(t.destination)}${range?`<i></i>${range}`:''}</span><h1>${esc(t.title)}</h1>${t.subtitle?`<p class="hero-sub">${esc(t.subtitle)}</p>`:''}
    <div class="hero-cta"><a class="cbtn pri" href="#d1">${ph&&ph.k==='during'?'看今天的行程':'從第一天開始'} <span aria-hidden="true">→</span></a><button type="button" class="cbtn ghost" data-scrollto="prepList">行前準備 ${done}/${C.length}</button><button type="button" class="cbtn ghost" data-share>分享給旅伴</button></div></div>
