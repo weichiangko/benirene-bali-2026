@@ -1302,7 +1302,7 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .pg[data-pg]{scroll-margin-top:64px}
 dialog#ps .pjump{top:-16px;margin:-4px -16px 0;padding:8px 16px}
 /* 網頁版：卡片固定在一個視窗高度內，分頁籤留在上方，內容在卡片內捲動 */
-html:not(.phone) .pcard{display:flex;flex-direction:column;max-height:min(82vh,860px)}
+html:not(.phone) .pcard{display:flex;flex-direction:column;max-height:max(480px,calc(100vh - 116px));max-height:max(480px,calc(100dvh - 116px))}
 html:not(.phone) .pcard>.ptabs{flex:none}
 html:not(.phone) .pcard>.ppanel{flex:1;min-height:0;overflow-y:auto;-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent);padding-bottom:40px}
 
