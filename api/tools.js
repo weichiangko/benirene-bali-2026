@@ -1,6 +1,7 @@
 // 一般 HTTP（REST）版的同一組工具：給 ChatGPT 自訂 GPT 的「動作（Actions）」等不支援 MCP 的地方使用。
 // POST /api/tools/<工具名稱>，body 為參數 JSON；GET 只開放讀取類工具。
 const { TOOLS, callTool } = require('./mcp');
+const A = require('./_lib/actor');
 
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
@@ -22,6 +23,6 @@ module.exports = async function handler(req, res) {
     for (const k of ['day', 'limit']) if (q[k] !== undefined) q[k] = Number(q[k]);
     args = q;
   } else return res.status(405).end();
-  try { return res.status(200).json(await callTool(name, args)); }
+  try { return res.status(200).json(await A.run(A.fromRequest(req, 'api'), () => callTool(name, args))); }
   catch (e) { return res.status(e.code === 404 ? 404 : 400).json({ error: String(e.message || e) }); }
 };

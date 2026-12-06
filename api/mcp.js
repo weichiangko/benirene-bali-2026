@@ -7,6 +7,8 @@ const { syncRoutes } = require('./_lib/route');
 const ST = require('./_lib/settings');
 const B = require('./_lib/budget');
 const D = require('./_lib/docs');
+const A = require('./_lib/actor');
+const P = require('./_lib/push');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
@@ -123,6 +125,9 @@ const TOOLS = [
   }), B.setBudget],
   ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
   ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
+  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64（小於約 3MB）。網站上會顯示成可點開、可離線看的憑證連結。不要附護照、信用卡等敏感文件：知道網址的人都能打開。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
+  ['update_file', '修改已附檔案的顯示名稱或補充說明。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1, description: '第幾個檔案（files.index）' }, title: str('顯示名稱'), note: str('補充') }, ['index']), T.updateFile],
+  ['remove_file', '移除一個已附的檔案（可用 undo_change 還原）。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1 } }, ['index']), T.removeFile],
   ['remove_photo', '從項目移除一張照片（可用 undo_change 還原）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1 } }, ['item_id', 'index']), T.removePhoto],
   ['search', '搜尋行程（天數與項目），回傳 id、標題與網址；再用 fetch 讀完整內容。', obj({ query: str('關鍵字，例如 按摩、恐龍灣、晚餐') }, ['query']), stdSearch, true],
   ['fetch', '讀取 search 找到的一筆完整內容：天數 id 如 d3、項目 id，或 trip（封面與主題）。', obj({ id: str('search 結果的 id') }, ['id']), stdFetch, true],
@@ -151,7 +156,7 @@ const TITLES = {
   get_itinerary: '查看行程', get_trip: '查看封面與風格', update_trip: '修改封面', set_theme: '設計網站風格', set_icon: '設定網站圖示', get_item: '查看項目', search_itinerary: '搜尋行程',
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
-  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
+  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站',
 };
 const GUIDE_URI = 'trip://guide';
@@ -166,7 +171,7 @@ async function callTool(name, args) {
   const t = TOOLS.find(t => t[0] === name);
   if (!t) { const e = new Error(`未知的工具：${name}`); e.code = 404; throw e; }
   const result = await t[3](args || {});
-  if (!t[4]) { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } }
+  if (!t[4]) { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } P.notifySoon(); }
   return result;
 }
 
@@ -203,6 +208,7 @@ module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization, Mcp-Session-Id, MCP-Protocol-Version');
   res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS, DELETE');
+  res.setHeader('Access-Control-Expose-Headers', 'Mcp-Session-Id');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
   if (req.method === 'GET') {
@@ -221,8 +227,11 @@ module.exports = async function handler(req, res) {
   let body = req.body;
   if (typeof body === 'string') { try { body = JSON.parse(body); } catch { body = null; } }
   if (!body) return res.status(400).json({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
-  const batch = Array.isArray(body);
-  const out = (await Promise.all((batch ? body : [body]).map(handle))).filter(Boolean);
+  const batch = Array.isArray(body), msgs = batch ? body : [body];
+  // 記下是誰、用哪個 AI 改的：initialize 時把用戶端名稱放進 session id，之後每個請求都會帶回來
+  const init = msgs.find(m => m && m.method === 'initialize'), ci = init && init.params && init.params.clientInfo;
+  if (init) res.setHeader('Mcp-Session-Id', A.sessionId(ci));
+  const out = (await A.run(A.fromRequest(req, 'mcp', ci), () => Promise.all(msgs.map(handle)))).filter(Boolean);
   if (!out.length) return res.status(202).end();
   res.status(200).json(batch ? out : out[0]);
 };

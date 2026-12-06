@@ -52,7 +52,7 @@ function decodeBase64(s) {
 
 async function readBody(req, limit = MAX) {
   const chunks = []; let n = 0;
-  for await (const c of req) { n += c.length; if (n > limit) throw new Error('圖片太大，上限 8MB'); chunks.push(Buffer.from(c)); }
+  for await (const c of req) { n += c.length; if (n > limit) throw new Error(`檔案太大，上限 ${Math.round(limit / 1048576)}MB`); chunks.push(Buffer.from(c)); }
   return Buffer.concat(chunks);
 }
 

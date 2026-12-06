@@ -1,15 +1,19 @@
-// 上傳本機圖片：curl -s --data-binary @photo.jpg https://<網站>/api/upload
-// 回傳 {"url": "..."}，再用 MCP 的 add_photo 把 url 加到項目上。Vercel 單次請求上限約 4.5MB。
+// 上傳本機圖片或 PDF：curl -s --data-binary @photo.jpg https://<網站>/api/upload
+// 圖片回傳 {"url": "..."}，再用 MCP 的 add_photo 加到項目上；
+// PDF（或加 ?kind=file 的截圖）存成憑證檔案，再用 attach_file 附上。Vercel 單次請求上限約 4.5MB。
 const { storeImage, readBody } = require('./_lib/photos');
+const F = require('./_lib/files');
 module.exports = async function handler(req, res) {
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   res.setHeader('Access-Control-Allow-Methods', 'POST, PUT, OPTIONS');
   res.setHeader('Cache-Control', 'no-store');
   if (req.method === 'OPTIONS') return res.status(204).end();
-  if (req.method !== 'POST' && req.method !== 'PUT') return res.status(405).json({ error: '用 POST 傳送圖片的二進位內容，例如 curl --data-binary @photo.jpg' });
+  if (req.method !== 'POST' && req.method !== 'PUT') return res.status(405).json({ error: '用 POST 傳送圖片或 PDF 的二進位內容，例如 curl --data-binary @photo.jpg 或 @ticket.pdf' });
   try {
-    const buf = Buffer.isBuffer(req.body) ? req.body : await readBody(req);
+    const buf = Buffer.isBuffer(req.body) ? req.body : await readBody(req, F.MAX);
+    const pdf = buf.slice(0, 5).toString() === '%PDF-';
+    if (pdf || req.query.kind === 'file') return res.status(200).json({ ...(await F.storeFile(buf, req.query.name)), next: '用 MCP 的 attach_file 把這個 url 附到行程項目、待辦或旅費上' });
     res.status(200).json(await storeImage(buf));
   } catch (e) {
     res.status(400).json({ error: String(e.message || e) });

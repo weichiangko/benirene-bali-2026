@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@resvg/resvg-js": "^2.6.2",
-    "pg": "^8.13.1"
+    "@vercel/functions": "^2.2.13",
+    "pg": "^8.13.1",
+    "web-push": "^3.6.7"
   }
 }

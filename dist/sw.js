@@ -1,4 +1,4 @@
-const VERSION = 'v49';
+const VERSION = 'v50';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
@@ -57,4 +57,35 @@ self.addEventListener('fetch', e => {
   if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) return e.respondWith(networkFirst(req, 2500, './index.html'));
   if (url.pathname.startsWith('/img/')) return e.respondWith(caches.match(req).then(h => h || fetch(req)));
   e.respondWith(networkFirst(req, 2500));
+});
+
+// 更新通知：伺服器推來「行程有更新」，點了打開（或切回）網站
+self.addEventListener('push', e => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || '行程有更新', {
+      body: d.body || '有人修改了行程', tag: d.tag || 'trip-update', renotify: true,
+      icon: './icon-192.png', badge: './icon-192.png', data: { url: d.url || './' },
+    }),
+    self.clients.matchAll({ type: 'window' }).then(cs => cs.forEach(c => c.postMessage({ type: 'trip-updated' }))),
+  ]));
+});
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const url = (e.notification.data && e.notification.data.url) || './';
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(cs => {
+    const c = cs.find(c => new URL(c.url).origin === self.location.origin);
+    if (c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
+});
+// 訂閱過期或被瀏覽器換掉時，自動重新訂閱
+self.addEventListener('pushsubscriptionchange', e => {
+  e.waitUntil((async () => {
+    const { publicKey } = await (await fetch('/api/push')).json();
+    const raw = atob((publicKey + '='.repeat((4 - publicKey.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/'));
+    const sub = await self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
+    await fetch('/api/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'subscribe', sub: sub.toJSON() }) });
+  })());
 });

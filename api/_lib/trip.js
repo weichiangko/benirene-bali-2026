@@ -1,13 +1,15 @@
 // 行程資料的讀寫（給 MCP / AI agent 使用）。透過 Supabase REST，寫入一樣會留下修改紀錄。
 const { resolveLink, geocode } = require('./places');
 const { storeImage, fetchImage, decodeBase64 } = require('./photos');
+const F = require('./files');
 
+const A = require('./actor');
 const { SITE, SB_URL: URL_, SB_KEY: KEY } = require('./env');
 
 async function rest(path, { method = 'GET', body, prefer } = {}) {
   const r = await fetch(`${URL_}/rest/v1/${path}`, {
     method,
-    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}) },
+    headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', ...(prefer ? { Prefer: prefer } : {}), ...A.header() },
     body: body ? JSON.stringify(body) : undefined,
   });
   const text = await r.text();
@@ -60,7 +62,7 @@ function itemFull(x, days) {
     id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toText(x.note),
     location: x.lat != null ? { lat: x.lat, lng: x.lng } : null, travel_mode: x.travel_mode || 'car', google_maps_url: x.map_url || (x.lat != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : ''),
     reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toText), booking: x.booking.map(toText), notes_for_day: x.extra.map(toText), rain_plan: x.rain.map(toText),
-    photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), link: `${SITE}/#${x.id}`,
+    photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), link: `${SITE}/#${x.id}`,
   };
 }
 
@@ -74,7 +76,7 @@ async function getItinerary({ day } = {}) {
   return {
     site: SITE,
     days: all.days.map(d => ({ day: d.number, date: d.date, title: d.title, area: d.area, summary: d.note, items: d.items.map(itemBrief) })),
-    checklist: all.checks.map(c => ({ id: c.id, title: c.title, detail: c.detail, done: c.done })),
+    checklist: all.checks.map(c => ({ id: c.id, title: c.title, detail: c.detail, done: c.done, ...((c.files || []).length ? { files: fileList(c.files) } : {}) })),
     note_sections: all.notes.map(n => ({ id: n.id, title: n.title })),
   };
 }
@@ -271,10 +273,45 @@ async function removePhoto(args) {
   return { removed_photo: gone.title, photos: await savePhotos(x.id, photos), undo: '可用 get_history + undo_change 還原' };
 }
 
+/* ---------- 憑證與文件：附在行程項目、待辦或旅費上 ---------- */
+const fileList = files => (files || []).map((f, i) => ({ index: i + 1, title: f.title || '', type: F.kind(f.type), url: f.url, ...(f.note ? { note: f.note } : {}) }));
+const FT = { item_id: ['items', '行程項目'], check_id: ['checks', '待辦'], expense_id: ['expenses', '旅費'] };
+async function fileTarget(args) {
+  const keys = Object.keys(FT).filter(k => args[k] !== undefined && args[k] !== '');
+  if (keys.length !== 1) throw new Error('請給 item_id、check_id 或 expense_id 其中一個（要附在哪裡）');
+  const k = keys[0], [tbl, label] = FT[k];
+  const row = one(await rest(`${tbl}?id=eq.${enc(args[k])}&select=id,title,files`));
+  if (!row) throw new Error(`找不到${label} ${args[k]}`);
+  return { tbl, label, row, files: [...(row.files || [])] };
+}
+async function saveFiles(t, files) {
+  await rest(`${t.tbl}?id=eq.${enc(t.row.id)}`, { method: 'PATCH', body: { files } });
+  return fileList(files);
+}
+async function attachFile(args) {
+  const t = await fileTarget(args);
+  const up = await F.fromArgs(args);
+  const f = { title: String(args.title || '').trim() || `${toText(t.row.title)} 憑證`, url: up.url, type: up.type, bytes: up.bytes, note: String(args.note || '').trim() };
+  t.files.push(f);
+  return { attached: f.url, to: `${t.label}「${toText(t.row.title)}」`, files: await saveFiles(t, t.files), note: '網站上會顯示成可點開的憑證連結；網址無法被猜到，但知道網址的人都能打開' };
+}
+async function updateFile(args) {
+  const t = await fileTarget(args), i = Number(args.index) - 1;
+  if (!t.files[i]) throw new Error(`這裡沒有第 ${args.index} 個檔案（共 ${t.files.length} 個）`);
+  for (const k of ['title', 'note']) if (args[k] !== undefined) t.files[i] = { ...t.files[i], [k]: String(args[k]).trim() };
+  return { updated_file: i + 1, files: await saveFiles(t, t.files) };
+}
+async function removeFile(args) {
+  const t = await fileTarget(args), i = Number(args.index) - 1;
+  if (!t.files[i]) throw new Error(`這裡沒有第 ${args.index} 個檔案（共 ${t.files.length} 個）`);
+  const [gone] = t.files.splice(i, 1);
+  return { removed_file: gone.title, files: await saveFiles(t, t.files), undo: '可用 get_history + undo_change 還原' };
+}
+
 const OP = { INSERT: '新增', UPDATE: '修改', DELETE: '刪除' };
 async function getHistory({ limit = 20 } = {}) {
-  const rows = await rest(`history?select=id,at,tbl,row_id,op,old,new&order=at.desc&limit=${Math.min(+limit || 20, 100)}`);
-  return { changes: rows.map(h => ({ history_id: h.id, at: h.at, action: `${OP[h.op] || h.op} ${h.tbl}`, row_id: h.row_id, title: toText((h.new || h.old || {}).title || '') })) };
+  const rows = await rest(`history?select=id,at,tbl,row_id,op,old,new,actor&order=at.desc&limit=${Math.min(+limit || 20, 100)}`);
+  return { changes: rows.map(h => ({ history_id: h.id, at: h.at, action: `${OP[h.op] || h.op} ${h.tbl}`, row_id: h.row_id, title: toText((h.new || h.old || {}).title || ''), ...(h.actor ? { by: A.label(h.actor) } : {}) })) };
 }
 async function undoChange({ history_id }) {
   const h = one(await rest(`history?id=eq.${+history_id}`));
@@ -289,5 +326,5 @@ module.exports = {
   deleteItem: ({ item_id }) => deleteRow('items', item_id, '項目'),
   checklistAdd, checklistUpdate, checklistDelete: ({ check_id }) => deleteRow('checks', check_id, '待辦'),
   getNote, saveNote, deleteNote: ({ note_id }) => deleteRow('notes', note_id, '說明區塊'),
-  getHistory, undoChange, addPhoto, updatePhoto, removePhoto,
+  getHistory, undoChange, addPhoto, updatePhoto, removePhoto, attachFile, updateFile, removeFile, fileList,
 };

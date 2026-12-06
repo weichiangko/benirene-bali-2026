@@ -1465,6 +1465,22 @@ details.more summary small{font-weight:400;color:var(--muted);font-size:var(--fs
 .aibox .chip{cursor:pointer}
 .aibox .aisub{font-size:var(--fs-label,12px)}
 .dupbox{margin-top:12px}
+.tstack{display:flex;flex-direction:column;gap:20px}
+/* 憑證與文件 */
+.files{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.fchip{display:inline-flex;align-items:center;gap:6px;text-decoration:none;max-width:100%}
+.fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.fchip small{flex:none;font-size:10.5px;font-weight:600;letter-spacing:.04em;color:var(--brown)}
+.fchip .fic{flex:none}
+.check .files{margin-top:8px}
+.tstack .dupbox{margin-top:0}
+/* 更新通知與名字 */
+.prow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.pst{font-size:var(--fs-label,12.5px);color:var(--muted)}
+.pnote{padding:10px 12px;border-radius:12px;background:var(--soft);color:var(--ink)!important}
+dialog#ps .pushbox{border:0;padding:0;background:none;border-radius:0;gap:12px}
+dialog#ps .pushbox>h2{display:none}
+.hby{color:var(--ink);font-weight:600}
 .aiics{display:inline-flex;align-items:center;gap:3px;margin-right:6px;vertical-align:-3px}
 .aiic{width:16px;height:16px;flex:none}
 .duprows{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:10px;width:100%}

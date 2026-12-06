@@ -136,6 +136,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 封面與風格：`update_trip`、`set_theme`、`set_icon`
 - 行程項目：`add_place`、`update_item`、`move_item`、`delete_item`
 - 照片：`add_photo`、`update_photo`、`remove_photo`（本機檔案先 POST 到 `/api/upload`）
+- 憑證與文件（門票、訂房確認等 PDF，上限 20MB）：`attach_file`、`update_file`、`remove_file`，附在行程項目、待辦或旅費上（本機檔案先 POST 到 `/api/upload`）
 - 日程：`update_day`、`add_day`、`delete_day`
 - 行前待辦：`add_checklist_item`、`update_checklist_item`、`delete_checklist_item`
 - 說明區塊：`save_note_section`、`delete_note_section`

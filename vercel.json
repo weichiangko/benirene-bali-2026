@@ -94,10 +94,15 @@
       "includeFiles": "docs/**"
     },
     "api/mcp.js": {
-      "includeFiles": "docs/**"
+      "includeFiles": "docs/**",
+      "maxDuration": 60
     },
     "api/tools.js": {
-      "includeFiles": "docs/**"
+      "includeFiles": "docs/**",
+      "maxDuration": 60
+    },
+    "api/push.js": {
+      "maxDuration": 60
     }
   }
 }

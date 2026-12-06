@@ -36,6 +36,7 @@ function brief(e, b) {
     twd: t == null ? null : round(t),
     ...(e.amount == null ? { quote: '未報價' } : t == null ? { warning: `沒有 ${cur(e.currency)} 的匯率，用 set_budget 設定後才會換算` } : {}),
     tax: TAX[e.tax] || '未確認', status: STATUS[e.status] || e.status, paid_by: e.paid_by, note: e.note,
+    ...((e.files || []).length ? { files: T.fileList(e.files) } : {}),
   };
 }
 

@@ -11,7 +11,14 @@ const CFG=window.BALI_CONFIG||{};
 // 直接打開本機檔案（file://）時，伺服器功能改用正式網站
 const ORIGIN=location.protocol==='file:'?(CFG.site||''):location.origin;
 const API=location.protocol==='file:'?ORIGIN:'';
-const sb=window.supabase&&CFG.url?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false}}):null;
+// 修改紀錄記下是誰改的：每個請求帶 x-trip-actor（名字、裝置）；寫入後請伺服器通知其他裝置
+const DEV=(()=>{let d=null;try{d=localStorage.getItem('trip-dev');if(!d){d='d-'+Math.random().toString(36).slice(2,10);localStorage.setItem('trip-dev',d)}}catch(e){}return d||'d-tmp'})();
+const whoName=()=>{try{return(localStorage.getItem('trip-who')||'').trim()}catch(e){return''}};
+const devName=()=>{const u=navigator.userAgent;return /iPad/.test(u)||(/Macintosh/.test(u)&&navigator.maxTouchPoints>1)?'iPad':/iPhone/.test(u)?'iPhone':/Android/.test(u)?'Android':/Mac/.test(u)?'Mac':/Windows/.test(u)?'Windows':'瀏覽器'};
+const actorB64=()=>{const a={via:'web',device:devName(),dev:DEV},w=whoName();if(w)a.who=w;return btoa(unescape(encodeURIComponent(JSON.stringify(a))))};
+let notifyT;const notifyPush=()=>{clearTimeout(notifyT);notifyT=setTimeout(()=>fetch(API+'/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"action":"notify"}',keepalive:true}).catch(()=>{}),1500)};
+const sbFetch=(u,o={})=>{const h=new Headers(o.headers||{});h.set('x-trip-actor',actorB64());const m=(o.method||'GET').toUpperCase();if(m!=='GET'&&m!=='HEAD'&&/\/rest\/v1\//.test(String(u)))notifyPush();return fetch(u,{...o,headers:h})};
+const sb=window.supabase&&CFG.url?window.supabase.createClient(CFG.url,CFG.key,{auth:{persistSession:false,autoRefreshToken:false},global:{fetch:sbFetch}}):null;
 const CACHE_KEY='bali-trip-v2';
 const TABLES=['days','items','checks','notes','trip','expenses'];
 const OPTIONAL=new Set(['expenses']); // 舊資料庫還沒有這張表時當成空的
@@ -31,7 +38,7 @@ function build(r){
  const byId=new Map(days.map(d=>[d.id,d]));
  [...r.items].sort(byPos).forEach(row=>{const d=byId.get(row.day_id);if(!d)return;
   const ll=row.lat!=null&&row.lng!=null?[+row.lat,+row.lng]:null;
-  const x={id:row.id,row,day:d,time:row.time,title:row.title,type:row.type,note:row.note,reserve:row.reserve,bookUrl:row.book_url,food:row.food||[],booking:row.booking||[],extra:row.extra||[],rain:row.rain||[],photos:row.photos||[],latlng:ll,map:row.map_url||(ll?mapsQ(ll):'')};
+  const x={id:row.id,row,day:d,time:row.time,title:row.title,type:row.type,note:row.note,reserve:row.reserve,bookUrl:row.book_url,food:row.food||[],booking:row.booking||[],extra:row.extra||[],rain:row.rain||[],photos:row.photos||[],files:row.files||[],latlng:ll,map:row.map_url||(ll?mapsQ(ll):'')};
   Object.assign(x,splitTime(x.time));x.ttl=plain(x.title);x.nt=plain(x.note);x.hasRain=x.rain.length>0;
   x.pt=ll?{name:row.point_name||x.ttl,time:plain(row.time),latlng:ll,key:row.coord_key,mode:row.travel_mode||'car'}:null;
   x.dir=ll?'https://www.google.com/maps/dir/?api=1&destination='+ll.join(',')+'&travelmode=driving':'';
@@ -95,7 +102,10 @@ const canEdit=()=>!!sb&&online;
 function tagsHtml(x){const t=[];if(x.reserve)t.push(`<span class="tag ${/^需|^建議|^提前|^先/.test(x.reserve)?'warn':''}">${esc(x.reserve)}</span>`);if(x.food.length)t.push('<span class="tag">餐點</span>');if(x.hasRain)t.push('<span class="tag">雨備</span>');return t.length?`<span class="tags">${t.join('')}</span>`:''}
 const block=(title,ps,k='')=>ps.length?`<section class="info ${k}"><h3>${title}</h3>${ps.map(p=>`<p>${p}</p>`).join('')}</section>`:'';
 const ext=(u,t)=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`;
-function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">在地圖上看</button>`:''}${x.map?ext(x.map,'Google 地圖'):''}${x.dir?ext(x.dir,'導航'):''}${x.bookUrl?ext(x.bookUrl,'預訂方式'):''}</div>${block('吃什麼／必點',x.food)}${block('預訂方式'+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block('當天注意事項',x.extra)}${block('雨天／延誤怎麼換',x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${x.note}</p>`:''}</div>`}
+// 憑證與文件（PDF／截圖）：可點開；看過一次之後離線也打得開
+const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
+const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^https:\/\//.test(f.url||'')).map(f=>`<a class="chip fchip" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||'憑證')}</span><small>${f.type==='application/pdf'?'PDF':'圖片'}</small></a>`).join('')}</span></div>`:'';
+function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">在地圖上看</button>`:''}${x.map?ext(x.map,'Google 地圖'):''}${x.dir?ext(x.dir,'導航'):''}${x.bookUrl?ext(x.bookUrl,'預訂方式'):''}</div>${fileChips(x.files,'憑證與文件')}${block('吃什麼／必點',x.food)}${block('預訂方式'+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block('當天注意事項',x.extra)}${block('雨天／延誤怎麼換',x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${x.note}</p>`:''}</div>`}
 function editBar(x,d){const i=d.items.indexOf(x);return `<div class="ebar"><button type="button" class="ebtn" data-edit="${x.id}">✎ 編輯</button><button type="button" class="ebtn ic" data-move="${x.id}|-1" aria-label="上移「${esc(x.ttl)}」" ${i===0?'disabled':''}>↑</button><button type="button" class="ebtn ic" data-move="${x.id}|1" aria-label="下移「${esc(x.ttl)}」" ${i===d.items.length-1?'disabled':''}>↓</button><button type="button" class="ebtn del" data-del="${x.id}">刪除</button></div>`}
 function rowHtml(x,_,arr,extra=''){const d=x.day,sel=S.sel===x.id,exp=x.expandable&&(S.all||S.open.has(x.id)),dim=S.rain&&!x.hasRain,stop=!!x.n;
  // 平板兩欄：連續的景點兩兩並排；一列裡只剩一張（單獨一站，或奇數串的最後一張）就佔滿整列
@@ -131,6 +141,33 @@ const aiBox=()=>`<section class="aibox"><h2>用 AI 編輯行程</h2><p>接上之
 ${S.aiTab==='claude'?`<ol class="aisteps"><li>在 <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">claude.ai → 設定 → 連接器</a> 按「新增自訂連接器」</li><li>名稱填「${esc(SHORT())}」，網址貼上下面這行，不用填 OAuth</li><li>回到對話，在輸入框的「＋」→ 連接器打開「${esc(SHORT())}」，就可以開始聊（手機 App 也能用）</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">免費方案可加 1 個自訂連接器；Team／Enterprise 需由管理員先加入。</p>`
 :S.aiTab==='chatgpt'?`<ol class="aisteps"><li>ChatGPT 網頁版 → 設定 → 應用程式（Apps）→ 進階設定，開啟「開發者模式」</li><li>按「建立應用程式」：名稱「${esc(SHORT())}」，MCP 伺服器網址貼上下面這行，驗證選「無」，勾選信任後建立</li><li>新對話的「＋」→ 更多 → 選「${esc(SHORT())}」，就可以開始聊</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">開發者模式需要付費方案。免費帳號：建立一個自訂 GPT，在「動作」用「從網址匯入」貼上 ${ORIGIN}/openapi.json ，驗證選「無」，隱私權政策填 ${ORIGIN}/privacy.html 。</p>`
 :`<p>把這句貼給 Grok Bot、Claude Code、Codex、Cursor、Gemini CLI 等能執行指令的 AI，它會自己完成連線：</p><pre id="aiPrompt">${esc(AI_PROMPT())}</pre><button type="button" class="chip pri" data-copyai>複製這句</button>`}</section>`;
+// 更新通知：有人改了行程就通知這台裝置（iPhone／iPad 要先加入主畫面）
+const PUSH={on:false,busy:false,err:''};
+const pushOK=()=>'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window;
+const isIOS=()=>/iPad|iPhone|iPod/.test(navigator.userAgent)||(/Macintosh/.test(navigator.userAgent)&&navigator.maxTouchPoints>1);
+const standalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const pushBox=()=>{const ios=isIOS(),need=ios&&!standalone(),ok=pushOK()&&!need,denied=ok&&Notification.permission==='denied';
+ return `<section class="aibox pushbox" id="pushBox"><h2>更新通知</h2><p>有人改了行程（不管是在網站上，還是用 AI 改），這台裝置會收到通知，內容寫著用哪個 AI 或哪台裝置改了什麼；同一台改的不會通知自己。</p>
+ ${need?`<p class="pnote">iPhone、iPad 要先把網站加入主畫面：在 Safari 按「分享」→「加入主畫面」，再從主畫面打開，回到這裡開啟通知。</p>`
+ :!pushOK()?`<p class="pnote">這個瀏覽器不支援通知，請改用 Chrome、Edge、Safari 或 Firefox 的新版本。</p>`
+ :denied?`<p class="pnote">通知被封鎖了：請到瀏覽器或系統設定，允許這個網站傳送通知，再回來開啟。</p>`
+ :`<div class="prow"><button type="button" class="chip ${PUSH.on?'':'pri'}" data-push="${PUSH.on?'off':'on'}" ${PUSH.busy?'disabled':''}>${PUSH.busy?'處理中…':PUSH.on?'關閉通知':'開啟通知'}</button><span class="pst">${PUSH.err?esc(PUSH.err):PUSH.on?'已開啟：這台裝置會收到更新通知':'尚未開啟'}</span></div>`}</section>`};
+const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
+async function pushReg(){return navigator.serviceWorker&&(await navigator.serviceWorker.getRegistration()||await navigator.serviceWorker.ready)}
+async function pushSync(){if(!pushOK())return;try{const r=await pushReg(),sub=r&&await r.pushManager.getSubscription();const on=!!sub&&Notification.permission==='granted';if(on!==PUSH.on){PUSH.on=on;renderPush()}}catch(e){}}
+function renderPush(){document.querySelectorAll('#pushBox').forEach(b=>{b.outerHTML=pushBox()});const r=$('#pushRow small');if(r)r.textContent=pushSub()}
+const pushSub=()=>PUSH.on?'已開啟':'有人改行程時通知這台裝置';
+async function pushSend(sub){const r=await fetch(API+'/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'subscribe',sub:sub.toJSON(),who:whoName(),dev:DEV,device:devName()})});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||'伺服器錯誤')}
+async function pushOn(){PUSH.busy=true;PUSH.err='';renderPush();
+ try{const perm=await Notification.requestPermission();if(perm!=='granted'){PUSH.err=perm==='denied'?'通知被封鎖了，請到設定允許':'沒有允許通知';return}
+  const r=await pushReg();if(!r)throw new Error('離線功能還沒準備好，請重新整理後再試');
+  const{publicKey}=await (await fetch(API+'/api/push')).json();if(!publicKey)throw new Error('伺服器沒有通知金鑰');
+  let sub=await r.pushManager.getSubscription();if(!sub)sub=await r.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64u(publicKey)});
+  await pushSend(sub);PUSH.on=true;toast('已開啟更新通知')}
+ catch(e){PUSH.err='開啟失敗：'+(e.message||e)}finally{PUSH.busy=false;renderPush()}}
+async function pushOff(){PUSH.busy=true;PUSH.err='';renderPush();
+ try{const r=await pushReg(),sub=r&&await r.pushManager.getSubscription();if(sub){await fetch(API+'/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'unsubscribe',endpoint:sub.endpoint})}).catch(()=>{});await sub.unsubscribe()}PUSH.on=false;toast('已關閉更新通知')}
+ catch(e){PUSH.err='關閉失敗：'+(e.message||e)}finally{PUSH.busy=false;renderPush()}}
 // 做一份自己的網站：獨立區塊，不管選哪個 AI 分頁都看得到
 const dupBox=()=>`<section class="aibox dupbox" id="dupBox"><h2>做一份自己的行程網站</h2><p>自己的網址與資料庫，部署到你的 Vercel 帳號，不會改到這個網站。複製下面這句，依你用的 AI 結果不同：</p><pre>${esc(DUP_PROMPT())}</pre><button type="button" class="chip pri" data-copy="${esc(DUP_PROMPT())}" data-copymsg="已複製，貼給你的 AI 即可">複製這句</button>
 <ul class="duprows"><li>${aiIc('grok','claude','codex')}<span><b>Grok Bot、Claude Code、Codex 等能執行指令的 AI</b>全自動完成：會先問你幾個問題，你只需要登入 Vercel（第一次用要在瀏覽器按一次同意）。</span></li>
@@ -196,7 +233,7 @@ function budgetHtml(bud){const{b,rows}=bud,ed=S.edit;
  const expHtml=({e,t})=>{const c=CUR(e.currency);
   const meta=[`<span class="est ${esc(e.status)}">${EST[e.status]||esc(e.status)}</span>`,esc(e.category||'其他'),ETAX[e.tax]||'稅服未確認',e.paid_by?esc(e.paid_by)+' 付':''].filter(Boolean).join('<i aria-hidden="true">·</i>');
   const amt=noAmt(e)?'<b class="nq">未報價</b>':t==null?`<b>${esc(amtF(e.amount,c))}</b><small class="nq">缺 ${esc(c)} 匯率</small>`:`<b>${c==='TWD'&&e.tax!=='excl'?'':'約 '}${nt(t)}</b>${c!=='TWD'?`<small>${esc(amtF(e.amount,c))}</small>`:e.tax==='excl'&&+b.surcharge>0?`<small>稅服前 ${esc(amtF(e.amount,c))}</small>`:''}`;
-  return `<div class="expw"><div class="exp"><div><b>${esc(e.title)}</b><span class="em">${meta}</span></div><div class="ea">${amt}</div>${e.note?`<div class="en">${linkify(e.note)}</div>`:''}</div>${ed?`<div class="ebar"><button type="button" class="ebtn" data-editexp="${esc(e.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delexp="${esc(e.id)}">刪除</button></div>`:''}</div>`};
+  return `<div class="expw"><div class="exp"><div><b>${esc(e.title)}</b><span class="em">${meta}</span></div><div class="ea">${amt}</div>${e.note?`<div class="en">${linkify(e.note)}</div>`:''}${(e.files||[]).length?`<div class="en">${fileChips(e.files)}</div>`:''}</div>${ed?`<div class="ebar"><button type="button" class="ebtn" data-editexp="${esc(e.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delexp="${esc(e.id)}">刪除</button></div>`:''}</div>`};
  // 類別占比：甜甜圈圖＋圖例；點圖例或圓環上的類別可篩選下面的清單（再點一次或按「全部」取消）
  const PAL=BPAL;
  const catOf=e=>e.category||'其他',cnt={};rows.forEach(r=>{const k=catOf(r.e);cnt[k]=(cnt[k]||0)+1});
@@ -230,7 +267,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>✎ 編輯封面</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">早餐｜${esc(d.breakfast)}</span>`:''}</span></a>`}).join('');
- const ckHtml=c=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(c.title)}</strong><small>${linkify(c.detail)}</small></span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
+ const ckHtml=c=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(c.title)}</strong><small>${linkify(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" ${data.extras.length===1?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">刪除</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
@@ -254,15 +291,16 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  let acc=0;const mini=bud.total?`conic-gradient(${bud.cats.map(([k,v],i)=>{const a=acc;acc+=v/bud.total*100;return `${BPAL[i%BPAL.length]} ${a}% ${acc}%`}).join(',')})`:'var(--line)';
  const DOC='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
  const ent=(k,ic,title,sub,val)=>`<button type="button" class="pent" data-psheet="${k}" aria-haspopup="dialog">${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pev">${val}</span><span class="pech" aria-hidden="true">›</span></button>`;
- const entries=`<div class="pentries">${ent('prep',`<span class="pei pring" style="--p:${pct}" aria-hidden="true">${pct}%</span>`,'待辦與預訂',nextCk?'下一項：'+esc(plain(nextCk.title)):'全部確認完成',`${done}/${C.length}`)}${notesOn?ent('notes',`<span class="pei pdoc">${DOC}</span>`,esc(t.notes_title||'入境與須知'),noteN?esc(data.extras.map(n=>plain(n.title)).join('、')):'還沒有說明',`${noteSteps()} 步`):''}${ent('budget',`<span class="pei pmini" style="--mini:${mini}" aria-hidden="true"></span>`,'旅費',bud.total?`${bud.people>1?`每人 ${nt(Math.round(bud.total)/bud.people)}`:`${data.expenses.length} 筆費用`}`:'還沒有記錄',bud.total?ntS(bud.total):'—')}</div>`;
+ const entries=`<div class="pentries">${ent('prep',`<span class="pei pring" style="--p:${pct}" aria-hidden="true">${pct}%</span>`,'待辦與預訂',nextCk?'下一項：'+esc(plain(nextCk.title)):'全部確認完成',`${done}/${C.length}`)}${notesOn?ent('notes',`<span class="pei pdoc">${DOC}</span>`,esc(t.notes_title||'入境與須知'),noteN?esc(data.extras.map(n=>plain(n.title)).join('、')):'還沒有說明',`${noteSteps()} 項`):''}${ent('budget',`<span class="pei pmini" style="--mini:${mini}" aria-hidden="true"></span>`,'旅費',bud.total?`${bud.people>1?`每人 ${nt(Math.round(bud.total)/bud.people)}`:`${data.expenses.length} 筆費用`}`:'還沒有記錄',bud.total?ntS(bud.total):'—')}</div>`;
  const phoneL=layout==='phone',K=S.sheet||tab,wrap=b=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${K}">${b}</div>`;
  SHEET=K==='ai'?{kind:K,title:'用 AI 編輯行程',body:wrap(aiBox())}
   :K==='dup'?{kind:K,title:'做一份自己的行程網站',body:wrap(dupBox())}
+  :K==='push'?{kind:K,title:'更新通知',body:wrap(pushBox())}
   :K==='hist'?{kind:K,title:'修改紀錄',meta:'可還原',body:wrap('<div class="hlist" id="histList"><p class="simple">載入中…</p></div>')}
-  :{kind:K,title:{prep:'待辦與預訂',notes:esc(t.notes_title||'入境與須知'),budget:'旅費'}[tab],meta:{prep:`${done}/${C.length}`,notes:`${noteSteps()} 步`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
+  :{kind:K,title:{prep:'待辦與預訂',notes:esc(t.notes_title||'入境與須知'),budget:'旅費'}[tab],meta:{prep:`${done}/${C.length}`,notes:`${noteSteps()} 項`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
  // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot">時段為預排，尚未代訂 · 照片依各圖來源標註<br><span class="sync" id="sync"></span></p></section>`;
+ const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('push',mic('bell'),'更新通知',pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot">時段為預排，尚未代訂 · 照片依各圖來源標註<br><span class="sync" id="sync"></span></p></section>`;
  const prepTop=phoneL?entries:`<div class="pcard">
 ${ptabsH}${pp}
  </div>`;
@@ -278,11 +316,11 @@ ${ptabsH}${pp}
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>旅程一覽</h2><p>${len} · 點選任一天看路線地圖與每站細節</p></div><div class="dgrid">${cards}</div>${S.edit?'<button type="button" class="addbtn" data-addday>＋ 新增一天</button>':''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||'行前資料與預訂清單')}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  ${prepTop}</section>
-${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>工具與紀錄</h2><p>用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。</p></div><div class="tgrid">${aiBox()}${dupBox()}</div><details class="det" id="hist"><summary>修改紀錄（可還原）</summary><div class="dc" id="histList"><p class="simple">展開後載入…</p></div></details>${foot(null)}</section>`}
+${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>工具與紀錄</h2><p>用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。</p></div><div class="tgrid">${aiBox()}<div class="tstack">${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>修改紀錄（可還原）</summary><div class="dc" id="histList"><p class="simple">展開後載入…</p></div></details>${foot(null)}</section>`}
 </div>`}
 
 /* ---------- render ---------- */
-const MIC={ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
+const MIC={ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
 const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
 let SHEET=null;
 // 行前資料的底部面板（手機）：<dialog>，可往下拖、點背景、Esc 或返回鍵關閉
@@ -637,10 +675,12 @@ $('#pickX').onclick=()=>{const c=S.pickCancel;endPick();if(c)c()};
 /* ---------- 修改紀錄 ---------- */
 const OPN={INSERT:'新增',UPDATE:'修改',DELETE:'刪除'},TBN={days:'日程',items:'項目',checks:'待辦',notes:'說明',trip:'封面與主題',expenses:'旅費'};
 let histRows=[];
+// 誰改的：Ben 用 Claude、Irene（網站）、網站（iPhone）
+const actorLabel=a=>!a?'':a.via==='web'?(a.who?`${a.who}（網站）`:`網站${a.device?`（${a.device}）`:''}`):a.who&&a.ai?`${a.who} 用 ${a.ai}`:(a.who||a.ai||(a.via==='api'?'API':'AI'));
 async function loadHistory(){const box=$('#histList');if(!box)return;if(!sb){box.innerHTML='<p class="simple">沒有連到資料庫。</p>';return}
  const{data:rows,error}=await sb.from('history').select('*').order('at',{ascending:false}).limit(60);
  if(error){box.innerHTML='<p class="simple">讀取失敗，請稍後再試。</p>';return}histRows=rows;
- box.innerHTML=rows.length?`<ul class="hist">${rows.map((h,i)=>{const r=h.new||h.old||{};const name=plain(r.title||r.id);return `<li><span class="hm"><b>${OPN[h.op]||h.op}${TBN[h.tbl]||h.tbl}</b>${esc(name)}<small>${fmtTime(h.at)}${h.op==='UPDATE'?' · '+esc(diffText(h)):''}</small></span><button type="button" class="ebtn" data-restore="${i}">${h.op==='INSERT'?'撤銷新增':'還原'}</button></li>`}).join('')}</ul>`:'<p class="simple">還沒有任何修改。</p>'}
+ box.innerHTML=rows.length?`<ul class="hist">${rows.map((h,i)=>{const r=h.new||h.old||{};const name=plain(r.title||r.id);return `<li><span class="hm"><b>${OPN[h.op]||h.op}${TBN[h.tbl]||h.tbl}</b>${esc(name)}<small>${h.actor?`<span class="hby">${esc(actorLabel(h.actor))}</span> · `:''}${fmtTime(h.at)}${h.op==='UPDATE'?' · '+esc(diffText(h)):''}</small></span><button type="button" class="ebtn" data-restore="${i}">${h.op==='INSERT'?'撤銷新增':'還原'}</button></li>`}).join('')}</ul>`:'<p class="simple">還沒有任何修改。</p>'}
 const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>FN[k]||k))];return ks.join('、')||'—'}
 async function restore(h){const t=h.tbl;
@@ -651,7 +691,7 @@ document.addEventListener('toggle',e=>{if(e.target.id==='hist'&&e.target.open)lo
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-psclose],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
+ const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-psclose],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
  if(!e.target.closest('.search,.msearch,#msBtn'))$$('.results').forEach(r=>r.classList.remove('show'));
  if(!e.target.closest('.dpick'))setDayMenu(false);else if(e.target.closest('#dmenu a'))setDayMenu(false);
  if(!t)return;const ds=t.dataset;
@@ -661,6 +701,7 @@ document.addEventListener('click',e=>{
  if(ds.copy){copyText(ds.copy,ds.copymsg||'已複製網址');return}
  if(ds.aitab){S.aiTab=ds.aitab;renderPanel();return}
  if(ds.pgjump!==undefined){pgJump(ds.pgjump);return}
+ if(ds.push){if(!PUSH.busy)(ds.push==='on'?pushOn:pushOff)();return}
  if(ds.psheet){S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
@@ -770,7 +811,7 @@ function tileUrls(){
  return[...set]}
 function initOffline(){
  if(!/^https?:$/.test(location.protocol))return;
- if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>pushSync()).catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='trip-updated')refresh(0)})}
  if(!map||!window.caches||!window.L)return;
  let busy=false;
  const C=L.control({position:'bottomleft'});
