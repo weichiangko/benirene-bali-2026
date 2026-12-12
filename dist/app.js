@@ -91,7 +91,12 @@ function landingDay(){const p=tripPhase();return p&&p.k==='during'&&p.n>=1&&p.n<
 const allItems=()=>data.days.flatMap(d=>d.items);
 const findItem=id=>allItems().find(x=>x.id===id);
 function safeBottom(){const el=document.getElementById('sab')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'sab'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-bottom:calc(var(--sab) + var(--tb,0px))';return parseFloat(getComputedStyle(el).paddingBottom)||0}
-function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom,bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
+function safeTop(){const el=document.getElementById('satp')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'satp'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat)';return parseFloat(getComputedStyle(el).paddingTop)||0}
+// 手機版的每日行程：面板像 Google 地圖一樣可以拉到狀態列下方，只留一小條地圖；上方控件會跟著淡出（見 topFade）
+const sheetToTop=()=>layout==='phone'&&!!S.day;
+function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom;if(sheetToTop())return Math.max(200,Math.round(stageBottom-Math.max(20,safeTop()+10)));const bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
+// 面板頂端蓋到上方控件時，控件的不透明度：面板頂端在控件下方 24px 以外為 1，碰到控件頂端為 0
+function topFade(h){if(!sheetToTop())return 1;const m=document.querySelector('.mtop'),stage=document.querySelector('.stage');if(!m||!stage)return 1;const r=m.getBoundingClientRect();if(!r.height)return 1;const top=stage.getBoundingClientRect().bottom-h;return Math.max(0,Math.min(1,(top-r.top)/(r.height+24)))}
 const snapH=k=>{const h=window.visualViewport?window.visualViewport.height:innerHeight,full=sheetLimit(),half=Math.min(Math.round(h*(layout==='phone'?.57:.525)),full),peek=Math.min((layout==='phone'?236:212)+safeBottom(),half,full);return{peek,half,full}[k]};
 const clampSheet=h=>Math.max(snapH('peek')-48,Math.min(snapH('full'),h));
 function settleSheet(h,from,dy){const order=['peek','half','full'];let to=order.reduce((a,k)=>Math.abs(snapH(k)-h)<Math.abs(snapH(a)-h)?k:a,'peek');const i=Math.max(0,order.indexOf(from));if(to===from&&dy>40)to=order[Math.min(2,i+1)];if(to===from&&dy<-40)to=order[Math.max(0,i-1)];goSnap(to)}
@@ -385,8 +390,8 @@ function renderChrome(){
   br.querySelector('b').textContent=plain(tt.travelers)||plain(tt.title)||'旅行行程';br.querySelector('small').textContent=[String(plain(tt.destination)||'').split(',')[0].toUpperCase(),y].filter(Boolean).join(' · ')}
 }
 function updateStatus(){const el=$('#sync');if(!el)return;el.textContent=!sb?'未連線到資料庫，顯示內建版本':online?(synced?'':'同步中…'):'離線中：顯示上次同步的內容，暫時無法編輯'}
-function setSheet(h,anim=true){const p=$('#panel');p.classList.toggle('anim',anim);document.documentElement.style.setProperty('--sheet',h+'px');document.documentElement.classList.toggle('sheethigh',layout!=='desk'&&h>innerHeight-220);$('#mapbtn').classList.toggle('show',layout!=='desk'&&S.snap==='full'&&!drag)}
-function applySnap(anim=true){if(layout==='desk'){document.documentElement.style.setProperty('--sheet','0px');$('#mapbtn').classList.remove('show');return}setSheet(snapH(S.snap),anim);const h=$('#handle');if(h)h.setAttribute('aria-label',S.snap==='full'?'收合行程清單':'展開行程清單')}
+function setSheet(h,anim=true){const p=$('#panel'),R=document.documentElement;p.classList.toggle('anim',anim);R.style.setProperty('--sheet',h+'px');const o=topFade(h);R.classList.toggle('sheetanim',anim);R.style.setProperty('--topo',o.toFixed(3));R.classList.toggle('topoff',o<.35);R.classList.toggle('topgone',o<.01);document.documentElement.classList.toggle('sheethigh',layout!=='desk'&&h>innerHeight-220);$('#mapbtn').classList.toggle('show',layout!=='desk'&&S.snap==='full'&&!drag)}
+function applySnap(anim=true){if(layout==='desk'){document.documentElement.style.setProperty('--sheet','0px');document.documentElement.style.setProperty('--topo','1');document.documentElement.classList.remove('topoff','topgone');$('#mapbtn').classList.remove('show');return}setSheet(snapH(S.snap),anim);const h=$('#handle');if(h)h.setAttribute('aria-label',S.snap==='full'?'收合行程清單':'展開行程清單')}
 function goSnap(k){S.snap=k;applySnap();if(k!=='full')setTimeout(()=>focusMap(false),260)}
 
 /* ---------- map ---------- */

@@ -990,6 +990,11 @@ html.touch .stage{background:var(--map)}
 html.touch .app{height:var(--apph,100lvh)}
 html.touch .stage::before{content:"";position:absolute;z-index:1040;top:0;left:0;right:0;height:calc(env(safe-area-inset-top) + 16px);pointer-events:none;background:linear-gradient(to bottom,color-mix(in srgb,var(--map) 62%,transparent),color-mix(in srgb,var(--map) 0%,transparent));-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);-webkit-mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%);mask-image:linear-gradient(to bottom,#000 0%,#000 58%,transparent 100%)}
 }}
+/* 手機版面板拉到最高時，上方控件（日期、雨天、編輯、搜尋）跟著淡出；--topo 由 app.js 依面板高度算出 */
+html.touch .mtop,html.touch .msearch.show{opacity:var(--topo,1)}
+html.sheetanim .mtop,html.sheetanim .msearch.show{transition:opacity .25s ease,visibility .25s}
+html.topoff .mtop,html.topoff .msearch.show{pointer-events:none}
+html.topgone .mtop,html.topgone .msearch.show{visibility:hidden}
 html.touch .msearch.show{display:block;position:absolute;left:12px;right:12px;top:calc(70px + env(safe-area-inset-top));z-index:1070}
 .msearch label{display:flex;align-items:center;gap:8px;height:48px;padding:0 16px;border-radius:999px;background:var(--paper);border:1px solid var(--line);box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 15%,transparent)}
 .msearch input{flex:1;min-width:0;border:0;background:transparent;font-size:16px;color:var(--ink);outline:none}
