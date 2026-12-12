@@ -24,7 +24,20 @@ curl -fsSL {{SITE}}/install.sh | sh
 
 它只會把上面的 MCP 網址寫進這台電腦上已安裝的 AI 工具設定（Claude Code、Codex、Gemini CLI、Cursor、VS Code、Claude 桌面版），不安裝程式、不需要 sudo。如果你在沙盒裡無法寫入家目錄，請用你所在環境允許的權限流程在沙盒外執行。照實回報輸出中「已連接／未完成」的結果，不要把未完成說成成功。
 
-Windows：若有 `claude` 指令就執行 `claude mcp add --transport http --scope user {{NAME}} {{SITE}}/mcp`；其他工具請把上面的網址加為 HTTP MCP 伺服器。
+**有 Claude Code 時，同時把行程加進使用者的 Claude 帳號**（install.sh 會自動做，也可以單獨執行）：
+
+```
+claude mcp add --web "{{SHORT}}" {{SITE}}/mcp
+```
+
+這會把行程加成使用者 claude.ai 帳號的自訂連接器，之後 claude.ai 網頁、桌面版、手機 App 和 Claude Duet 都能直接用，不用再設定。claude.ai 規定這一步要**使用者本人在網頁上按一下**，你不能代按：
+- 輸出有 claude.ai 的連結（install.sh 會標「★ 還差一步」）：把連結原樣給使用者，請他打開、確認名稱和網址，按「新增」（Add），有「連線」（Connect）就再按。他說好了之後再執行一次上面的指令，看到 `already connected` 才算完成。
+- 輸出有 `already connected`：帳號裡已經有了，不用再做。
+- 輸出說 `--web` 不能用（Claude Code 舊於 v2.1.330 或 claude.ai 免費方案）：先請使用者執行 `claude update` 再試一次；還是不行就照下面 B 的 Claude 步驟請他手動加（免費方案可加 1 個）。
+
+不要只回報 Claude Code 連好了就結束：使用者多半也想在手機或 Claude Duet 用，帳號連接器那一步要明確交給他。
+
+Windows：若有 `claude` 指令就執行 `claude mcp add --transport http --scope user {{NAME}} {{SITE}}/mcp` 和上面的 `claude mcp add --web`；其他工具請把上面的網址加為 HTTP MCP 伺服器。
 
 **新工具通常要重開對話或重新載入 MCP 才會出現。不要因此中斷使用者：在工具出現前，直接用 HTTP 呼叫同一組工具，繼續完成使用者的要求**（不需要先 initialize）：
 
@@ -39,11 +52,23 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 
 你沒辦法自己加連接器。請用簡短步驟請使用者加一次（之後每次對話都能用），然後等他回來：
 
-- **Claude**（claude.ai 網頁、桌面版、手機 App）：到 https://claude.ai/settings/connectors → 「新增自訂連接器」→ 名稱 `{{SHORT}}`、網址 `{{SITE}}/mcp`（不用填 OAuth）→ 回到對話，在輸入框「＋」→ 連接器裡打開它。免費方案可加 1 個自訂連接器。網站有修改密碼時，第一次修改會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就記住。
+- **Claude**（claude.ai 網頁、桌面版、手機 App）：到 https://claude.ai/customize/connectors → 「新增自訂連接器」→ 名稱 `{{SHORT}}`、網址 `{{SITE}}/mcp`（不用填 OAuth）→ 回到對話，在輸入框「＋」→ 連接器裡打開它。免費方案可加 1 個自訂連接器。網站有修改密碼時，第一次修改會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就記住。
 - **ChatGPT**（付費方案）：網頁版 設定 → 應用程式 → 進階設定 → 開啟「開發者模式」→「建立應用程式」→ 名稱 `{{SHORT}}`、MCP 伺服器網址同上、驗證選「OAuth」（欄位都留空，會跳出網站的頁面：按「允許」，或有修改密碼時輸入密碼）、勾選信任 → 新對話的「＋」→ 更多 → 選它。
 - **ChatGPT 免費帳號**：建立自訂 GPT → 設定 → 動作 → 「從網址匯入」`{{SITE}}/openapi.json`，驗證選「無」（網站有修改密碼時改選「API 金鑰」→「Bearer」，金鑰填修改密碼），隱私權政策 `{{SITE}}/privacy.html`；指示欄貼上「先讀 {{SITE}}/ai 的規則」。
 
-在使用者加好之前，你仍可以讀取行程來回答問題：
+### C. 你是 Claude Duet（或任何在自己雲端電腦上執行指令的 Claude）
+
+Claude Duet 用的是使用者 Claude 帳號裡的連接器。**不要在你的雲端電腦執行 install.sh 或 `claude mcp add`**：那只會裝在你的雲端環境，不會加到使用者的帳號，`--web` 在那裡也不能用。
+
+先看你是否已經有行程工具（第 1 步）。沒有的話，請使用者做一次（二選一），加好後回到對話就能用：
+- 在 https://claude.ai/customize/connectors 按「新增自訂連接器」，名稱 `{{SHORT}}`、網址 `{{SITE}}/mcp`（手機 App 的設定 → 連接器也可以）。
+- 或在自己電腦的 Claude Code 貼上同一句「閱讀 {{SITE}}/ai ，幫我連上「{{LABEL}}」並打開網站」，它會開出 claude.ai 的頁面，按「新增」即可。
+
+只說這一步就好，不要列終端機指令給手機使用者。加好之前，用下面的網址讀行程繼續回答，打開網站就附上 {{SITE}}/ 。
+
+### B、C 在使用者加好之前
+
+你仍可以讀取行程來回答問題：
 `{{SITE}}/api/mcp?tool=get_itinerary`（全部摘要）、`...?tool=get_itinerary&day=3`（第 3 天完整內容）、`...?tool=search_itinerary&query=按摩`、`...?tool=get_trip`（封面與網站風格）。
 
 ## 修改密碼
@@ -58,7 +83,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 
 1. 呼叫 `get_itinerary` 確認可用（工具還沒出現就用上面的 HTTP 方式）。
 2. **打開網站給使用者看**：能執行指令時直接開瀏覽器（macOS `open {{SITE}}/`、Linux `xdg-open {{SITE}}/`、Windows `start {{SITE}}/`）；不能執行指令就附上網址 {{SITE}}/ 請他點開。
-3. 用兩三句話告訴使用者「已連上」以及行程概況（幾天、目前在哪幾個區域）；如果剛剛是用 install.sh 連上的，提醒他重開對話後就會有行程工具。
+3. 用兩三句話告訴使用者「已連上」以及行程概況（幾天、目前在哪幾個區域）；如果剛剛是用 install.sh 連上的，提醒他重開對話後就會有行程工具；Claude 帳號連接器還沒按「新增」的話，再提醒一次那個連結。
 4. 如果使用者原本就有要求，接著完成它；否則問他想改什麼，並簡短列出能做的事（見下方）。
 
 分享給旅伴：把「閱讀 {{SITE}}/ai ，幫我連上「{{LABEL}}」並打開網站」這句傳給對方，對方貼給自己的 AI 就會完成上面所有步驟。

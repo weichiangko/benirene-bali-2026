@@ -18,7 +18,7 @@ https://benirene-bali-2026.vercel.app
 
 ## 用 AI 編輯
 
-- Claude 聊天：設定 → 連接器 → 新增自訂連接器，網址 `https://benirene-bali-2026.vercel.app/mcp`。
+- Claude 聊天：設定 → 連接器 → 新增自訂連接器，網址 `https://benirene-bali-2026.vercel.app/mcp`。或在電腦上的 Claude Code 執行 `claude mcp add --web "峇里島跨年" https://benirene-bali-2026.vercel.app/mcp`（付費方案），在跳出的 claude.ai 頁面按「新增」；Claude 聊天、手機 App、Claude Duet 都會用到同一個連接器。
 - ChatGPT：設定 → 應用程式 → 進階設定 → 開發者模式 → 建立應用程式，網址同上、驗證選「無」。
 - 能執行指令的 AI：貼上「閱讀 https://benirene-bali-2026.vercel.app/ai ，幫我連上 Ben & Irene 的峇里島行程」。
 
