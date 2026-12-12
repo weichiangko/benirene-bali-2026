@@ -142,4 +142,10 @@ elif [ "$WEB" = "manual" ]; then
 fi
 say "下一步：新的工具通常在重開對話（或重新載入 MCP）後出現，名稱為 $NAME。"
 say "在那之前，AI 可直接用 HTTP 操作：curl -s -X POST $URL -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"get_itinerary\",\"arguments\":{}}}'"
-[ -n "$DONE" ] || exit 2
+if [ -z "$DONE" ]; then
+  say ""
+  say "ℹ 這台電腦沒有可寫入設定的 AI 工具（雲端 Agent 的電腦通常是這樣，不是錯誤）。"
+  say "  如果你的平台能自己新增 MCP 伺服器：名稱 $NAME、網址 $URL（Streamable HTTP、不需驗證）。"
+  say "  否則就用上面的 HTTP 方式直接讀取與修改行程，一樣能完成使用者的要求。"
+fi
+exit 0

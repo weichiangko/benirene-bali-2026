@@ -12,9 +12,18 @@ MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
 ## 2. 連上（擇一，依你的環境）
 
-### A. 你能執行指令（Grok Bot、Claude Code、Codex、Cursor、Gemini CLI、VS Code 等）
+### A0. 你的平台能自己加 MCP 伺服器（Muse、Dots、Grok Bot 等雲端 Agent 優先用這個）
 
-如果你是在**自己的雲端電腦**上執行指令（例如 Grok Bot），不是使用者的電腦：`install.sh` 只會把 MCP 接到你自己身上；「打開網站」改成把網址傳給使用者請他點開。
+如果你有「新增 MCP 伺服器／連接器」的工具或設定（不需要使用者到別的網站操作），**直接用它把行程加到你自己身上**，這是最快、最穩的方式：
+- 名稱：`{{NAME}}`（顯示名稱可用「{{SHORT}}」）
+- 網址：`{{SITE}}/mcp`
+- 傳輸方式：Streamable HTTP（若只能選 SSE 或 HTTP，選 HTTP）；驗證：無（網站有修改密碼時，修改會跳出網站的密碼頁，或用 `{{SITE}}/mcp?key=<修改密碼>`）
+
+加好後呼叫 `get_itinerary` 確認，直接跳到第 3 步，不需要再執行下面的 install.sh。沒有這種工具才往下看。
+
+### A. 你能執行指令（Claude Code、Codex、Cursor、Gemini CLI、VS Code、Grok Bot 等）
+
+如果你是在**自己的雲端電腦**上執行指令（例如 Grok Bot），不是使用者的電腦：`install.sh` 只會把 MCP 接到你這台雲端電腦上已安裝的 AI 工具；什麼都沒偵測到是正常的（輸出會說明），這時改用 A0，或用下面的 HTTP 方式直接操作行程，一樣算連上。「打開網站」改成把網址傳給使用者請他點開。
 
 在 macOS 或 Linux 的終端機執行：
 
