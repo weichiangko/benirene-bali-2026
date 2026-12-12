@@ -15,6 +15,8 @@ async function vars() {
     SITE, NAME: MCP_NAME, REPO: TEMPLATE_REPO, SHORT: short,
     LABEL: [t.travelers, short].filter(Boolean).join(' '),
     DATES: t.start_date ? `${md(t.start_date)} – ${md(t.end_date) || '?'}` : '日期未定',
+    // claude.ai 官方的「新增自訂連接器」預填連結：名稱與網址都填好，使用者按「新增」即可
+    ADD_LINK: `https://claude.ai/customize/connectors?modal=add-custom-connector&connectorName=${encodeURIComponent(short)}&connectorUrl=${encodeURIComponent(SITE + '/mcp')}`,
     THEME: (t.theme && t.theme.resolved && t.theme.resolved.colors && t.theme.resolved.colors.background) || '#e4eadd',
   };
 }

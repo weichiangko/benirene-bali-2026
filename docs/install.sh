@@ -114,8 +114,8 @@ else SKIP="$SKIP VS Code、"; fi
 # Claude 桌面版（Chat）：透過 mcp-remote 連遠端伺服器，需要 Node.js，重開 Claude 後生效
 CD="$HOME/Library/Application Support/Claude"
 [ -d "$CD" ] || CD="${XDG_CONFIG_HOME:-$HOME/.config}/Claude"
-if [ -d "$CD" ] && [ -n "$WEB" ] && [ "$WEB" != "manual" ]; then
-  : # 已經（或即將）加成 Claude 帳號的連接器，桌面版會直接用它，不再另外寫本機設定，避免同一組工具出現兩次
+if [ -d "$CD" ] && [ "$WEB" = "ok" ]; then
+  : # Claude 帳號裡已經有這個連接器，桌面版會直接用它，不再另外寫本機設定，避免同一組工具出現兩次
 elif [ -d "$CD" ]; then
   if has npx; then
     if merge_json "$CD/claude_desktop_config.json" mcpServers "{\"command\":\"npx\",\"args\":[\"-y\",\"mcp-remote\",\"$URL\"]}"; then ok "Claude 桌面版（完全結束並重開 Claude 後生效）"; else fail "Claude 桌面版（需要 python3 或 node）"; fi
@@ -128,16 +128,14 @@ if [ -n "$FAIL" ]; then printf '未完成：%b\n' "$FAIL"; fi
 if [ -n "$SKIP" ]; then say "沒有偵測到：${SKIP%、}"; fi
 say ""
 if [ "$WEB" = "link" ]; then
-  say "★ 還差一步，要使用者本人按（AI 不能代按）：把行程加進使用者的 Claude 帳號"
-  say "  請使用者打開下面 claude.ai 的連結，確認名稱「$CONN」與網址 $URL，按「新增」（Add），有「連線」（Connect）就再按一下。"
-  say "  加好後 claude.ai 網頁、桌面版、手機 App 和 Claude Duet 都能用。按好之後再執行一次："
-  say "    claude mcp add --web \"$CONN\" $URL"
-  say "  看到 already connected 就完成了。Claude Code 的原文："
+  say "☆ 選擇性（這台電腦已經連好了，不做也能用）：想在手機 App、claude.ai 網頁或 Claude Duet 也能用，"
+  say "  請使用者本人打開下面 claude.ai 的連結（AI 不能代按），確認名稱「$CONN」與網址 $URL，按「新增」（Add），有「連線」（Connect）就再按一下。"
+  say "  Claude Code 的原文："
   printf '%s\n' "$WEB_OUT" | sed 's/^/    /'
   say ""
 elif [ "$WEB" = "manual" ]; then
-  say "★ 沒能自動把行程加進 Claude 帳號（需要 Claude Code v2.1.330 以上與 claude.ai 付費方案；可用 claude update 更新）。"
-  say "  想在 claude.ai、手機 App 或 Claude Duet 使用：請使用者到 https://claude.ai/customize/connectors 按「新增自訂連接器」，名稱「$CONN」、網址 $URL（免費方案可加 1 個）。"
+  say "☆ 選擇性：沒能自動產生 Claude 帳號連接器的連結（需要 Claude Code v2.1.330 以上與 claude.ai 付費方案；可用 claude update 更新）。"
+  say "  想在 claude.ai、手機 App 或 Claude Duet 也能用：請使用者到 https://claude.ai/customize/connectors 按「新增自訂連接器」，名稱「$CONN」、網址 $URL（免費方案可加 1 個）。"
   say "  Claude Code 的原文："
   printf '%s\n' "$WEB_OUT" | sed 's/^/    /'
   say ""
