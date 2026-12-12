@@ -3,11 +3,14 @@ const { SB_URL, SB_KEY } = require('./_lib/env');
 const { iconSvg, toPng } = require('./_lib/icon');
 
 async function trip() {
-  try {
-    const r = await fetch(`${SB_URL}/rest/v1/trip?id=eq.main&select=theme,icon_image`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
-    if (!r.ok) return null;
-    return (await r.json())[0] || null;
-  } catch { return null; }
+  // 還沒加上 icon_scale 欄位的舊資料庫：退回只讀圖片與主題
+  for (const cols of ['theme,icon_image,icon_scale', 'theme,icon_image']) {
+    try {
+      const r = await fetch(`${SB_URL}/rest/v1/trip?id=eq.main&select=${cols}`, { headers: { apikey: SB_KEY, Authorization: `Bearer ${SB_KEY}` } });
+      if (r.ok) return (await r.json())[0] || null;
+    } catch { /* 下一個 */ }
+  }
+  return null;
 }
 
 module.exports = async function handler(req, res) {

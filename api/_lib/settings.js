@@ -1,6 +1,7 @@
 // 旅程設定：封面、行前頁說明、主題。資料在 trip 表（只有一列 id='main'），修改一樣會留下紀錄。
 const { storeImage, fetchImage, decodeBase64 } = require('./photos');
 const THEMES = require('../../dist/themes.js');
+const { clampScale, SCALE_MIN, SCALE_MAX } = require('./icon');
 
 const A = require('./actor');
 const { SITE, SB_URL: URL_, SB_WRITE: KEY } = require('./env');
@@ -36,7 +37,7 @@ function brief(t) {
     cover_image: t.cover_image && !/^https?:/.test(t.cover_image) ? `${SITE}/${t.cover_image}` : t.cover_image,
     cover_caption: t.cover_caption, cover_focus: t.cover_focus, prep_title: t.prep_title, prep_intro: t.prep_intro,
     notes_tab: { enabled: t.notes_enabled !== false, title: t.notes_title || '入境與須知' },
-    icon: { mode: t.icon_image ? 'image' : 'auto', image: t.icon_image || '', preview: `${SITE}/icon-512.png` },
+    icon: { mode: t.icon_image ? 'image' : 'auto', image: t.icon_image || '', scale: clampScale(t.icon_scale ?? 1), preview: `${SITE}/icon-512.png` },
     theme: { name: theme.name, based_on: theme.preset, saved: t.theme || {}, resolved: theme },
     link: `${SITE}/#prep`,
   };
@@ -121,9 +122,11 @@ async function setTheme(args) {
   return { theme: { name: res.name, based_on: res.preset, saved: r[0].theme, resolved: res }, ...(warnings.length ? { contrast_warnings: warnings, hint: '有文字不易閱讀，請調整對應顏色後再呼叫一次 set_theme' } : { contrast: '文字對比都足夠' }), ...(typeWarnings.length ? { readability_warnings: typeWarnings } : {}), note: '所有開著網站的人會立刻看到新主題', link: `${SITE}/#prep` };
 }
 
-// 網站圖示（favicon、手機主畫面、MCP）：上傳一張圖片，或 reset 回到依主題自動產生
+// 網站圖示（favicon、手機主畫面、MCP）：上傳一張圖片，或 reset 回到依主題自動產生；scale 調整圖案在圖示裡的大小
 async function setIcon(args) {
-  await row();
+  const t = await row();
+  const hasScale = args.scale != null && args.scale !== '';
+  if (hasScale && !(Number(args.scale) >= SCALE_MIN && Number(args.scale) <= SCALE_MAX)) throw new Error(`scale 要在 ${SCALE_MIN}～${SCALE_MAX} 之間（1＝原本大小）`);
   let url;
   if (args.reset) url = '';
   else if (args.from_item) url = (await itemPhoto(args.from_item, args.photo_index)).image;
@@ -131,13 +134,20 @@ async function setIcon(args) {
   else if (args.image_url) {
     const u = String(args.image_url).trim();
     url = u.startsWith(`${URL_}/storage/v1/object/public/photos/`) ? u : (await storeImage(await fetchImage(u))).url;
-  } else throw new Error('請提供 image_url、image_base64、from_item 其中之一，或 reset: true 回到自動圖示');
+  } else if (!hasScale) throw new Error('請提供 image_url、image_base64、from_item 其中之一，或 reset: true 回到自動圖示，或只給 scale 調整目前圖案的大小');
   if (url && !/^https?:/.test(url)) url = `${SITE}/${url}`; // 範本內建的 img/ 照片
-  await rest('trip?id=eq.main', { method: 'PATCH', body: { icon_image: url } });
+  const body = {};
+  if (url !== undefined) body.icon_image = url;
+  // 換圖或 reset 時沒給 scale 就回到 1，避免沿用上一張圖的大小
+  if (hasScale) body.icon_scale = clampScale(args.scale);
+  else if (url !== undefined && t.icon_scale != null && t.icon_scale !== 1) body.icon_scale = 1;
+  await rest('trip?id=eq.main', { method: 'PATCH', body });
+  const image = url !== undefined ? url : (t.icon_image || '');
+  const scale = body.icon_scale ?? clampScale(t.icon_scale ?? 1);
   return {
-    icon: url ? 'image' : 'auto（依主題配色自動產生，換主題會跟著變）', image: url,
+    icon: image ? 'image' : 'auto（依主題配色自動產生，換主題會跟著變）', image, scale,
     preview: { png_512: `${SITE}/icon-512.png`, png_192: `${SITE}/icon-192.png`, svg: `${SITE}/icon.svg` },
-    note: '圖片會置中裁成正方形，小尺寸也要看得清楚（主體大、背景單純）。瀏覽器分頁幾分鐘內更新；已加到手機主畫面的圖示由系統快取，可能要重新加入才會換。',
+    note: '圖片會置中裁成正方形，小尺寸也要看得清楚（主體大、背景單純）。scale 大於 1 會把圖案放大、裁掉外圈；手機主畫面的圖示會被切成圓角或圓形，圖案最外緣請留在中間約 80% 範圍內（通常 1.4 以下）。瀏覽器分頁幾分鐘內更新；已加到手機主畫面的圖示由系統快取，要刪掉再重新加入才會換。',
   };
 }
 

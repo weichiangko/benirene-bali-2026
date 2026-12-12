@@ -162,7 +162,7 @@ Claude Duet 用的是使用者 Claude 帳號裡的連接器。**不要在你的�
   - 土耳其 → 主色用大地赭褐（卡帕多奇亞、奧斯曼的性格；旗幟本身是紅新月），標題 Libre Baskerville、內文 Source Sans 3，字級同上。
   - 峇里島 → Cormorant Garamond ＋ `system-sans`（系統黑體），森林綠與陶土棕，字級 body 15、label 14、button 15。
   - `get_trip` 的 `typography_for_destination` 會依目前目的地給一組可直接傳給 `set_theme` 的 `fonts`。複製網站時 `duplicate_site` 也會在回傳的 `theme_fonts` 給好。
-- 網站圖示（瀏覽器分頁 favicon、加到手機主畫面的 App 圖示）：預設依主題配色自動產生，`set_theme` 之後會自動跟著變，不用另外處理。使用者想要專屬圖示時用 `set_icon`（`image_url`、`image_base64` 或 `from_item`），選主體大、背景單純、縮到 32px 也認得出來的圖（地標剪影、插畫、標誌），風景照通常太細；`reset: true` 回到自動圖示。
+- 網站圖示（瀏覽器分頁 favicon、加到手機主畫面的 App 圖示）：預設依主題配色自動產生，`set_theme` 之後會自動跟著變，不用另外處理。使用者想要專屬圖示時用 `set_icon`（`image_url`、`image_base64` 或 `from_item`），選主體大、背景單純、縮到 32px 也認得出來的圖（地標剪影、插畫、標誌），風景照通常太細；`reset: true` 回到自動圖示。圖案在圖示裡看起來太小或太大時，用 `scale` 調整（1＝原本大小，例如 `{ "scale": 1.3 }` 放大 30%，只給 scale 會沿用目前的圖）；手機主畫面會切成圓角或圓形，放大時讓圖案留在中間約 80% 內，通常 1.4 以下。
 
 ### 使用者說「幫我規劃去 X 的 N 天行程」
 

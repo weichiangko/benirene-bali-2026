@@ -102,9 +102,10 @@ const TOOLS = [
     } },
     reset: { type: 'boolean', description: 'true 表示清除所有自訂，只保留 preset' },
   }), ST.setTheme],
-  ['set_icon', '設定網站圖示（瀏覽器分頁 favicon、加到手機主畫面的 App 圖示、MCP 圖示）。預設依主題配色自動產生（主色底＋地圖標記），換主題會自動跟著變；想用專屬圖示時給一張圖片：image_url（網路圖片）、image_base64、或 from_item（行程中某項目的照片）。圖片會置中裁成正方形，請選主體大、背景單純、縮到 32px 也認得出來的圖（地標剪影、插畫、標誌），風景照通常太細。reset: true 回到自動圖示。', obj({
+  ['set_icon', '設定網站圖示（瀏覽器分頁 favicon、加到手機主畫面的 App 圖示、MCP 圖示）。預設依主題配色自動產生（主色底＋地圖標記），換主題會自動跟著變；想用專屬圖示時給一張圖片：image_url（網路圖片）、image_base64、或 from_item（行程中某項目的照片）。圖片會置中裁成正方形，請選主體大、背景單純、縮到 32px 也認得出來的圖（地標剪影、插畫、標誌），風景照通常太細。reset: true 回到自動圖示。圖案在圖示裡太小或太大時用 scale 調整（1＝原本大小，例如 1.3 放大 30%、0.8 縮小）；只給 scale 會沿用目前的圖片或自動圖示。手機主畫面會把圖示切成圓角或圓形，放大時圖案最外緣要留在中間約 80% 內，通常 1.4 以下。', obj({
     image_url: str('圖示圖片網址（JPEG、PNG、WebP、GIF；建議至少 512×512）'), image_base64: str('圖示圖片的 base64'),
     from_item: str('用這個項目 id 的照片'), photo_index: { type: 'integer', minimum: 1, description: '搭配 from_item：第幾張，預設 1' },
+    scale: { type: 'number', minimum: 0.5, maximum: 2, description: '圖案在圖示裡的大小（0.5～2，1＝原本大小）。大於 1 放大圖案、裁掉外圈；小於 1 縮小，外圈用圖片邊緣的顏色補滿。可以單獨給，也可以和新圖片一起給；換圖或 reset 時沒給會回到 1' },
     reset: { type: 'boolean', description: 'true 表示回到依主題自動產生的圖示' },
   }), ST.setIcon],
   ['get_item', '讀取單一項目的完整內容。', obj({ item_id: str('項目 id') }, ['item_id']), T.getItem, true],
