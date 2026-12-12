@@ -391,13 +391,35 @@ function goSnap(k){S.snap=k;applySnap();if(k!=='full')setTimeout(()=>focusMap(fa
 /* ---------- map ---------- */
 function insets(){const sat=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0;if(layout==='desk')return{tl:[50,80],br:[50,S.day&&day()&&day().pins.length?200:50]};const sh=S.snap==='full'?snapH('half'):snapH(S.snap);return{tl:[30,Math.round(90+sat)],br:[30,sh+24]}}
 // 底圖依主題（themes.js MAP_BASES）：底圖層 → 染色層 → 地名層 → 路線與標記
-let tileSet={base:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],labels:'',max:17},mapLayers=[],mapLayerKey='';
+let tileSet={base:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],labels:'',max:19},mapLayers=[],mapLayerKey='';
 function setMapLayers(){if(!map||!window.TRIP_THEMES||!curTheme)return;const m=curTheme.map,ts=TRIP_THEMES.tileLayers(m),key=JSON.stringify(ts);
  const tint=map.getPane('tint');tint.firstChild.style.cssText=m.tint&&m.tint_strength?`background:${m.tint};opacity:${m.tint_strength/100}`:'display:none';
  const lp=map.getPane('labels');lp.style.opacity=m.label_opacity/100;lp.style.filter=m.label_warmth?`sepia(${m.label_warmth}%) saturate(${100+m.label_warmth*1.6}%) brightness(${100-m.label_warmth*.12}%)`:'none';
  if(key===mapLayerKey)return;mapLayerKey=key;tileSet=ts;mapLayers.forEach(l=>map.removeLayer(l));
- mapLayers=ts.base.map(u=>L.tileLayer(u,{maxZoom:19,maxNativeZoom:ts.max,attribution:'Tiles &copy; Esri'}).addTo(map));
- if(ts.labels)mapLayers.push(L.tileLayer(ts.labels,{pane:'labels',maxZoom:19,maxNativeZoom:ts.max}).addTo(map))}
+ mapLayers=ts.base.map(u=>smartTiles(u,{maxZoom:19,maxNativeZoom:ts.max,attribution:'Tiles &copy; Esri'}).addTo(map));
+ if(ts.labels)mapLayers.push(smartTiles(ts.labels,{pane:'labels',maxZoom:19,maxNativeZoom:ts.max}).addTo(map))}
+/* 圖磚：放大到哪一層就載入那一層；那個地點沒有更細的資料（Esri 的「Map data not yet available」灰圖）
+   或離線時沒下載到，就拿上一層（再上一層…）對應的那一塊放大補上，不會出現灰圖或空白 */
+const PH_LEN=2521,PH_SHA='9eafd300d61393184a4abc1d458564cfd1cd9b6f9c4e9c74687045c0a0e5b858',tileMem=new Map();
+// 讀不到內容時（例如舊版離線下載存的圖磚）改用一般圖片載入：仍可顯示，只是無法辨識灰圖
+const imgTile=url=>new Promise(res=>{const i=new Image();i.onload=()=>res(i.naturalWidth>1?i:null);i.onerror=()=>res(null);i.src=url});
+const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+function tileBits(url){let p=tileMem.get(url);if(p){tileMem.delete(url);tileMem.set(url,p);return p}
+ let miss=false;
+ p=(async()=>{try{const r=await fetch(url,{mode:'cors'});if(!r.ok){miss=r.status>=500;return null}const b=await r.blob();
+  if(b.size<200){miss=true;return null} // 離線又沒下載到：service worker 回 1×1 空白
+  if(b.size===PH_LEN&&window.crypto&&crypto.subtle&&hex(await crypto.subtle.digest('SHA-256',await b.arrayBuffer()))===PH_SHA)return null; // 這裡沒有這麼細的資料
+  return await createImageBitmap(b)}catch(e){miss=true;return imgTile(url)}})();
+ tileMem.set(url,p);p.then(()=>{if(miss)tileMem.delete(url)}); // 網路問題不記住，恢復連線後會重抓
+ if(tileMem.size>400)tileMem.delete(tileMem.keys().next().value);
+ return p}
+let SmartCls=null;const smartTiles=(u,o)=>new (SmartCls=SmartCls||L.TileLayer.extend({
+ createTile(c,done){const S=this.getTileSize(),r=Math.min(2,Math.ceil(window.devicePixelRatio||1)),cv=document.createElement('canvas');cv.width=S.x*r;cv.height=S.y*r;
+  const url=(z,x,y)=>this._url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  (async()=>{for(let dz=0;dz<=8&&c.z-dz>=0;dz++){const k=2**dz,bm=await tileBits(url(c.z-dz,Math.floor(c.x/k),Math.floor(c.y/k)));if(!bm)continue;
+    const w=(bm.naturalWidth||bm.width)/k,ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(bm,(c.x%k)*w,(c.y%k)*w,w,w,0,0,cv.width,cv.height);break}
+   done(null,cv)})();
+  return cv}}))(u,o);
 function initMap(){if(typeof L==='undefined'){$('#map').innerHTML='<p style="padding:90px 24px;text-align:center;color:var(--muted)">互動地圖暫時無法載入，請使用各項目的 Google 地圖連結。</p>';return}
  map=L.map('map',{zoomControl:false,attributionControl:true,scrollWheelZoom:true,zoomSnap:.5});
  map.createPane('tint').style.zIndex=250;map.getPane('tint').innerHTML='<div class="map-tint"></div>';map.createPane('labels').style.zIndex=260;map.getPane('labels').style.pointerEvents='none';
@@ -842,7 +864,7 @@ addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}const d=$('#ps')
  d.addEventListener('touchmove',e=>{if(!on||!e.target.closest('#pp'))return;const pp=$('#pp');if(pp.scrollTop>0){on=false;d.style.transform='';return}if(move(e.touches[0].clientY))e.preventDefault()},{passive:false});
  d.addEventListener('touchend',e=>{if(e.target.closest('#pp'))stop()});
 })();
-addEventListener('online',()=>{online=true;refresh(0)});
+addEventListener('online',()=>{online=true;refresh(0);mapLayers.forEach(l=>l.redraw())}); // 恢復連線：離線時用上一層放大補的圖磚換成清楚的
 addEventListener('offline',()=>{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel();drawMap()}updateStatus()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)refresh(0)});
 
@@ -858,7 +880,7 @@ function tileUrls(){
  data.days.forEach(d=>{const pts=d.pins.map(x=>x.pt.latlng),rt=routeCoords(d.routeGeometry),both=pts.concat(rt);all.push(...both);
   if(!both.length)return;
   for(let z=13;z<=14;z++)box(both,z,1);
-  around(rt.filter((_,i)=>i%8===0),15,0);around(pts,15,1);around(pts,16,1);around(pts,17,1)});
+  around(rt.filter((_,i)=>i%8===0),15,0);around(pts,15,1);around(pts,16,1);around(pts,17,1);around(pts,18,1)});
  if(all.length)for(let z=8;z<=12;z++)box(all,z,1);
  return[...set]}
 function initOffline(){
@@ -873,8 +895,9 @@ function initOffline(){
   set('☁ 下載離線地圖','');check();w._check=check;
   b.onclick=async()=>{if(busy)return;busy=true;set('下載中 0%','busy');
    try{const urls=tileUrls(),N2=urls.length,c=await caches.open(TILE_CACHE),have=new Set((await c.keys()).map(r=>r.url));let done=0,fail=0,i=0;
-    const todo=urls.filter(u=>!have.has(u));done=N2-todo.length;
-    const worker=async()=>{while(i<todo.length){const u=todo[i++];try{const r=await fetch(u,{mode:'no-cors'});await c.put(u,r)}catch(e){fail++}done++;set('下載中 '+Math.round(done/N2*100)+'%','busy')}};
+    const old=new Set((await Promise.all(urls.filter(u=>have.has(u)).map(u=>c.match(u).then(r=>r&&r.type==='opaque'?u:'')))).filter(Boolean)); // 舊版存的圖磚讀不到內容，重新下載
+    const todo=urls.filter(u=>!have.has(u)||old.has(u));done=N2-todo.length;
+    const worker=async()=>{while(i<todo.length){const u=todo[i++];try{const r=await fetch(u,{mode:'cors',cache:'reload'});if(!r.ok)throw 0;await c.put(u,r)}catch(e){fail++}done++;set('下載中 '+Math.round(done/N2*100)+'%','busy')}};
     await Promise.all(Array.from({length:6},worker));
     if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
     busy=false;if(fail>N2*.02)set('部分失敗，點擊重試','');else set('✓ 離線地圖已就緒','done')

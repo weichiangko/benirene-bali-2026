@@ -1,4 +1,4 @@
-const VERSION = 'v61';
+const VERSION = 'v62';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
@@ -35,12 +35,15 @@ async function networkFirst(req, ms, key) {
 async function cacheFirst(req, name, blankOnFail) {
   const cache = await caches.open(name);
   const hit = await cache.match(req);
-  if (hit) return hit;
+  // 舊版存的圖磚是 opaque，網頁用 CORS 讀會失敗：有網路就換成可讀的版本，沒網路就讓網頁改用一般圖片載入
+  const stale = hit && hit.type === 'opaque' && req.mode === 'cors';
+  if (hit && !stale) return hit;
   try {
     const res = await fetch(req);
     if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
     return res;
   } catch (err) {
+    if (stale) throw err;
     if (blankOnFail) return new Response(BLANK, { headers: { 'Content-Type': 'image/png' } });
     throw err;
   }

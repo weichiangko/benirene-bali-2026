@@ -30,11 +30,11 @@
   // 地圖：底圖（Esri 圖磚）＋色調。map_style 是一組起點，map 物件可逐項微調。
   var ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
   var MAP_BASES = {
-    street: { name: '街道圖（預設）', layers: ['World_Street_Map'], max: 17 },
-    topo: { name: '地形圖（等高線、山地）', layers: ['World_Topo_Map'], max: 17 },
+    street: { name: '街道圖（預設）', layers: ['World_Street_Map'], max: 19 },
+    topo: { name: '地形圖（等高線、山地）', layers: ['World_Topo_Map'], max: 19 },
     light_gray: { name: '淺灰極簡（適合搭配強烈主題色）', layers: ['Canvas/World_Light_Gray_Base'], labels: 'Canvas/World_Light_Gray_Reference', max: 16 },
     dark_gray: { name: '深灰夜間', layers: ['Canvas/World_Dark_Gray_Base'], labels: 'Canvas/World_Dark_Gray_Reference', max: 16 },
-    satellite: { name: '衛星空照', layers: ['World_Imagery'], labels: 'Reference/World_Boundaries_and_Places', max: 18 },
+    satellite: { name: '衛星空照', layers: ['World_Imagery'], labels: 'Reference/World_Boundaries_and_Places', max: 19 },
     ocean: { name: '海洋（海島、潛水行程）', layers: ['Ocean/World_Ocean_Base'], labels: 'Ocean/World_Ocean_Reference', max: 13 },
   };
   // 色調參數（百分比／角度）；tint 是蓋在底圖上的一層顏色，tint_strength 為濃度
