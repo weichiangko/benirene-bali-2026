@@ -1,6 +1,6 @@
 // 依當天地點順序計算開車路線（OSRM），存進 days.route_geometry。
 // route_sig 記錄計算時的地點組合；網頁比對不符時才會改畫虛線。
-const { SB_URL: URL_, SB_KEY: KEY, UA } = require('./env');
+const { SB_URL: URL_, SB_WRITE: KEY, UA } = require('./env');
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 
 async function rest(path, opt = {}) {

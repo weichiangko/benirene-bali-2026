@@ -1257,6 +1257,32 @@ dialog#ps{position:fixed;inset:auto 0 0 0;margin:0;width:100%;max-width:100%;hei
 dialog#ps[open]{display:flex;flex-direction:column;animation:psIn .36s cubic-bezier(.2,.8,.2,1)}
 /* 打開面板時焦點落在 dialog 本身，iOS Safari 會畫出系統藍色焦點框；dialog 外框不需要 */
 dialog:focus,dialog:focus-visible{outline:none}
+/* 修改密碼：解鎖／設定／修改的對話框（每台裝置輸入一次就記住） */
+dialog#pw{border:0;padding:0;border-radius:24px;background:var(--paper);color:var(--ink);width:min(400px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow:auto;box-shadow:0 24px 70px rgba(0,0,0,.32)}
+dialog#pw::backdrop{background:color-mix(in srgb,var(--green-d) 55%,transparent)}
+dialog#pw[open]{animation:pwIn .28s cubic-bezier(.2,.7,.2,1)}
+@keyframes pwIn{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}
+.pwf{padding:30px 24px 22px;text-align:center}
+.pwi{width:56px;height:56px;border-radius:22.5%;box-shadow:0 6px 18px rgba(0,0,0,.14)}
+.pwf h2{font:600 20px/1.3 var(--serif);margin:14px 0 6px;color:var(--ink)}
+.pwd{margin:0 0 16px;color:var(--muted);font-size:14.5px;line-height:1.6}
+.pwu{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;border:0;padding:0}
+.pwl{display:block;text-align:left;font-size:14px;font-weight:600;margin:12px 2px 6px}
+.pwbox{position:relative}
+.pwbox input{width:100%;font:inherit;font-size:17px;padding:12px 64px 12px 14px;border:1.5px solid var(--line);border-radius:14px;background:#fff;color:var(--ink);outline:none;transition:border-color .15s}
+.pwbox input:focus{border-color:var(--green)}
+.pwshow{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--muted);font:inherit;font-size:14px;padding:10px 12px;cursor:pointer}
+.pwerr{min-height:21px;margin:8px 2px 14px;text-align:left;font-size:14px;color:#a3402c}
+.pwf.bad .pwbox input{border-color:#a3402c}
+.pwf.bad .pwbox{animation:pwShake .35s}
+@keyframes pwShake{0%,100%{transform:none}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.pwbtns{display:flex;gap:10px}
+.pwbtns .chip{flex:1;justify-content:center;height:48px;font-size:15px;font-weight:600;cursor:pointer}
+.pwbtns .chip[disabled]{opacity:.6}
+.pwoff{margin:16px auto 0;display:block;border:0;background:none;color:var(--muted);font:inherit;font-size:13.5px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+@media (prefers-reduced-motion:reduce){dialog#pw[open],.pwf.bad .pwbox{animation:none}}
+.lockbox .prow{gap:8px}
+
 dialog#ps::backdrop{background:color-mix(in srgb,var(--green-d) 45%,transparent);animation:psFade .3s;transition:opacity .24s}
 dialog#ps.closing::backdrop{opacity:0}
 @keyframes psIn{from{transform:translateY(100%)}}

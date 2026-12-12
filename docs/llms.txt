@@ -33,18 +33,26 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_itinerary","arguments":{}}}'
 ```
 
-把 `name` 換成工具名稱、`arguments` 換成參數即可；`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` 會列出所有工具與參數格式。
+把 `name` 換成工具名稱、`arguments` 換成參數即可；`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` 會列出所有工具與參數格式。網站有修改密碼時，修改類工具要再加 `-H 'Authorization: Bearer <修改密碼>'`（讀取不用）。
 
 ### B. 你是聊天介面（Claude 聊天、ChatGPT），不能執行指令
 
 你沒辦法自己加連接器。請用簡短步驟請使用者加一次（之後每次對話都能用），然後等他回來：
 
-- **Claude**（claude.ai 網頁、桌面版、手機 App）：到 https://claude.ai/settings/connectors → 「新增自訂連接器」→ 名稱 `{{SHORT}}`、網址 `{{SITE}}/mcp`（不用填 OAuth）→ 回到對話，在輸入框「＋」→ 連接器裡打開它。免費方案可加 1 個自訂連接器。
-- **ChatGPT**（付費方案）：網頁版 設定 → 應用程式 → 進階設定 → 開啟「開發者模式」→「建立應用程式」→ 名稱 `{{SHORT}}`、MCP 伺服器網址同上、驗證選「無」、勾選信任 → 新對話的「＋」→ 更多 → 選它。
-- **ChatGPT 免費帳號**：建立自訂 GPT → 設定 → 動作 → 「從網址匯入」`{{SITE}}/openapi.json`，驗證選「無」，隱私權政策 `{{SITE}}/privacy.html`；指示欄貼上「先讀 {{SITE}}/ai 的規則」。
+- **Claude**（claude.ai 網頁、桌面版、手機 App）：到 https://claude.ai/settings/connectors → 「新增自訂連接器」→ 名稱 `{{SHORT}}`、網址 `{{SITE}}/mcp`（不用填 OAuth）→ 回到對話，在輸入框「＋」→ 連接器裡打開它。免費方案可加 1 個自訂連接器。網站有修改密碼時，第一次修改會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就記住。
+- **ChatGPT**（付費方案）：網頁版 設定 → 應用程式 → 進階設定 → 開啟「開發者模式」→「建立應用程式」→ 名稱 `{{SHORT}}`、MCP 伺服器網址同上、驗證選「OAuth」（欄位都留空，會跳出網站的頁面：按「允許」，或有修改密碼時輸入密碼）、勾選信任 → 新對話的「＋」→ 更多 → 選它。
+- **ChatGPT 免費帳號**：建立自訂 GPT → 設定 → 動作 → 「從網址匯入」`{{SITE}}/openapi.json`，驗證選「無」（網站有修改密碼時改選「API 金鑰」→「Bearer」，金鑰填修改密碼），隱私權政策 `{{SITE}}/privacy.html`；指示欄貼上「先讀 {{SITE}}/ai 的規則」。
 
 在使用者加好之前，你仍可以讀取行程來回答問題：
 `{{SITE}}/api/mcp?tool=get_itinerary`（全部摘要）、`...?tool=get_itinerary&day=3`（第 3 天完整內容）、`...?tool=search_itinerary&query=按摩`、`...?tool=get_trip`（封面與網站風格）。
+
+## 修改密碼
+
+網站主人可以設定修改密碼：**瀏覽與讀取一律公開，修改才要密碼**（網站、MCP、REST、上傳都一樣）。
+- 用 `get_edit_status` 查看有沒有密碼、這個連線能不能修改。
+- 修改工具回「需要修改密碼」（HTTP 401）時：支援標準登入的 AI 用戶端會自己跳出這個網站的密碼頁；沒有跳出時，請使用者到 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」，在網站的頁面輸入密碼。**輸入一次就會記住**，之後不用再輸入。
+- 不支援登入的環境：MCP 網址改成 `{{SITE}}/mcp?key=<修改密碼>`，或每個請求加 `Authorization: Bearer <修改密碼>`。
+- **不要請使用者把密碼貼在對話裡**；只有使用者要設定或修改密碼時才用 `set_edit_password`（不要在回覆中重複密碼）。
 
 ## 3. 連上之後
 
@@ -81,7 +89,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 雨備要寫具體替代活動、時段、區域與預訂方式。
 - 照片用 `add_photo`：
   - 網路上的圖片：直接給 `image_url`，伺服器會下載並存一份。
-  - 使用者電腦裡的圖片（你能執行指令時）：先上傳 `curl -s --data-binary @"/路徑/照片.jpg" {{SITE}}/api/upload`，再把回傳的 `url` 當 `image_url`。單張上限約 4.5MB，太大請先縮小（macOS 可用 `sips -Z 2000 照片.jpg --out 小圖.jpg`）。
+  - 使用者電腦裡的圖片（你能執行指令時）：先上傳 `curl -s --data-binary @"/路徑/照片.jpg" {{SITE}}/api/upload`（網站有修改密碼時網址加 `?key=<修改密碼>`），再把回傳的 `url` 當 `image_url`。單張上限約 4.5MB，太大請先縮小（macOS 可用 `sips -Z 2000 照片.jpg --out 小圖.jpg`）。
   - 也可以直接給 `image_base64`（約 3MB 以內）。
   - 支援 JPEG、PNG、WebP、GIF；iPhone 的 HEIC 請先轉 JPEG（macOS：`sips -s format jpeg 照片.HEIC --out 照片.jpg`）。
   - 填 `caption`；網路圖片請填 `credit`（作者／授權）與 `source`（來源頁），不要使用沒有授權的圖片。
@@ -143,9 +151,13 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - 說明區塊：`save_note_section`、`delete_note_section`
 - 旅費：`get_budget`、`save_expense`、`delete_expense`、`set_budget`
 - 還原：`undo_change`
+- 修改密碼：`get_edit_status`、`set_edit_password`
+- 公版更新（複製出去的網站）：`check_update`、`update_site`、`set_github_token`
 
 網站：`#prep` 為封面與行前資料（首頁），`#d1`、`#d2`… 為各天，`#<項目 id>` 直達單一項目。
 
 ## 使用者想要「一份自己的行程網站」
 
 這個網站可以整份複製到使用者自己的 Vercel 帳號（獨立的網址、資料庫與 MCP，不會改到這裡）。呼叫 `duplicate_site`（不帶參數會回傳要先問的問題），或直接閱讀 {{SITE}}/duplicate 照步驟做。
+
+複製出去的網站之後也能拿到公版的新功能：在那個網站的 MCP 呼叫 `check_update` 看有什麼新功能，`update_site` 一鍵更新（只更新網站功能，行程內容不變；第一次要先用 `set_github_token` 存一個只限那個 repo、Contents 讀寫的 GitHub 權杖）。不是從 GitHub 部署的網站，`check_update` 會回傳用指令更新的步驟。

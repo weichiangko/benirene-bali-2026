@@ -9,6 +9,9 @@ const B = require('./_lib/budget');
 const D = require('./_lib/docs');
 const A = require('./_lib/actor');
 const P = require('./_lib/push');
+const AUTH = require('./_lib/auth');
+const OA = require('./_lib/oauth');
+const UPD = require('./_lib/update');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
@@ -56,6 +59,16 @@ async function stdFetch({ id }) {
   return { id, title: x.title, text: JSON.stringify(x, null, 1), url: `${T.SITE}/#${id}`, metadata: { type: 'item' } };
 }
 
+async function editStatus(_a, req) {
+  const locked = await AUTH.isLocked();
+  const can = !locked || (req ? await AUTH.canEdit(req) : false);
+  return {
+    locked, can_edit: can,
+    message: !locked ? '這個網站還沒有設定修改密碼，任何人都能修改。可以用 set_edit_password 設定。'
+      : can ? '這個網站有修改密碼，這個連線已經解鎖，可以直接修改。'
+      : `這個網站有修改密碼，這個連線還沒解鎖。請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入修改密碼（輸入一次就會記住）；不支援登入的 AI 可以把 MCP 網址改成 ${T.SITE}/mcp?key=修改密碼。`,
+  };
+}
 const TOOLS = [
   ['get_guide', '使用手冊（第一次修改前必讀）：卡片怎麼形成（有位置＝地圖上的一站，沒位置＝過場列）、交通的寫法與地圖線條、新增景點必備的資訊（位置、照片、訂位、必點、雨備、旅費）、分類用語、照片授權、金額格式與完成前的檢查清單。topic 可只讀一節，例如「交通」「4」「照片」。', obj({ topic: str('只讀某一節：節號或關鍵字，例如 3、交通、景點、照片、檢查；不給回傳整份') }), D.getGuide, true],
   ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。', obj({ day: dayN }), itinerary, true],
@@ -133,6 +146,15 @@ const TOOLS = [
   ['fetch', '讀取 search 找到的一筆完整內容：天數 id 如 d3、項目 id，或 trip（封面與主題）。', obj({ id: str('search 結果的 id') }, ['id']), stdFetch, true],
   ['get_history', '列出最近的修改紀錄（含 history_id，可用來還原）。', obj({ limit: { type: 'integer', minimum: 1, maximum: 100 } }), T.getHistory, true],
   ['undo_change', '還原一筆修改紀錄：撤銷新增、還原修改前內容，或救回已刪除的資料。', obj({ history_id: { type: 'integer' } }, ['history_id']), T.undoChange],
+  ['get_edit_status', '查看這個網站有沒有設定修改密碼，以及目前這個連線能不能修改。修改前想先確認時用；被要求輸入密碼時，請使用者在 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」輸入修改密碼（不用把密碼貼在對話裡）。', obj({}), editStatus, true],
+  ['set_edit_password', '設定、修改或取消網站的修改密碼（瀏覽一律公開，修改才要密碼）。第一次設定只要 new_password；已經有密碼時，要附 current_password（或這個連線已經解鎖）。remove: true 取消密碼。改密碼後，其他裝置與 AI 下次修改時要輸入新密碼。不要把使用者的密碼寫進回覆或其他地方。', obj({
+    new_password: str('新的修改密碼（至少 4 個字）'), current_password: str('目前的修改密碼（已經設定過密碼時需要）'), remove: { type: 'boolean', description: 'true＝取消修改密碼，任何人都能修改' },
+  }), null],
+  ['check_update', '複製出去的網站：查看公版（範本網站）有沒有新功能、這個網站是否已是最新版本，以及更新前需要做什麼。只讀取，不會改任何東西。', obj({}), UPD.checkUpdate, true],
+  ['update_site', '複製出去的網站：把公版最新的功能（程式碼）更新到這個網站。只更新網站功能，行程、旅費、照片等內容都不會變；Vercel 會自動重新部署，約 1–2 分鐘後上線。需要先用 set_github_token 存一次 GitHub 權杖。更新前先用 check_update 讓使用者知道有哪些新功能。', obj({}), UPD.updateSite],
+  ['set_github_token', '複製出去的網站：存一個 GitHub 權杖，讓 update_site 能把公版更新寫進這個網站自己的 GitHub repo（只要做一次）。權杖只需要那個 repo 的 Contents 讀寫權限；不要把權杖寫進回覆。', obj({
+    token: str('GitHub fine-grained personal access token（github_pat_ 開頭）'), repo: str('這個網站的 GitHub repo，例如 yourname/rome-2027（通常可省略，會自動偵測）'), branch: str('分支（預設自動偵測，通常是 main）'), remove: { type: 'boolean', description: 'true＝移除已存的權杖' },
+  }), UPD.setGithubToken],
   ['duplicate_site', '使用者想要「複製一份自己的行程網站」時使用：部署一個全新、獨立的網站到使用者自己的 Vercel 帳號（網址、資料庫、MCP 都是他自己的，不會動到這個網站）。不帶參數呼叫會回傳要先問使用者的問題；問完再帶答案呼叫一次，回傳部署步驟（能執行指令的 AI 照步驟全自動完成，使用者只需登入 Vercel）與給聊天介面用的一鍵部署連結。這個工具本身不會修改任何資料。', obj({
     project_name: str('新網站的專案名稱（英文小寫、數字、-，例如 rome-2027），會成為網址 <名稱>.vercel.app'),
     title: str('旅程標題，例如「羅馬七日」'), travelers: str('同行的人'), destination: str('目的地（英文），例如「Rome, Italy」'),
@@ -148,7 +170,9 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
-使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。`;
+使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。
+修改密碼：網站主人可以設定修改密碼（set_edit_password）。有密碼時讀取照常，修改工具會要求解鎖：AI 用戶端會跳出這個網站的密碼頁，使用者輸入一次就記住；被擋下時照錯誤訊息請使用者在連接器設定按「連線」或「登入」，不要請使用者把密碼貼在對話裡。
+公版更新：複製出去的網站可以用 check_update 查看公版的新功能，用 update_site 一鍵更新（第一次要先用 set_github_token 存 GitHub 權杖）；只更新網站功能，行程內容不變。`;
 const INSTRUCTIONS = instructions('旅行行程');
 
 const TITLES = {
@@ -157,8 +181,9 @@ const TITLES = {
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
   delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
-  duplicate_site: '複製一份自己的網站',
+  duplicate_site: '複製一份自己的網站', get_edit_status: '查看修改權限', set_edit_password: '設定修改密碼', check_update: '檢查公版更新', update_site: '更新到公版最新版', set_github_token: '設定 GitHub 權杖',
 };
+const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的修改密碼（輸入一次就會記住）。不支援登入的 AI，可以把 MCP 網址改成 ${T.SITE}/mcp?key=修改密碼。`;
 const GUIDE_URI = 'trip://guide';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const ICON = `${T.SITE}/icon-192.png`;
@@ -167,15 +192,18 @@ const toolList = () => TOOLS.map(([name, description, inputSchema, , ro]) => ({
   annotations: { title: TITLES[name] || name, readOnlyHint: !!ro, destructiveHint: /^(delete_|remove_)/.test(name), idempotentHint: !!ro, openWorldHint: false },
 }));
 // 執行工具（MCP 與 /api/tools REST 共用）；修改後同步重算路線
-async function callTool(name, args) {
+const needsKey = name => { const t = TOOLS.find(t => t[0] === name); return !!t && !t[4] && name !== 'set_edit_password'; };
+async function callTool(name, args, req) {
   const t = TOOLS.find(t => t[0] === name);
   if (!t) { const e = new Error(`未知的工具：${name}`); e.code = 404; throw e; }
-  const result = await t[3](args || {});
+  if (name === 'set_edit_password') return AUTH.setPassword(args || {}, req).then(r => { delete r.token; return { ...r, next: r.locked ? '之後用 AI 修改時，AI 會請使用者輸入一次修改密碼（在連接器設定按「連線」或「登入」）。' : undefined }; });
+  if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
+  const result = await t[3](args || {}, req);
   if (!t[4]) { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } P.notifySoon(); }
   return result;
 }
 
-async function handle(msg) {
+async function handle(msg, req) {
   const { id, method, params = {} } = msg;
   const ok = result => ({ jsonrpc: '2.0', id, result });
   if (method === 'initialize') {
@@ -195,10 +223,10 @@ async function handle(msg) {
   if (method === 'tools/call') {
     if (!TOOLS.some(t => t[0] === params.name)) return { jsonrpc: '2.0', id, error: { code: -32602, message: `未知的工具：${params.name}` } };
     try {
-      const result = await callTool(params.name, params.arguments);
+      const result = await callTool(params.name, params.arguments, req);
       return ok({ content: [{ type: 'text', text: JSON.stringify(result, null, 1) }], structuredContent: result });
     }
-    catch (e) { return ok({ content: [{ type: 'text', text: `錯誤：${e.message || e}` }], isError: true }); }
+    catch (e) { return ok({ content: [{ type: 'text', text: `錯誤：${e.message || e}${e.locked ? LOCKED_HINT() : ''}` }], isError: true }); }
   }
   if (id === undefined) return null; // notification
   return { jsonrpc: '2.0', id, error: { code: -32601, message: `Method not found: ${method}` } };
@@ -231,7 +259,13 @@ module.exports = async function handler(req, res) {
   // 記下是誰、用哪個 AI 改的：initialize 時把用戶端名稱放進 session id，之後每個請求都會帶回來
   const init = msgs.find(m => m && m.method === 'initialize'), ci = init && init.params && init.params.clientInfo;
   if (init) res.setHeader('Mcp-Session-Id', A.sessionId(ci));
-  const out = (await A.run(A.fromRequest(req, 'mcp', ci), () => Promise.all(msgs.map(handle)))).filter(Boolean);
+  // 有修改密碼、這個連線還沒解鎖，又要執行修改工具：回 401，支援標準登入的 AI 會跳出這個網站的密碼頁（輸入一次就記住）
+  if (msgs.some(m => m && m.method === 'tools/call' && m.params && needsKey(m.params.name)) && !(await AUTH.canEdit(req))) {
+    res.setHeader('WWW-Authenticate', OA.challenge());
+    const m = msgs.find(m => m && m.method === 'tools/call');
+    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `需要修改密碼。${LOCKED_HINT()}` } });
+  }
+  const out = (await A.run(A.fromRequest(req, 'mcp', ci), () => Promise.all(msgs.map(m => handle(m, req))))).filter(Boolean);
   if (!out.length) return res.status(202).end();
   res.status(200).json(batch ? out : out[0]);
 };

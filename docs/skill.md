@@ -152,7 +152,7 @@ description: 「{{LABEL}}」行程網站（{{SITE}}）的編輯使用手冊。�
 
 - `add_photo`：
   - 網路圖片給 `image_url`，伺服器會下載存一份。
-  - 本機檔案先 `curl -s --data-binary @"照片.jpg" {{SITE}}/api/upload`，再用回傳的 `url`。
+  - 本機檔案先 `curl -s --data-binary @"照片.jpg" {{SITE}}/api/upload`，再用回傳的 `url`（網站有修改密碼時網址加 `?key=<修改密碼>`）。
   - 支援 JPEG、PNG、WebP、GIF，上限 8MB。HEIC 先轉 JPEG。
 - 一定要填 `credit`（作者／授權）與 `source`（來源頁面）。最方便的來源是 Wikimedia Commons：`https://commons.wikimedia.org/wiki/Special:FilePath/<檔名>?width=1600`。也可以用官方網站或店家提供的圖，`caption` 寫明，例如「官方空間照」「官方 2026/6 菜單」。
 - 第 1 張是代表圖，會用在地圖卡片和封面每日卡片。用 `update_photo` 的 `move_to: 1` 更換。
@@ -165,7 +165,7 @@ description: 「{{LABEL}}」行程網站（{{SITE}}）的編輯使用手冊。�
 - 附在最相關的地方，三選一：行程項目（`item_id`，例如那天的門票）、待辦（`check_id`，例如「12/28 訂位」）、旅費（`expense_id`，例如那筆住宿費）。
 - 檔案來源：
   - 網路上的 PDF 給 `file_url`，伺服器會下載存一份。需要登入才看得到的檔案下載不了，請使用者把檔案給你。
-  - 本機檔案先 `curl -s --data-binary @"票券.pdf" {{SITE}}/api/upload`，再把回傳的 `url` 當 `file_url`。
+  - 本機檔案先 `curl -s --data-binary @"票券.pdf" {{SITE}}/api/upload`，再把回傳的 `url` 當 `file_url`（有修改密碼時同樣加 `?key=`）。
   - 也可以給 `file_base64`（小於約 3MB）。
   - 接受 PDF，以及 JPEG、PNG、WebP 截圖，上限 20MB。
 - `title` 寫成看得懂的名稱，例如「Klook 電子票券」「Wawa 訂房確認」；`note` 寫現場怎麼用，例如「入場出示 QR」。

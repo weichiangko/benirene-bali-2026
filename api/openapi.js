@@ -15,6 +15,7 @@ module.exports = function handler(req, res) {
         requestBody: { required: true, content: { 'application/json': { schema: { ...schema, properties: schema.properties || {} } } } },
         responses: {
           200: { description: '結果', content: { 'application/json': { schema: { type: 'object', additionalProperties: true } } } },
+          401: { description: '網站有修改密碼：在 GPT 動作的驗證選「API 金鑰 → Bearer」，填入修改密碼' },
           400: { description: '錯誤（訊息在 error）', content: { 'application/json': { schema: { type: 'object', properties: { error: { type: 'string' } } } } } },
         },
       },
@@ -27,6 +28,7 @@ module.exports = function handler(req, res) {
     info: { title: `${MCP_NAME} 旅行行程`, version: '1.2.0', description: `讀取與編輯 ${SITE} 的旅行行程、封面與網站風格。完整規則見 ${SITE}/ai` },
     servers: [{ url: SITE }],
     paths,
-    components: { schemas: {} },
+    components: { schemas: {}, securitySchemes: { editPassword: { type: 'http', scheme: 'bearer', description: '修改密碼（網站有設定時，修改類動作需要；讀取不用）' } } },
+    security: [{}, { editPassword: [] }],
   });
 };

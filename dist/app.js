@@ -149,8 +149,8 @@ const AI_IC={"muse": "<svg class=\"aiic\" aria-hidden=\"true\" focusable=\"false
 const aiIc=(...k)=>`<span class="aiics">${k.map(x=>AI_IC[x]).join('')}</span>`;
 const aiBox=()=>`<section class="aibox"><h2>用 AI 編輯行程</h2><p>接上之後，直接用聊天告訴 AI 想改什麼，或問它「我能改什麼」。改完網站立刻更新，所有修改都能在修改紀錄還原。</p>
 <div class="aitabs" role="tablist"><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='code'}" data-aitab="code">${aiIc('grok','claude','muse','codex')}<span class="lg">Grok Bot・Claude Duet・Muse 等</span><span class="sh">其他 Agent</span></button><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='claude'}" data-aitab="claude">${aiIc('claude')}<span class="lg">Claude 聊天</span><span class="sh">Claude</span></button><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='chatgpt'}" data-aitab="chatgpt">${aiIc('openai')}<span>ChatGPT</span></button></div>
-${S.aiTab==='claude'?`<ol class="aisteps"><li>在 <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">claude.ai → 設定 → 連接器</a> 按「新增自訂連接器」</li><li>名稱填「${esc(SHORT())}」，網址貼上下面這行，不用填 OAuth</li><li>回到對話，在輸入框的「＋」→ 連接器打開「${esc(SHORT())}」，就可以開始聊（手機 App 也能用）</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">免費方案可加 1 個自訂連接器；Team／Enterprise 需由管理員先加入。</p>`
-:S.aiTab==='chatgpt'?`<ol class="aisteps"><li>ChatGPT 網頁版 → 設定 → 應用程式（Apps）→ 進階設定，開啟「開發者模式」</li><li>按「建立應用程式」：名稱「${esc(SHORT())}」，MCP 伺服器網址貼上下面這行，驗證選「無」，勾選信任後建立</li><li>新對話的「＋」→ 更多 → 選「${esc(SHORT())}」，就可以開始聊</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">開發者模式需要付費方案。免費帳號：建立一個自訂 GPT，在「動作」用「從網址匯入」貼上 ${ORIGIN}/openapi.json ，驗證選「無」，隱私權政策填 ${ORIGIN}/privacy.html 。</p>`
+${S.aiTab==='claude'?`<ol class="aisteps"><li>在 <a href="https://claude.ai/settings/connectors" target="_blank" rel="noopener">claude.ai → 設定 → 連接器</a> 按「新增自訂連接器」</li><li>名稱填「${esc(SHORT())}」，網址貼上下面這行，不用填 OAuth</li><li>回到對話，在輸入框的「＋」→ 連接器打開「${esc(SHORT())}」，就可以開始聊（手機 App 也能用）</li>${LK.locked?'<li>這個網站有修改密碼：第一次請 AI 修改時，會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就會記住</li>':''}</ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">免費方案可加 1 個自訂連接器；Team／Enterprise 需由管理員先加入。</p>`
+:S.aiTab==='chatgpt'?`<ol class="aisteps"><li>ChatGPT 網頁版 → 設定 → 應用程式（Apps）→ 進階設定，開啟「開發者模式」</li><li>按「建立應用程式」：名稱「${esc(SHORT())}」，MCP 伺服器網址貼上下面這行，驗證選「OAuth」（欄位都留空），勾選信任後建立；會跳出網站的頁面，${LK.locked?'輸入修改密碼':'按「允許」'}即可</li><li>新對話的「＋」→ 更多 → 選「${esc(SHORT())}」，就可以開始聊</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">開發者模式需要付費方案。免費帳號：建立一個自訂 GPT，在「動作」用「從網址匯入」貼上 ${ORIGIN}/openapi.json ，驗證選「無」，隱私權政策填 ${ORIGIN}/privacy.html 。</p>`
 :`<p>把這句貼給 Grok Bot、Claude Duet、Muse、Claude Code、Codex、Cursor、Gemini CLI 等能執行指令的 Agent，它會自己完成連線：</p><pre id="aiPrompt">${esc(AI_PROMPT())}</pre><button type="button" class="chip pri" data-copyai>複製這句</button>`}</section>`;
 // 更新通知：有人改了行程就通知這台裝置（iPhone／iPad 要先加入主畫面）
 const PUSH={on:false,busy:false,err:''};
@@ -307,11 +307,12 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  SHEET=K==='ai'?{kind:K,title:'用 AI 編輯行程',body:wrap(aiBox())}
   :K==='dup'?{kind:K,title:'做一份自己的行程網站',body:wrap(dupBox())}
   :K==='push'?{kind:K,title:'更新通知',body:wrap(pushBox())}
+  :K==='lock'?{kind:K,title:'修改密碼',body:wrap(lockBox())}
   :K==='hist'?{kind:K,title:'修改紀錄',meta:'可還原',body:wrap('<div class="hlist" id="histList"><p class="simple">載入中…</p></div>')}
   :{kind:K,title:{prep:'待辦與預訂',notes:esc(t.notes_title||'入境與須知'),budget:'旅費'}[tab],meta:{prep:`${done}/${C.length}`,notes:`${noteSteps()} 項`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
  // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('push',mic('bell'),'更新通知',pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot">時段為預排，尚未代訂 · 照片依各圖來源標註<br><span class="sync" id="sync"></span></p></section>`;
+ const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('lock',mic('lock'),'修改密碼',lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),'更新通知',pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot">時段為預排，尚未代訂 · 照片依各圖來源標註<br><span class="sync" id="sync"></span></p></section>`;
  const prepTop=phoneL?entries:`<div class="pcard">
 ${ptabsH}${pp}
  </div>`;
@@ -327,11 +328,11 @@ ${ptabsH}${pp}
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>旅程一覽</h2><p>${len} · 點選任一天看路線地圖與每站細節</p></div><div class="dgrid">${cards}</div>${S.edit?'<button type="button" class="addbtn" data-addday>＋ 新增一天</button>':''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||'行前資料與預訂清單')}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  ${prepTop}</section>
-${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>工具與紀錄</h2><p>用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。</p></div><div class="tgrid">${aiBox()}<div class="tstack">${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>修改紀錄（可還原）</summary><div class="dc" id="histList"><p class="simple">展開後載入…</p></div></details>${foot(null)}</section>`}
+${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>工具與紀錄</h2><p>用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。</p></div><div class="tgrid">${aiBox()}<div class="tstack">${lockBox()}${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>修改紀錄（可還原）</summary><div class="dc" id="histList"><p class="simple">展開後載入…</p></div></details>${foot(null)}</section>`}
 </div>`}
 
 /* ---------- render ---------- */
-const MIC={ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
+const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
 const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
 let SHEET=null;
 // 行前資料的底部面板（手機）：<dialog>，可往下拖、點背景、Esc 或返回鍵關閉
@@ -531,9 +532,51 @@ function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</spa
 function guard(){if(!sb){toast('沒有連到資料庫，無法編輯');return false}if(!online){toast('目前離線，恢復網路後才能編輯');return false}return true}
 const strip=r=>{const o={...r};delete o.updated_at;return o};
 function applyLocal(table,row,del){const list=raw[table]||(raw[table]=[]);const i=list.findIndex(r=>String(r.id)===String(row.id));if(del){if(i>=0)list.splice(i,1)}else if(i>=0)list[i]={...list[i],...row};else list.push(row);if(table==='days'&&del)raw.items=raw.items.filter(x=>x.day_id!==row.id);cacheRaw();rebuild()}
-async function save(table,row){const{data:res,error}=await sb.from(table).upsert(strip(row)).select().single();if(error)throw error;applyLocal(table,res);return res}
-async function remove(table,id){const{error}=await sb.from(table).delete().eq('id',id);if(error)throw error;applyLocal(table,{id},true)}
-async function run(fn,ok){if(!guard())return;try{const r=await fn();if(ok)ok(r)}catch(e){console.error(e);toast('儲存失敗：'+(e.message||e));refresh(0)}}
+async function save(table,row){const res=await writeApi({action:'upsert',table,row:strip(row)});applyLocal(table,res);return res}
+async function remove(table,id){await writeApi({action:'delete',table,id});applyLocal(table,{id},true)}
+async function run(fn,ok){if(!guard())return;try{const r=await fn();if(ok)ok(r)}catch(e){if(e.cancel){toast('沒有儲存：修改需要密碼');refresh(0);return}console.error(e);toast('儲存失敗：'+(e.message||e));refresh(0)}}
+/* ---------- 修改密碼：瀏覽公開，修改要密碼；每台裝置輸入一次就記住（存的是通行證，不是密碼） ---------- */
+const LK={locked:lsGet('trip-locked')==='1',ok:null,token:lsGet('trip-edit-token')||''};
+const setToken=t=>{LK.token=t||'';lsSet('trip-edit-token',LK.token)};
+const authH=()=>{const h={'Content-Type':'application/json','x-trip-actor':actorB64()};if(LK.token)h['x-edit-token']=LK.token;return h};
+async function authStatus(){try{const r=await fetch(API+'/api/auth?op=status',{headers:authH(),cache:'no-store'});if(!r.ok)return null;const st=await r.json();LK.locked=!!st.locked;LK.ok=!!st.can_edit;lsSet('trip-locked',LK.locked?'1':'0');if(LK.locked&&!LK.ok&&LK.token)setToken('');renderLock();return st}catch(e){return null}}
+// 要修改前呼叫：沒上鎖或已解鎖直接通過，否則跳出密碼框
+async function unlock(){if(LK.ok)return true;const st=await authStatus();if(LK.ok)return true;if(!st){toast('連不上伺服器，請稍後再試');return false}return pwDialog('unlock')}
+async function writeApi(b,opt={}){const r=await fetch(API+'/api/auth?op=write',{method:'POST',headers:authH(),body:JSON.stringify(b)});
+ if(r.status===401){LK.ok=false;LK.locked=true;lsSet('trip-locked','1');if(LK.token)setToken('');renderLock();if(!opt.quiet&&!opt.retry&&await pwDialog('unlock'))return writeApi(b,{retry:true});const e=new Error('需要修改密碼');e.cancel=true;throw e}
+ const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j.row}
+const PWM={unlock:{t:'輸入修改密碼',d:'這個網站的修改需要密碼。輸入一次，這台裝置就會記住。',go:'解鎖',f:[['pw','修改密碼','current-password']]},
+ set:{t:'設定修改密碼',d:'設定後，在網站或用 AI 修改都要先輸入一次密碼；瀏覽照常公開。記得把密碼告訴一起編輯的旅伴。',go:'設定密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']]},
+ change:{t:'修改密碼',d:'改完後，其他裝置與 AI 下次修改時要輸入新密碼；這台裝置維持解鎖。',go:'修改密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']]}};
+let pwResolve=null;
+function pwDialog(mode){const m=PWM[mode];let d=$('#pw');if(!d){d=document.createElement('dialog');d.id='pw';d.setAttribute('aria-labelledby','pwT');document.body.appendChild(d)}
+ if(d.open&&pwResolve){pwResolve(false);pwResolve=null}
+ d.dataset.mode=mode;
+ d.innerHTML=`<form class="pwf" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="pwT">${m.t}</h2><p class="pwd">${m.d}</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true">${m.f.map(([k,l,ac],i)=>`<label class="pwl" for="pw_${k}">${l}</label><div class="pwbox"><input id="pw_${k}" name="${k}" type="password" autocomplete="${ac}" enterkeyhint="${i===m.f.length-1?'go':'next'}" required${i===0?' autofocus':''}><button type="button" class="pwshow" data-pwshow="${k}" aria-label="顯示密碼">顯示</button></div>`).join('')}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="button" class="chip" data-pwx>取消</button><button type="submit" class="chip pri" id="pwGo">${m.go}</button></div>${mode==='change'?'<button type="button" class="pwoff" data-pwoff>取消修改密碼（任何人都能修改）</button>':''}</form>`;
+ const f=d.querySelector('form'),err=d.querySelector('.pwerr'),go=d.querySelector('#pwGo');
+ const fail=(msg,k)=>{err.textContent=msg;f.classList.remove('bad');void f.offsetWidth;f.classList.add('bad');const i=k?f.querySelector('#pw_'+k):f.querySelector('.pwbox input');if(i){i.focus();i.select()}};
+ const done=v=>{const r=pwResolve;pwResolve=null;if(d.open)d.close();if(r)r(v)};
+ d.onclose=()=>{if(pwResolve){const r=pwResolve;pwResolve=null;r(false)}};
+ d.onclick=e=>{if(e.target===d){done(false);return}const sh=e.target.closest('[data-pwshow]');if(sh){const i=f.querySelector('#pw_'+sh.dataset.pwshow),v=i.type==='password';i.type=v?'text':'password';sh.textContent=v?'隱藏':'顯示';sh.setAttribute('aria-label',v?'隱藏密碼':'顯示密碼');i.focus();return}if(e.target.closest('[data-pwx]')){done(false);return}
+  if(e.target.closest('[data-pwoff]')){if(!confirm('取消修改密碼後，任何拿到網址的人都能修改行程。確定要取消嗎？'))return;fetch(API+'/api/auth?op=password',{method:'POST',headers:authH(),body:JSON.stringify({remove:true})}).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||'失敗');LK.locked=false;LK.ok=true;lsSet('trip-locked','0');setToken('');renderLock();done(true);toast('已取消修改密碼')})).catch(e=>fail(e.message))}};
+ f.onsubmit=async e=>{e.preventDefault();err.textContent='';const v=k=>(f.elements[k]?f.elements[k].value:'');
+  if(mode==='unlock'){if(!v('pw'))return fail('請輸入修改密碼')}else{if([...v('nw')].length<4)return fail('新密碼至少 4 個字');if(v('nw')!==v('cf'))return fail('兩次輸入的密碼不一樣','cf')}
+  go.disabled=true;const label=go.textContent;go.textContent=mode==='unlock'?'解鎖中…':'儲存中…';
+  try{const r=await fetch(API+'/api/auth?op='+(mode==='unlock'?'login':'password'),{method:'POST',headers:authH(),body:JSON.stringify(mode==='unlock'?{password:v('pw')}:{new_password:v('nw')})});const j=await r.json().catch(()=>({}));
+   if(r.status===401)throw new Error(mode==='unlock'?'密碼不對，再試一次':'這台裝置的解鎖已失效，請重新輸入密碼');if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');
+   setToken(j.token||'');LK.locked=j.locked!==false;LK.ok=true;lsSet('trip-locked',LK.locked?'1':'0');renderLock();done(true);
+   toast(mode==='unlock'?'已解鎖，這台裝置會記住':mode==='set'?'已設定修改密碼':'已修改密碼')}
+  catch(e2){go.disabled=false;go.textContent=label;fail(e2.message)}};
+ return new Promise(res=>{pwResolve=res;d.showModal();setTimeout(()=>{const i=f.querySelector('#pw_'+m.f[0][0]);if(i)i.focus()},50)})}
+async function lockAction(a){if(!guard())return;
+ if(a==='set'||a==='change'){if(LK.locked&&!(await unlock()))return;await pwDialog(LK.locked?'change':'set');return}
+ if(a==='unlock'){await unlock();return}
+ if(a==='logout'){setToken('');LK.ok=!LK.locked;if(S.edit){S.edit=false;lsSet('bali-edit','0');renderChrome();renderPanel();drawMap()}renderLock();toast('這台裝置已鎖定，下次修改要再輸入密碼')}}
+const lockSub=()=>!LK.locked?'還沒設定，任何人都能修改':LK.ok?'已設定・這台裝置已解鎖':'已設定・修改時要輸入密碼';
+const lockBox=()=>`<section class="aibox lockbox" id="lockBox"><h2>修改密碼</h2>${!LK.locked?`<p>還沒設定：任何拿到網址的人都能修改行程。設定後瀏覽照常公開，在網站或用 AI 修改要先輸入一次密碼（每台裝置、每個 AI 只要一次）。</p><div class="prow"><button type="button" class="chip pri" data-lock="set">設定修改密碼</button></div>`
+ :LK.ok?`<p>已設定，這台裝置已解鎖。旅伴或 AI 第一次修改時會跳出密碼輸入，輸入一次就會記住。</p><div class="prow"><button type="button" class="chip" data-lock="change">修改密碼</button><button type="button" class="chip" data-lock="logout">這台裝置登出</button></div>`
+ :`<p>已設定，這台裝置還沒解鎖。要修改時會請你輸入密碼，輸入一次就會記住。</p><div class="prow"><button type="button" class="chip pri" data-lock="unlock">輸入密碼解鎖</button></div>`}</section>`;
+function renderLock(){document.querySelectorAll('#lockBox').forEach(b=>{b.outerHTML=lockBox()});const r=$('#lockRow small');if(r)r.textContent=lockSub()}
 
 function nextPos(list){return list.length?Math.max(...list.map(r=>r.position))+10:0}
 async function moveItem(id,dir){const x=findItem(id);if(!x)return;const its=x.day.items,i=its.indexOf(x),j=i+dir;if(j<0||j>=its.length)return;const y=its[j];
@@ -694,15 +737,12 @@ async function loadHistory(){const box=$('#histList');if(!box)return;if(!sb){box
  box.innerHTML=rows.length?`<ul class="hist">${rows.map((h,i)=>{const r=h.new||h.old||{};const name=plain(r.title||r.id);return `<li><span class="hm"><b>${OPN[h.op]||h.op}${TBN[h.tbl]||h.tbl}</b>${esc(name)}<small>${h.actor?`<span class="hby">${esc(actorLabel(h.actor))}</span> · `:''}${fmtTime(h.at)}${h.op==='UPDATE'?' · '+esc(diffText(h)):''}</small></span><button type="button" class="ebtn" data-restore="${i}">${h.op==='INSERT'?'撤銷新增':'還原'}</button></li>`}).join('')}</ul>`:'<p class="simple">還沒有任何修改。</p>'}
 const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>FN[k]||k))];return ks.join('、')||'—'}
-async function restore(h){const t=h.tbl;
- if(h.op==='INSERT'){const{error}=await sb.from(t).delete().eq('id',h.new.id);if(error)throw error}
- else{const{error}=await sb.from(t).upsert(strip(h.old));if(error)throw error}
- raw=await fetchRemote();cacheRaw();rebuild()}
+async function restore(h){await writeApi({action:'undo',history_id:h.id});raw=await fetchRemote();cacheRaw();rebuild()}
 document.addEventListener('toggle',e=>{if(e.target.id==='hist'&&e.target.open)loadHistory()},true);
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
- const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-psclose],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
+ const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-lock],[data-psclose],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
  if(!e.target.closest('.search,.msearch,#msBtn'))$$('.results').forEach(r=>r.classList.remove('show'));
  if(!e.target.closest('.dpick'))setDayMenu(false);else if(e.target.closest('#dmenu a'))setDayMenu(false);
  if(!t)return;const ds=t.dataset;
@@ -713,6 +753,7 @@ document.addEventListener('click',e=>{
  if(ds.aitab){S.aiTab=ds.aitab;renderPanel();return}
  if(ds.pgjump!==undefined){pgJump(ds.pgjump);return}
  if(ds.push){if(!PUSH.busy)(ds.push==='on'?pushOn:pushOff)();return}
+ if(ds.lock){lockAction(ds.lock);return}
  if(ds.psheet){S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
@@ -743,8 +784,8 @@ document.addEventListener('click',e=>{
  else if(ds.delexp){const r=(raw.expenses||[]).find(r=>r.id===ds.delexp);if(r)delRow('expenses',r.id,r.title)}
  else if(ds.addexp!==undefined){const rk=Object.keys(bset().rates||{});openEditor('expense',{position:nextPos(raw.expenses||[]),title:'',category:'其他',amount:null,currency:rk[0]||'TWD',tax:'',status:'estimate',paid_by:'',note:''})}
  else if(ds.editbudget!==undefined)openEditor('budget',(raw.trip&&raw.trip[0])||data.trip||DEFAULT_TRIP);
- else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;restore(h).then(()=>{toast('已還原');loadHistory()}).catch(err=>{t.disabled=false;toast('還原失敗：'+(err.message||err))})}}});
-document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}run(()=>save('checks',{...r,done:c.checked}))});
+ else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;unlock().then(ok=>{if(!ok){t.disabled=false;return}return restore(h).then(()=>{toast('已還原');loadHistory()})}).catch(err=>{t.disabled=false;toast(err.cancel?'沒有還原：修改需要密碼':'還原失敗：'+(err.message||err))})}}});
+document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}const want=c.checked;unlock().then(ok=>{if(!ok){c.checked=!want;return}run(()=>save('checks',{...r,done:want}))})});
 document.addEventListener('keydown',e=>{
  const tb=e.target.closest&&e.target.closest('.ptabs [role=tab]');if(tb&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();const all=[...document.querySelectorAll('.ptabs [role=tab]')],i=all.indexOf(tb),n=all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];n.click();return}
  const menu=$('#dmenu'),open=menu&&!menu.hidden;
@@ -763,7 +804,7 @@ $('#togglePanel').onclick=()=>{S.panel=!S.panel;renderChrome();if(map)setTimeout
 $('#mlabel').onclick=()=>setDayMenu($('#dmenu').hidden);
 $('#mprev').onclick=()=>{setDayMenu(false);if(S.day===0)return;location.hash=S.day===1?'prep':'d'+(S.day-1)};$('#mnext').onclick=()=>{setDayMenu(false);if(S.day===N())return;location.hash='d'+(S.day+1)};
 $('#mapbtn').onclick=()=>goSnap('peek');
-function toggleEdit(){if(!S.edit&&!guard())return;S.edit=!S.edit;lsSet('bali-edit',S.edit?'1':'0');renderChrome();renderPanel();drawMap();toast(S.edit?'編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動':'已離開編輯模式')}
+async function toggleEdit(){if(!S.edit){if(!guard())return;if(!(await unlock()))return}S.edit=!S.edit;lsSet('bali-edit',S.edit?'1':'0');renderChrome();renderPanel();drawMap();toast(S.edit?'編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動':'已離開編輯模式')}
 $('#editT').onclick=toggleEdit;$('#editM').onclick=toggleEdit;
 // 相簿：當天所有照片，從點的那張開始；手機左右滑、電腦方向鍵或箭頭切換
 const LB={list:[],i:0};
@@ -847,14 +888,14 @@ function initOffline(){
 /* ---------- 啟動 ---------- */
 function startRealtime(){if(!sb)return;const ch=sb.channel('trip');TABLES.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(300)));ch.subscribe()}
 function migrateLocalChecks(){const old=lsGet('bali-prep-v1');if(!old||lsGet('bali-prep-migrated'))return;let saved={};try{saved=JSON.parse(old)}catch(e){}
- const todo=raw.checks.filter(c=>saved[c.id]&&!c.done);lsSet('bali-prep-migrated','1');if(todo.length&&sb)Promise.all(todo.map(c=>sb.from('checks').update({done:true}).eq('id',c.id))).then(()=>refresh(0)).catch(()=>{})}
+ const todo=raw.checks.filter(c=>saved[c.id]&&!c.done);lsSet('bali-prep-migrated','1');if(todo.length&&sb)Promise.all(todo.map(c=>writeApi({action:'update',table:'checks',id:c.id,patch:{done:true}},{quiet:true}))).then(()=>refresh(0)).catch(()=>{})}
 async function boot(){
  try{const c=lsGet(CACHE_KEY);if(c)raw=JSON.parse(c)}catch(e){}
  // 沒有快取（第一次打開）時先等正式資料，不要先畫範本 seed.json 的舊封面再跳成真的；讀不到才用範本
  let fresh=false;
  if(!raw&&sb&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null}}
  if(!raw){try{raw=await (await fetch('seed.json')).json()}catch(e){raw={days:[],items:[],checks:[],notes:[]}}}
- raw.trip=raw.trip||[];build(raw);relayout();initMap();route();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
+ raw.trip=raw.trip||[];build(raw);relayout();initMap();route();if(navigator.onLine)authStatus();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
  if(fresh){reroute();migrateLocalChecks();startRealtime();updateStatus();needRoutes()}
  else if(sb&&navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){online=false;updateStatus()}startRealtime()}
  else{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel()}updateStatus()}}

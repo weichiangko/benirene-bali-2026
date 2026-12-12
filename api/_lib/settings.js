@@ -3,7 +3,7 @@ const { storeImage, fetchImage, decodeBase64 } = require('./photos');
 const THEMES = require('../../dist/themes.js');
 
 const A = require('./actor');
-const { SITE, SB_URL: URL_, SB_KEY: KEY } = require('./env');
+const { SITE, SB_URL: URL_, SB_WRITE: KEY } = require('./env');
 
 async function rest(path, { method = 'GET', body, prefer } = {}) {
   const r = await fetch(`${URL_}/rest/v1/${path}`, {
