@@ -95,8 +95,8 @@ function safeTop(){const el=document.getElementById('satp')||document.body.appen
 // 手機版的每日行程：面板像 Google 地圖一樣可以拉到狀態列下方，只留一小條地圖；上方控件會跟著淡出（見 topFade）
 const sheetToTop=()=>layout==='phone'&&!!S.day;
 function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom;if(sheetToTop())return Math.max(200,Math.round(stageBottom-Math.max(20,safeTop()+10)));const bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
-// 面板頂端蓋到上方控件時，控件的不透明度：面板頂端在控件下方 24px 以外為 1，碰到控件頂端為 0
-function topFade(h){if(!sheetToTop())return 1;const m=document.querySelector('.mtop'),stage=document.querySelector('.stage');if(!m||!stage)return 1;const r=m.getBoundingClientRect();if(!r.height)return 1;const top=stage.getBoundingClientRect().bottom-h;return Math.max(0,Math.min(1,(top-r.top)/(r.height+24)))}
+// 面板頂端接近上方控件時，控件的不透明度：面板頂端在控件下緣 40px 以下為 1，碰到控件下緣就是 0（控件疊在面板上，不能留殘影）
+function topFade(h){if(!sheetToTop())return 1;const m=document.querySelector('.mtop'),stage=document.querySelector('.stage');if(!m||!stage)return 1;const r=m.getBoundingClientRect();if(!r.height)return 1;const top=stage.getBoundingClientRect().bottom-h;return Math.max(0,Math.min(1,(top-r.bottom)/40))}
 const snapH=k=>{const h=window.visualViewport?window.visualViewport.height:innerHeight,full=sheetLimit(),half=Math.min(Math.round(h*(layout==='phone'?.57:.525)),full),peek=Math.min((layout==='phone'?236:212)+safeBottom(),half,full);return{peek,half,full}[k]};
 const clampSheet=h=>Math.max(snapH('peek')-48,Math.min(snapH('full'),h));
 function settleSheet(h,from,dy){const order=['peek','half','full'];let to=order.reduce((a,k)=>Math.abs(snapH(k)-h)<Math.abs(snapH(a)-h)?k:a,'peek');const i=Math.max(0,order.indexOf(from));if(to===from&&dy>40)to=order[Math.min(2,i+1)];if(to===from&&dy<-40)to=order[Math.max(0,i-1)];goSnap(to)}
