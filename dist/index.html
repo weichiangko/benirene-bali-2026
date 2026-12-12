@@ -918,6 +918,9 @@ html.touch .grab{display:block;flex-shrink:0;touch-action:none;user-select:none;
 .sheethead h1{margin:0;font-family:var(--serif);font-size:var(--fs-heading,21px);font-weight:500;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sheethead .meta{display:none}
 html.touch .sc-wrap{display:block;flex-shrink:0;padding:0 12px 12px}
+/* 目前這站卡片可左右滑動切換（app.js bindCardSwipe）：直向手勢交給瀏覽器，滑出去的卡片裁在面板內 */
+html.touch .sc-wrap{overflow:hidden}
+html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform}
 .sc{padding:12px;border-radius:18px;background:var(--paper);border:1px solid var(--sel,var(--gold));display:flex;flex-wrap:wrap;align-items:center;gap:10px}
 .badge{width:30px;height:30px;flex-shrink:0;border-radius:50%;background:var(--gold);color:var(--paper);font-size:var(--fs-label,13px);font-weight:600;display:flex;align-items:center;justify-content:center}
 .sct{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}

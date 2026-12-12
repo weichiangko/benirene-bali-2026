@@ -524,6 +524,23 @@ function bindGrab(){const g=$('#grab');if(!g)return;g.onpointerdown=e=>{if(layou
  sc.addEventListener('touchend',e=>{if(!st)return;const on=st.on,dy=st.y-(e.changedTouches[0]?e.changedTouches[0].clientY:st.y),h=st.h+dy,from=st.from;st=null;drag=null;if(on)settleSheet(h,from,dy)});
  sc.addEventListener('touchcancel',()=>{if(st&&st.on)applySnap();st=null;drag=null})}
 
+/* ---------- 目前這站卡片：左右滑動切換上下一站 ---------- */
+// 手機/平板：在面板頂端的目前這站卡片上左右滑，向左＝下一站、向右＝上一站，跟按 ‹ › 一樣會帶動地圖。
+// 只有明確的水平滑動才算（先移動 10px 再判斷方向），直向手勢照舊留給面板拖曳和清單捲動。
+function bindCardSwipe(){let g=null,eatUntil=0;const R=document.documentElement,still=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+const back=c=>{c.style.transition='transform .22s ease,opacity .22s ease';c.style.transform='';c.style.opacity='';setTimeout(()=>{c.style.transition=''},240)};
+document.addEventListener('pointerdown',e=>{if(!R.classList.contains('touch')||(e.button!==undefined&&e.button>0))return;const c=e.target.closest('.sc-wrap .sc'),d=day();if(!c||!d||d.pins.length<2)return;g={c,id:e.pointerId,x:e.clientX,y:e.clientY,t:e.timeStamp,dir:0,dx:0}});
+document.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;if(!g.dir){if(Math.hypot(dx,dy)<10)return;if(Math.abs(dx)<Math.abs(dy)*1.3){g=null;return}g.dir=1;try{g.c.setPointerCapture(g.id)}catch(_){}g.c.style.transition='none'}g.dx=dx;g.c.style.transform=`translateX(${dx}px)`;g.c.style.opacity=String(Math.max(.35,1-Math.abs(dx)/(g.c.offsetWidth*1.1)))},{passive:true});
+const end=e=>{if(!g||e.pointerId!==g.id)return;const s=g;g=null;if(!s.dir)return;eatUntil=performance.now()+400;const dx=s.dx,v=Math.abs(dx)/Math.max(1,e.timeStamp-s.t);
+if(e.type==='pointercancel'||!(Math.abs(dx)>60||(Math.abs(dx)>25&&v>.45)))return back(s.c);
+const k=dx<0?1:-1,w=s.c.offsetWidth;if(still()){s.c.style.transform='';s.c.style.opacity='';step(k);return}
+s.c.style.transition='transform .16s ease-in,opacity .16s ease-in';s.c.style.transform=`translateX(${dx<0?-w:w}px)`;s.c.style.opacity='0';
+setTimeout(()=>{step(k);const n=document.querySelector('.sc-wrap .sc');if(!n)return;n.style.transition='none';n.style.transform=`translateX(${dx<0?w*.45:-w*.45}px)`;n.style.opacity='0';void n.offsetWidth;n.style.transition='transform .24s cubic-bezier(.2,.8,.2,1),opacity .2s ease-out';n.style.transform='';n.style.opacity='';setTimeout(()=>{n.style.transition=''},260)},160)};
+document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+// 滑完放手時不要順便觸發卡片上的按鈕
+document.addEventListener('click',e=>{if(performance.now()<eatUntil&&e.target.closest('.sc-wrap')){e.stopPropagation();e.preventDefault()}},true)}
+bindCardSwipe();
+
 /* ---------- search ---------- */
 function doSearch(inp,box){const q=inp.value.trim().toLowerCase();if(!q){box.classList.remove('show');return}const hits=[];data.days.forEach(d=>d.items.forEach(x=>{const t=plain([x.title,x.note,...x.food,...x.booking,...x.rain,...x.extra].join(' ')),p=t.toLowerCase().indexOf(q);if(p>=0)hits.push({d,x,snip:t.slice(Math.max(0,p-15),p+80)})}));
  box.innerHTML=hits.length?hits.slice(0,20).map(h=>`<button data-go="${esc(h.x.id)}">D${h.d.idx} · ${esc(h.x.ttl)}<small>${esc(h.snip)}…</small></button>`).join(''):'<div class="empty">沒有符合的項目；可試「按摩」「雞翅」或店名。</div>';box.classList.add('show')}
