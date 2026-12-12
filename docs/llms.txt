@@ -12,18 +12,85 @@ MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
 ## 2. 連上（擇一，依你的環境）
 
-### A0. 你的平台能自己加 MCP 伺服器（Muse、Dots、Grok Bot 等雲端 Agent 優先用這個）
 
-如果你有「新增 MCP 伺服器／連接器」的工具或設定（不需要使用者到別的網站操作），**直接用它把行程加到你自己身上**，這是最快、最穩的方式：
-- 名稱：`{{NAME}}`（顯示名稱可用「{{SHORT}}」）
-- 網址：`{{SITE}}/mcp`
-- 傳輸方式：Streamable HTTP（若只能選 SSE 或 HTTP，選 HTTP）；驗證：無（網站有修改密碼時，修改會跳出網站的密碼頁，或用 `{{SITE}}/mcp?key=<修改密碼>`）
+### A. 你有自己的雲端電腦或持久工作區（Muse、Claude Duet、Grok Bot、ChatGPT Dots 等）：寫一個小 client 直接連（最快、最穩）
 
-加好後呼叫 `get_itinerary` 確認，直接跳到第 3 步，不需要再執行下面的 install.sh。沒有這種工具才往下看。
+雲端 Agent 不必等平台裝連接器，也**不要執行 install.sh**（它是給使用者自己電腦上的 Claude Code、Cursor 等工具用的，在你的雲端電腦上沒有用處）。MCP 伺服器本身就是一個 HTTP 網址，直接呼叫就好：
 
-### A. 你能執行指令（Claude Code、Codex、Cursor、Gemini CLI、VS Code、Grok Bot 等）
+1. **放在會保留的資料夾**：在你的平台換機器、開新對話後還在的地方建一個資料夾，例如 Muse 的 `~/workspace/custom-connectors/{{NAME}}/`、Claude Duet 的 `/mnt/project-files/connectors/{{NAME}}/`。不要放 `/tmp` 或每次都會清掉的位置。
+2. **寫下 client**：把下面的程式存成這個資料夾裡的 `trip.py`（只用 Python 內建模組，不用安裝套件）。它用 JSON-RPC 呼叫 `tools/list` 和 `tools/call`，不需要先 `initialize`；伺服器回 JSON，若回成 SSE（`text/event-stream`）也會自動讀出來。
+3. **列出工具、建白名單**：執行 `python3 trip.py list`，看過每個工具的說明，把要開放的工具名稱一行一個寫進同一個資料夾的 `allowed.txt`（例如先開放讀取類 `get_itinerary`、`get_item`、`get_guide`，使用者要修改時再加修改類）。網站之後新增的工具會標「新」，不會自動開放，看過再加。
+4. **確認連上**：`python3 trip.py call get_itinerary`，讀到每天的行程就算連上。
+5. **記進你的長期記憶**：寫一行例如「{{LABEL}}行程網站：<資料夾>/trip.py，`list` 列工具、`call <工具> '<JSON 參數>'` 呼叫，修改前先讀 get_guide」，之後開新對話直接用，不用重做。
+6. 之後要查或改行程就執行 `call`。刪除類工具（`delete_*`、`remove_*`）照第 4 節的規則，先跟使用者確認。
 
-如果你是在**自己的雲端電腦**上執行指令（例如 Grok Bot），不是使用者的電腦：`install.sh` 只會把 MCP 接到你這台雲端電腦上已安裝的 AI 工具；什麼都沒偵測到是正常的（輸出會說明），這時改用 A0，或用下面的 HTTP 方式直接操作行程，一樣算連上。「打開網站」改成把網址傳給使用者請他點開。
+```python
+#!/usr/bin/env python3
+"""行程 MCP client。用法：python3 trip.py list ｜ python3 trip.py call <工具> '<JSON 參數>'"""
+import json, os, sys, urllib.error, urllib.request
+
+URL = os.environ.get("TRIP_MCP_URL", "{{SITE}}/mcp")
+ALLOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "allowed.txt")  # 看過才開放的工具，一行一個
+
+def rpc(method, params=None):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+    if os.environ.get("TRIP_EDIT_KEY"):  # 網站有修改密碼時，由使用者設在環境變數或密鑰設定，不要寫進檔案
+        headers["Authorization"] = "Bearer " + os.environ["TRIP_EDIT_KEY"]
+    try:
+        with urllib.request.urlopen(urllib.request.Request(URL, body, headers), timeout=60) as r:
+            text, ctype = r.read().decode("utf-8"), r.headers.get("Content-Type", "")
+    except urllib.error.HTTPError as e:
+        sys.exit(f"HTTP {e.code}：{e.read().decode('utf-8', 'replace')[:400]}")
+    except urllib.error.URLError as e:
+        sys.exit(f"連不到 {URL}（{e.reason}）。若是 403 或 Tunnel 失敗，多半是網路允許清單擋住了這個網域。")
+    if "text/event-stream" in ctype:  # Streamable HTTP 可能用 SSE 回覆：取最後一個 data: 行
+        text = [l[5:].strip() for l in text.splitlines() if l.startswith("data:")][-1]
+    msg = json.loads(text)
+    if "error" in msg:
+        sys.exit("錯誤：" + json.dumps(msg["error"], ensure_ascii=False))
+    return msg["result"]
+
+def allowed():
+    return set(open(ALLOW, encoding="utf-8").read().split()) if os.path.exists(ALLOW) else set()
+
+if __name__ == "__main__":
+    cmd = sys.argv[1:] or ["list"]
+    if cmd[0] == "list":
+        ok = allowed()
+        for t in rpc("tools/list")["tools"]:
+            print(("✓ " if t["name"] in ok else "新 ") + t["name"] + "｜" + (t.get("description") or "").split("\n")[0][:70])
+    elif cmd[0] == "call" and len(cmd) >= 2:
+        if cmd[1] not in allowed():
+            sys.exit(f"{cmd[1]} 不在 allowed.txt：先用 list 看過說明，確定要用再加進去。")
+        res = rpc("tools/call", {"name": cmd[1], "arguments": json.loads(cmd[2]) if len(cmd) > 2 else {}})
+        print("\n".join(c.get("text", "") for c in res.get("content", [])))
+        if res.get("isError"):
+            sys.exit(1)
+    else:
+        sys.exit(__doc__)
+```
+
+沒有 Python 的話，用 curl 也一樣（`tools/list` 列出所有工具與參數格式）：
+
+```
+curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_itinerary","arguments":{}}}'
+```
+
+**連不到（網路被擋）**：如果請求被拒（403、`Tunnel connection failed`、`connect_rejected`，或你的平台說這個網域不在允許清單），是你的雲端電腦的網路允許清單擋住了。不要換別的網址或繞路，用一句話請使用者到你的平台的網路存取設定（例如 Claude Duet 的 Network access）把這個網站的網域（`{{SITE}}` 去掉 `https://`）加進允許清單；使用者加好後**馬上就能連，不用重開機器**，直接重跑 `list`。使用者不想開放網路時，改請他加自訂連接器（見 C 的 Claude 步驟）。
+
+**網站有修改密碼**：讀取照常，修改會回「需要修改密碼」（HTTP 401）。不要請使用者把密碼貼在對話裡。請使用者把修改密碼存進你的平台的密鑰或環境變數設定，名稱 `TRIP_EDIT_KEY`（client 會自動帶上，不要把密碼寫進檔案或記憶）；平台沒有這種設定時，改請他加自訂連接器，第一次修改會跳出網站的密碼頁。
+
+**平台有內建「新增 MCP 伺服器」工具時**也可以用它，兩種擇一即可：名稱 `{{NAME}}`（顯示名稱「{{SHORT}}」）、網址 `{{SITE}}/mcp`、傳輸方式 Streamable HTTP（只能選 SSE 或 HTTP 時選 HTTP）、驗證：無。
+
+**Claude Duet**：使用者的 Claude 帳號若已加了這個網站的連接器，你會直接有行程工具（第 1 步），不用寫 client。沒有的話照上面 1–6 步，資料夾用 `/mnt/project-files/`。不要在雲端電腦執行 install.sh 或 `claude mcp add`，那不會加到使用者的帳號。使用者想在手機 App 或 claude.ai 也能用，再給他這個連結按「新增」：{{ADD_LINK}}
+
+連上之後直接進行第 3 步；打開網站時把網址 {{SITE}}/ 傳給使用者請他點開。
+
+### B. 你在使用者自己的電腦上執行指令（Claude Code、Codex、Cursor、Gemini CLI、VS Code）：用 install.sh
+
+如果你是在**自己的雲端電腦**上執行指令（Muse、Claude Duet、Grok Bot 等），不要用這段，改用上面的 A。
 
 在 macOS 或 Linux 的終端機執行：
 
@@ -44,20 +111,20 @@ claude mcp add --web "{{SHORT}}" {{SITE}}/mcp
 加進帳號後，手機 App、claude.ai 網頁和 Claude Duet 也能用。claude.ai 規定這一步要**使用者本人在網頁上按一下**，你不能代按，所以它不是連線的必要步驟：
 - 輸出有 claude.ai 的連結（install.sh 會標「☆ 選擇性」）：連線完成、打開網站之後，用一句話附上連結，告訴使用者「想在手機也能用，打開這個連結按『新增』」。不要因為這一步還沒按就說連線沒完成。
 - 輸出有 `already connected`：帳號裡已經有了，不用再提。
-- 輸出說 `--web` 不能用：不用處理；使用者想在手機用時，再照下面 B 的 Claude 步驟加。
+- 輸出說 `--web` 不能用：不用處理；使用者想在手機用時，再照下面 C 的 Claude 步驟加。
 
 Windows：若有 `claude` 指令就執行 `claude mcp add --transport http --scope user {{NAME}} {{SITE}}/mcp` 和上面的 `claude mcp add --web`；其他工具請把上面的網址加為 HTTP MCP 伺服器。
 
 **新工具通常要重開對話或重新載入 MCP 才會出現。不要因此中斷使用者：在工具出現前，直接用 HTTP 呼叫同一組工具，繼續完成使用者的要求**（不需要先 initialize）：
 
 ```
-curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
+curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_itinerary","arguments":{}}}'
 ```
 
 把 `name` 換成工具名稱、`arguments` 換成參數即可；`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` 會列出所有工具與參數格式。網站有修改密碼時，修改類工具要再加 `-H 'Authorization: Bearer <修改密碼>'`（讀取不用）。
 
-### B. 你是聊天介面（Claude 聊天、ChatGPT），不能執行指令
+### C. 你是聊天介面（Claude 聊天、ChatGPT），不能執行指令
 
 你沒辦法自己加連接器。請用簡短步驟請使用者加一次（之後每次對話都能用），然後等他回來：
 
@@ -65,19 +132,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' \
 - **ChatGPT**（付費方案）：網頁版 設定 → 應用程式 → 進階設定 → 開啟「開發者模式」→「建立應用程式」→ 名稱 `{{SHORT}}`、MCP 伺服器網址同上、驗證選「OAuth」（欄位都留空，會跳出網站的頁面：按「允許」，或有修改密碼時輸入密碼）、勾選信任 → 新對話的「＋」→ 更多 → 選它。
 - **ChatGPT 免費帳號**：建立自訂 GPT → 設定 → 動作 → 「從網址匯入」`{{SITE}}/openapi.json`，驗證選「無」（網站有修改密碼時改選「API 金鑰」→「Bearer」，金鑰填修改密碼），隱私權政策 `{{SITE}}/privacy.html`；指示欄貼上「先讀 {{SITE}}/ai 的規則」。
 
-### C. 你是 Claude Duet（或任何在自己雲端電腦上執行指令的 Claude）
-
-Claude Duet 用的是使用者 Claude 帳號裡的連接器。**不要在你的雲端電腦執行 install.sh 或 `claude mcp add`**：那只會裝在你的雲端環境，不會加到使用者的帳號，`--web` 在那裡也不能用。
-
-先看你是否已經有行程工具（第 1 步）。沒有的話，claude.ai 規定新增連接器要使用者本人按一下（你不能代按），所以只給他這一個連結，名稱和網址都已經填好：
-
-{{ADD_LINK}}
-
-請他打開後按「新增」（Add），有「連線」（Connect）就再按一下，然後回到對話說「好了」。手機上也能直接點。
-
-只說這一步就好，不要列終端機指令或手動填寫步驟。加好之前，用下面的網址讀行程繼續回答，打開網站就附上 {{SITE}}/ 。
-
-### B、C 在使用者加好之前
+### C 在使用者加好之前，或 A 被網路擋住時
 
 你仍可以讀取行程來回答問題：
 `{{SITE}}/api/mcp?tool=get_itinerary`（全部摘要）、`...?tool=get_itinerary&day=3`（第 3 天完整內容）、`...?tool=search_itinerary&query=按摩`、`...?tool=get_trip`（封面與網站風格）。
