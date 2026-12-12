@@ -391,7 +391,7 @@ function goSnap(k){S.snap=k;applySnap();if(k!=='full')setTimeout(()=>focusMap(fa
 /* ---------- map ---------- */
 function insets(){const sat=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0;if(layout==='desk')return{tl:[50,80],br:[50,S.day&&day()&&day().pins.length?200:50]};const sh=S.snap==='full'?snapH('half'):snapH(S.snap);return{tl:[30,Math.round(90+sat)],br:[30,sh+24]}}
 // 底圖依主題（themes.js MAP_BASES）：底圖層 → 染色層 → 地名層 → 路線與標記
-let tileSet={base:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],labels:'',max:16},mapLayers=[],mapLayerKey='';
+let tileSet={base:['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],labels:'',max:17},mapLayers=[],mapLayerKey='';
 function setMapLayers(){if(!map||!window.TRIP_THEMES||!curTheme)return;const m=curTheme.map,ts=TRIP_THEMES.tileLayers(m),key=JSON.stringify(ts);
  const tint=map.getPane('tint');tint.firstChild.style.cssText=m.tint&&m.tint_strength?`background:${m.tint};opacity:${m.tint_strength/100}`:'display:none';
  const lp=map.getPane('labels');lp.style.opacity=m.label_opacity/100;lp.style.filter=m.label_warmth?`sepia(${m.label_warmth}%) saturate(${100+m.label_warmth*1.6}%) brightness(${100-m.label_warmth*.12}%)`:'none';
@@ -858,7 +858,7 @@ function tileUrls(){
  data.days.forEach(d=>{const pts=d.pins.map(x=>x.pt.latlng),rt=routeCoords(d.routeGeometry),both=pts.concat(rt);all.push(...both);
   if(!both.length)return;
   for(let z=13;z<=14;z++)box(both,z,1);
-  around(rt.filter((_,i)=>i%8===0),15,0);around(pts,15,1);around(pts,16,1)});
+  around(rt.filter((_,i)=>i%8===0),15,0);around(pts,15,1);around(pts,16,1);around(pts,17,1)});
  if(all.length)for(let z=8;z<=12;z++)box(all,z,1);
  return[...set]}
 function initOffline(){
