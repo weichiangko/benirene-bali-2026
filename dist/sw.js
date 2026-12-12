@@ -1,4 +1,4 @@
-const VERSION = 'v63';
+const VERSION = 'v64';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
