@@ -245,6 +245,7 @@ async function handle(msg, req) {
   if (method === 'tools/call') {
     if (!TOOLS.some(t => t[0] === params.name)) return { jsonrpc: '2.0', id, error: { code: -32602, message: `未知的工具：${params.name}` } };
     try {
+      const result = await callTool(params.name, params.arguments, req);
       // 附件放在私人空間：回給 AI 的內容裡，舊的附件網址一律換成經過密碼檢查的網站網址
       const text = F.viewText(JSON.stringify(result ?? null, null, 1));
       return ok({ content: [{ type: 'text', text }], structuredContent: JSON.parse(text) });
