@@ -18,6 +18,11 @@ if (!DB_URL) {
   log('沒有 POSTGRES_URL，略過資料庫設定。');
   process.exit(0);
 }
+// 預覽部署（Preview）和正式網站共用同一個資料庫：只有正式部署才更新資料庫，避免預覽版先改掉正式網站在用的設定
+if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== 'production') {
+  log(`這是 ${process.env.VERCEL_ENV} 部署，略過資料庫設定（正式部署時才套用）。`);
+  process.exit(0);
+}
 
 const { default: pg } = await import('pg');
 // Supabase 的憑證鏈 node 預設不認得；連線仍走 TLS 加密
@@ -60,10 +65,27 @@ try {
     }
   }
   if (fresh) await seed();
+  await privateFiles();
   await db.query(`notify pgrst, 'reload schema'`);
   log('完成');
 } finally {
   await db.end();
+}
+
+// 附件空間改成私人：網站透過 /file/ 檢查密碼後才給幾分鐘有效的下載網址
+async function privateFiles() {
+  const base = (process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\/+$/, '');
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+  if (!base || !key) return;
+  const h = { Authorization: `Bearer ${key}`, apikey: key, 'Content-Type': 'application/json' };
+  try {
+    const r = await fetch(`${base}/storage/v1/bucket/files`, { headers: h });
+    if (!r.ok) return; // 還沒有附件，第一次上傳時會建立成私人
+    const b = await r.json();
+    if (!b.public) return;
+    const u = await fetch(`${base}/storage/v1/bucket/files`, { method: 'PUT', headers: h, body: JSON.stringify({ public: false, file_size_limit: b.file_size_limit, allowed_mime_types: b.allowed_mime_types }) });
+    log(u.ok ? '附件空間（files）改成私人' : `無法把附件空間改成私人：${u.status} ${(await u.text()).slice(0, 200)}`);
+  } catch (e) { log('檢查附件空間失敗：', e.message); }
 }
 
 // 有些 Supabase 專案的 postgres 角色不能直接寫 storage.buckets，改用 Storage API 建立

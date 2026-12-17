@@ -63,14 +63,16 @@ function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T
  setMapLayers();
  if(redraw&&map&&S._init)drawMap()}
 
+// 行程資料一律經過伺服器讀：網站打開「看網站也要密碼」時，沒輸入過密碼的裝置拿不到內容
 async function fetchRemote(){
- if(!sb)throw new Error('no-client');
- const res=await Promise.all(TABLES.map(t=>sb.from(t).select('*')));
- const bad=res.find((r,i)=>r.error&&!OPTIONAL.has(TABLES[i]));if(bad)throw bad.error;
- const r={};TABLES.forEach((t,i)=>r[t]=res[i].data||[]);return r}
+ const r=await fetch(API+'/api/auth?op=data',{headers:authH(),cache:'no-store',credentials:'same-origin'});
+ if(r.status===401){const e=new Error('需要網站密碼');e.locked=true;throw e}
+ if(!r.ok)throw new Error('HTTP '+r.status);
+ const j=await r.json();TABLES.forEach(t=>{if(!Array.isArray(j[t]))j[t]=[]});return j}
 function cacheRaw(){lsSet(CACHE_KEY,JSON.stringify(raw))}
 let refT=null,refBusy=false;
-function refresh(delay=250){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400);return}refBusy=true;try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild()}catch(e){if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
+// quiet：定期檢查時用，內容沒變就不重畫（避免打斷正在看的畫面）
+function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,quiet);return}refBusy=true;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
 // 有天的地點變了、路線還沒重算 → 請伺服器重算（結果會透過即時同步回來）
 let routeT=null,routeAt=0;
 function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
@@ -118,7 +120,9 @@ const block=(title,ps,k='')=>ps.length?`<section class="info ${k}"><h3>${title}<
 const ext=(u,t)=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`;
 // 憑證與文件（PDF／截圖）：可點開；看過一次之後離線也打得開
 const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
-const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^https:\/\//.test(f.url||'')).map(f=>`<a class="chip fchip" href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||'憑證')}</span><small>${f.type==='application/pdf'?'PDF':'圖片'}</small></a>`).join('')}</span></div>`:'';
+// 附件放在私人空間：一律從網站的 /file/ 打開（伺服器先確認看得到網站）
+const fileHref=u=>{const m=String(u||'').match(/\/storage\/v1\/object\/public\/files\/(.+)$/);return m?'/file/'+m[1]:String(u||'')};
+const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^(https:\/\/|\/file\/)/.test(fileHref(f.url))).map(f=>`<a class="chip fchip" href="${esc(fileHref(f.url))}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||'憑證')}</span><small>${f.type==='application/pdf'?'PDF':'圖片'}</small></a>`).join('')}</span></div>`:'';
 // 憑證收合時也看得到、點了直接打開（不必先展開卡片）
 const cardFiles=x=>(x.files||[]).length?`<div class="cfiles">${fileChips(x.files)}</div>`:'';
 function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">在地圖上看</button>`:''}${x.map?ext(x.map,'Google 地圖'):''}${x.dir?ext(x.dir,'導航'):''}${x.bookUrl?ext(x.bookUrl,'預訂方式'):''}</div>${block('吃什麼／必點',x.food)}${block('預訂方式'+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block('當天注意事項',x.extra)}${block('雨天／延誤怎麼換',x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${x.note}</p>`:''}</div>`}
@@ -155,8 +159,8 @@ const AI_IC={"muse": "<svg class=\"aiic\" aria-hidden=\"true\" focusable=\"false
 const aiIc=(...k)=>`<span class="aiics">${k.map(x=>AI_IC[x]).join('')}</span>`;
 const aiBox=()=>`<section class="aibox"><h2>用 AI 編輯行程</h2><p>接上之後，直接用聊天告訴 AI 想改什麼，或問它「我能改什麼」。改完網站立刻更新，所有修改都能在修改紀錄還原。</p>
 <div class="aitabs" role="tablist"><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='code'}" data-aitab="code">${aiIc('grok','claude','muse','dots')}<span class="lg">Grok Bot・Claude Duet・Muse・Dots 等</span><span class="sh">其他 Agent</span></button><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='claude'}" data-aitab="claude">${aiIc('claude')}<span class="lg">Claude 聊天</span><span class="sh">Claude</span></button><button type="button" role="tab" class="aitab" aria-selected="${S.aiTab==='chatgpt'}" data-aitab="chatgpt">${aiIc('openai')}<span>ChatGPT</span></button></div>
-${S.aiTab==='claude'?`<ol class="aisteps"><li><a href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=${encodeURIComponent(SHORT())}&amp;connectorUrl=${encodeURIComponent(MCP_URL)}" target="_blank" rel="noopener">打開 claude.ai 的新增連接器</a>：名稱和網址都已經填好，按「新增」（沒有自動填好的話，名稱填「${esc(SHORT())}」、網址貼上下面這行）</li><li>回到對話，在輸入框的「＋」→ 連接器打開「${esc(SHORT())}」，就可以開始聊（手機 App 也能用）</li>${LK.locked?'<li>這個網站有修改密碼：第一次請 AI 修改時，會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就會記住</li>':''}</ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">免費方案可加 1 個自訂連接器；Team／Enterprise 需由管理員先加入。</p>`
-:S.aiTab==='chatgpt'?`<ol class="aisteps"><li>ChatGPT 網頁版 → 設定 → 應用程式（Apps）→ 進階設定，開啟「開發者模式」</li><li>按「建立應用程式」：名稱「${esc(SHORT())}」，MCP 伺服器網址貼上下面這行，驗證選「OAuth」（欄位都留空），勾選信任後建立；會跳出網站的頁面，${LK.locked?'輸入修改密碼':'按「允許」'}即可</li><li>新對話的「＋」→ 更多 → 選「${esc(SHORT())}」，就可以開始聊</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">開發者模式需要付費方案。免費帳號：建立一個自訂 GPT，在「動作」用「從網址匯入」貼上 ${ORIGIN}/openapi.json ，驗證選「無」，隱私權政策填 ${ORIGIN}/privacy.html 。</p>`
+${S.aiTab==='claude'?`<ol class="aisteps"><li><a href="https://claude.ai/customize/connectors?modal=add-custom-connector&amp;connectorName=${encodeURIComponent(SHORT())}&amp;connectorUrl=${encodeURIComponent(MCP_URL)}" target="_blank" rel="noopener">打開 claude.ai 的新增連接器</a>：名稱和網址都已經填好，按「新增」（沒有自動填好的話，名稱填「${esc(SHORT())}」、網址貼上下面這行）</li><li>回到對話，在輸入框的「＋」→ 連接器打開「${esc(SHORT())}」，就可以開始聊（手機 App 也能用）</li>${LK.locked?'<li>這個網站有密碼：第一次請 AI '+(LK.vlocked?'讀取或修改':'修改')+'時，會跳出網站的密碼頁（或在連接器按「連線」），輸入一次就會記住</li>':''}</ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">免費方案可加 1 個自訂連接器；Team／Enterprise 需由管理員先加入。</p>`
+:S.aiTab==='chatgpt'?`<ol class="aisteps"><li>ChatGPT 網頁版 → 設定 → 應用程式（Apps）→ 進階設定，開啟「開發者模式」</li><li>按「建立應用程式」：名稱「${esc(SHORT())}」，MCP 伺服器網址貼上下面這行，驗證選「OAuth」（欄位都留空），勾選信任後建立；會跳出網站的頁面，${LK.locked?'輸入網站密碼':'按「允許」'}即可</li><li>新對話的「＋」→ 更多 → 選「${esc(SHORT())}」，就可以開始聊</li></ol><pre>${MCP_URL}</pre><button type="button" class="chip pri" data-copy="${MCP_URL}">複製網址</button><p class="aisub">開發者模式需要付費方案。免費帳號：建立一個自訂 GPT，在「動作」用「從網址匯入」貼上 ${ORIGIN}/openapi.json ，驗證選「無」，隱私權政策填 ${ORIGIN}/privacy.html 。</p>`
 :`<p>把這句貼給 Grok Bot、Claude Duet、Muse、ChatGPT Dots、Claude Code、Codex、Cursor、Gemini CLI 等能執行指令的 Agent，它會自己完成連線：</p><pre id="aiPrompt">${esc(AI_PROMPT())}</pre><button type="button" class="chip pri" data-copyai>複製這句</button><p class="aisub">有雲端電腦的 Agent（Muse、Claude Duet、Grok Bot、Dots）會在自己的工作區寫一個小程式直接連上行程，不用安裝。它說網路被擋時，到它的網路存取設定允許 ${esc(ORIGIN.replace(/^https?:\/\//,''))}（例如 Claude Duet 的 Network access），允許後馬上就能連。電腦上的 Claude Code 會自動連好這台電腦的 Claude Code 和 Claude 桌面版。</p>`}</section>`;
 // 更新通知：有人改了行程就通知這台裝置（iPhone／iPad 要先加入主畫面）
 const PUSH={on:false,busy:false,err:''};
@@ -313,12 +317,12 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  SHEET=K==='ai'?{kind:K,title:'用 AI 編輯行程',body:wrap(aiBox())}
   :K==='dup'?{kind:K,title:'做一份自己的行程網站',body:wrap(dupBox())}
   :K==='push'?{kind:K,title:'更新通知',body:wrap(pushBox())}
-  :K==='lock'?{kind:K,title:'修改密碼',body:wrap(lockBox())}
+  :K==='lock'?{kind:K,title:'網站密碼',body:wrap(lockBox())}
   :K==='hist'?{kind:K,title:'修改紀錄',meta:'可還原',body:wrap('<div class="hlist" id="histList"><p class="simple">載入中…</p></div>')}
   :{kind:K,title:{prep:'待辦與預訂',notes:esc(t.notes_title||'入境與須知'),budget:'旅費'}[tab],meta:{prep:`${done}/${C.length}`,notes:`${noteSteps()} 項`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
  // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('lock',mic('lock'),'修改密碼',lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),'更新通知',pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot"><span class="sync" id="sync"></span></p></section>`;
+ const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">工具與紀錄</h3><div class="pentries">${row('ai',mic('ai'),'用 AI 編輯行程','接上 Claude、ChatGPT，用聊天改行程')}${row('dup',mic('dup'),'做一份自己的行程網站','部署到你的 Vercel 帳號')}${row('lock',mic('lock'),'網站密碼',lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),'更新通知',pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),'修改紀錄',`${fmtTime(data.updated)||'—'} 更新`)}${row('',mic('share'),'分享給旅伴','傳給朋友，他的 AI 也能一起編輯','data-share')}</div><p class="foot pfoot"><span class="sync" id="sync"></span></p></section>`;
  const prepTop=phoneL?entries:`<div class="pcard">
 ${ptabsH}${pp}
  </div>`;
@@ -580,46 +584,71 @@ function applyLocal(table,row,del){const list=raw[table]||(raw[table]=[]);const 
 async function save(table,row){const res=await writeApi({action:'upsert',table,row:strip(row)});applyLocal(table,res);return res}
 async function remove(table,id){await writeApi({action:'delete',table,id});applyLocal(table,{id},true)}
 async function run(fn,ok){if(!guard())return;try{const r=await fn();if(ok)ok(r)}catch(e){if(e.cancel){toast('沒有儲存：修改需要密碼');refresh(0);return}console.error(e);toast('儲存失敗：'+(e.message||e));refresh(0)}}
-/* ---------- 修改密碼：瀏覽公開，修改要密碼；每台裝置輸入一次就記住（存的是通行證，不是密碼） ---------- */
-const LK={locked:lsGet('trip-locked')==='1',ok:null,token:lsGet('trip-edit-token')||''};
-const setToken=t=>{LK.token=t||'';lsSet('trip-edit-token',LK.token)};
+/* ---------- 網站密碼：修改要密碼；可以再打開「看網站也要密碼」，同一組密碼保護瀏覽與附件。每台裝置輸入一次就記住（存的是通行證，不是密碼） ---------- */
+const ssGet=k=>{try{return sessionStorage.getItem(k)}catch(e){return null}};
+const LK={locked:lsGet('trip-locked')==='1',vlocked:lsGet('trip-vlocked')==='1',ok:null,token:lsGet('trip-edit-token')||ssGet('trip-edit-token')||''};
+// remember=false：只記到關掉瀏覽器為止
+const setToken=(t,remember=true)=>{LK.token=t||'';try{if(remember&&LK.token){localStorage.setItem('trip-edit-token',LK.token);sessionStorage.removeItem('trip-edit-token')}else{sessionStorage.setItem('trip-edit-token',LK.token);localStorage.removeItem('trip-edit-token')}}catch(e){}};
 const authH=()=>{const h={'Content-Type':'application/json','x-trip-actor':actorB64()};if(LK.token)h['x-edit-token']=LK.token;return h};
-async function authStatus(){try{const r=await fetch(API+'/api/auth?op=status',{headers:authH(),cache:'no-store'});if(!r.ok)return null;const st=await r.json();LK.locked=!!st.locked;LK.ok=!!st.can_edit;lsSet('trip-locked',LK.locked?'1':'0');if(LK.locked&&!LK.ok&&LK.token)setToken('');renderLock();return st}catch(e){return null}}
+async function authStatus(){try{const r=await fetch(API+'/api/auth?op=status',{headers:authH(),cache:'no-store',credentials:'same-origin'});if(!r.ok)return null;const st=await r.json();LK.locked=!!st.locked;LK.vlocked=!!st.view_locked;LK.ok=!!st.can_edit;lsSet('trip-locked',LK.locked?'1':'0');lsSet('trip-vlocked',LK.vlocked?'1':'0');if(LK.locked&&!LK.ok&&LK.token)setToken('');if(LK.vlocked&&st.can_view===false){lockout();return st}renderLock();return st}catch(e){return null}}
 // 要修改前呼叫：沒上鎖或已解鎖直接通過，否則跳出密碼框
 async function unlock(){if(LK.ok)return true;const st=await authStatus();if(LK.ok)return true;if(!st){toast('連不上伺服器，請稍後再試');return false}return pwDialog('unlock')}
 async function writeApi(b,opt={}){const r=await fetch(API+'/api/auth?op=write',{method:'POST',headers:authH(),body:JSON.stringify(b)});
- if(r.status===401){LK.ok=false;LK.locked=true;lsSet('trip-locked','1');if(LK.token)setToken('');renderLock();if(!opt.quiet&&!opt.retry&&await pwDialog('unlock'))return writeApi(b,{retry:true});const e=new Error('需要修改密碼');e.cancel=true;throw e}
+ if(r.status===401){LK.ok=false;LK.locked=true;lsSet('trip-locked','1');if(LK.token)setToken('');renderLock();if(!opt.quiet&&!opt.retry&&await pwDialog('unlock'))return writeApi(b,{retry:true});const e=new Error('需要網站密碼');e.cancel=true;throw e}
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j.row}
-const PWM={unlock:{t:'輸入修改密碼',d:'這個網站的修改需要密碼。輸入一次，這台裝置就會記住。',go:'解鎖',f:[['pw','修改密碼','current-password']]},
- set:{t:'設定修改密碼',d:'設定後，在網站或用 AI 修改都要先輸入一次密碼；瀏覽照常公開。記得把密碼告訴一起編輯的旅伴。',go:'設定密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']]},
- change:{t:'修改密碼',d:'改完後，其他裝置與 AI 下次修改時要輸入新密碼；這台裝置維持解鎖。',go:'修改密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']]}};
+const REM='<label class="pwchk"><input type="checkbox" name="remember" checked><span>記住這台裝置<small>之後打開不用再輸入；共用的電腦請取消勾選</small></span></label>';
+const VLK='<label class="pwchk"><input type="checkbox" name="viewlock"><span>看網站也要密碼<small>行程、旅費和附件（例如落地簽、觀光稅）都要輸入密碼才看得到</small></span></label>';
+const PWM={unlock:{t:'輸入網站密碼',d:'這個網站的修改需要密碼。輸入一次，這台裝置就會記住。',go:'解鎖',f:[['pw','網站密碼','current-password']],x:REM},
+ set:{t:'設定網站密碼',d:'設定後，在網站或用 AI 修改都要先輸入一次密碼（每台裝置、每個 AI 只要一次）。記得把密碼告訴一起編輯的旅伴。',go:'設定密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']],x:VLK+REM},
+ change:{t:'修改密碼',d:'改完後，其他裝置與 AI 下次要輸入新密碼；這台裝置維持解鎖。',go:'修改密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']],x:''}};
 let pwResolve=null;
 function pwDialog(mode){const m=PWM[mode];let d=$('#pw');if(!d){d=document.createElement('dialog');d.id='pw';d.setAttribute('aria-labelledby','pwT');document.body.appendChild(d)}
  if(d.open&&pwResolve){pwResolve(false);pwResolve=null}
  d.dataset.mode=mode;
- d.innerHTML=`<form class="pwf" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="pwT">${m.t}</h2><p class="pwd">${m.d}</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true">${m.f.map(([k,l,ac],i)=>`<label class="pwl" for="pw_${k}">${l}</label><div class="pwbox"><input id="pw_${k}" name="${k}" type="password" autocomplete="${ac}" enterkeyhint="${i===m.f.length-1?'go':'next'}" required${i===0?' autofocus':''}><button type="button" class="pwshow" data-pwshow="${k}" aria-label="顯示密碼">顯示</button></div>`).join('')}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="button" class="chip" data-pwx>取消</button><button type="submit" class="chip pri" id="pwGo">${m.go}</button></div>${mode==='change'?'<button type="button" class="pwoff" data-pwoff>取消修改密碼（任何人都能修改）</button>':''}</form>`;
+ d.innerHTML=`<form class="pwf" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="pwT">${m.t}</h2><p class="pwd">${m.d}</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true">${m.f.map(([k,l,ac],i)=>`<label class="pwl" for="pw_${k}">${l}</label><div class="pwbox"><input id="pw_${k}" name="${k}" type="password" autocomplete="${ac}" enterkeyhint="${i===m.f.length-1?'go':'next'}" required${i===0?' autofocus':''}><button type="button" class="pwshow" data-pwshow="${k}" aria-label="顯示密碼">顯示</button></div>`).join('')}${m.x}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="button" class="chip" data-pwx>取消</button><button type="submit" class="chip pri" id="pwGo">${m.go}</button></div>${mode==='change'?'<button type="button" class="pwoff" data-pwoff>取消網站密碼（任何人都能看、也能修改）</button>':''}</form>`;
  const f=d.querySelector('form'),err=d.querySelector('.pwerr'),go=d.querySelector('#pwGo');
  const fail=(msg,k)=>{err.textContent=msg;f.classList.remove('bad');void f.offsetWidth;f.classList.add('bad');const i=k?f.querySelector('#pw_'+k):f.querySelector('.pwbox input');if(i){i.focus();i.select()}};
  const done=v=>{const r=pwResolve;pwResolve=null;if(d.open)d.close();if(r)r(v)};
  d.onclose=()=>{if(pwResolve){const r=pwResolve;pwResolve=null;r(false)}};
  d.onclick=e=>{if(e.target===d){done(false);return}const sh=e.target.closest('[data-pwshow]');if(sh){const i=f.querySelector('#pw_'+sh.dataset.pwshow),v=i.type==='password';i.type=v?'text':'password';sh.textContent=v?'隱藏':'顯示';sh.setAttribute('aria-label',v?'隱藏密碼':'顯示密碼');i.focus();return}if(e.target.closest('[data-pwx]')){done(false);return}
-  if(e.target.closest('[data-pwoff]')){if(!confirm('取消修改密碼後，任何拿到網址的人都能修改行程。確定要取消嗎？'))return;fetch(API+'/api/auth?op=password',{method:'POST',headers:authH(),body:JSON.stringify({remove:true})}).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||'失敗');LK.locked=false;LK.ok=true;lsSet('trip-locked','0');setToken('');renderLock();done(true);toast('已取消修改密碼')})).catch(e=>fail(e.message))}};
- f.onsubmit=async e=>{e.preventDefault();err.textContent='';const v=k=>(f.elements[k]?f.elements[k].value:'');
-  if(mode==='unlock'){if(!v('pw'))return fail('請輸入修改密碼')}else{if([...v('nw')].length<4)return fail('新密碼至少 4 個字');if(v('nw')!==v('cf'))return fail('兩次輸入的密碼不一樣','cf')}
+  if(e.target.closest('[data-pwoff]')){if(!confirm('取消網站密碼後，任何拿到網址的人都能看到行程和附件，也能修改。確定要取消嗎？'))return;fetch(API+'/api/auth?op=password',{method:'POST',headers:authH(),body:JSON.stringify({remove:true})}).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||'失敗');LK.locked=false;LK.vlocked=false;LK.ok=true;lsSet('trip-locked','0');lsSet('trip-vlocked','0');setToken('');renderLock();done(true);toast('已取消網站密碼')})).catch(e=>fail(e.message))}};
+ f.onsubmit=async e=>{e.preventDefault();err.textContent='';const v=k=>(f.elements[k]?f.elements[k].value:''),ck=k=>f.elements[k]?f.elements[k].checked:undefined;
+  if(mode==='unlock'){if(!v('pw'))return fail('請輸入網站密碼')}else{if([...v('nw')].length<4)return fail('新密碼至少 4 個字');if(v('nw')!==v('cf'))return fail('兩次輸入的密碼不一樣','cf')}
   go.disabled=true;const label=go.textContent;go.textContent=mode==='unlock'?'解鎖中…':'儲存中…';
-  try{const r=await fetch(API+'/api/auth?op='+(mode==='unlock'?'login':'password'),{method:'POST',headers:authH(),body:JSON.stringify(mode==='unlock'?{password:v('pw')}:{new_password:v('nw')})});const j=await r.json().catch(()=>({}));
+  const remember=ck('remember')!==false;
+  try{const r=await fetch(API+'/api/auth?op='+(mode==='unlock'?'login':'password'),{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify(mode==='unlock'?{password:v('pw'),remember}:{new_password:v('nw'),remember,...(mode==='set'?{view_lock:!!ck('viewlock')}:{})})});const j=await r.json().catch(()=>({}));
    if(r.status===401)throw new Error(mode==='unlock'?'密碼不對，再試一次':'這台裝置的解鎖已失效，請重新輸入密碼');if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');
-   setToken(j.token||'');LK.locked=j.locked!==false;LK.ok=true;lsSet('trip-locked',LK.locked?'1':'0');renderLock();done(true);
-   toast(mode==='unlock'?'已解鎖，這台裝置會記住':mode==='set'?'已設定修改密碼':'已修改密碼')}
+   setToken(j.token||'',remember);LK.locked=j.locked!==false;if(j.view_locked!==undefined)LK.vlocked=!!j.view_locked;LK.ok=true;lsSet('trip-locked',LK.locked?'1':'0');lsSet('trip-vlocked',LK.vlocked?'1':'0');renderLock();done(true);
+   toast(mode==='unlock'?(remember?'已解鎖，這台裝置會記住':'已解鎖，關掉瀏覽器後要重新輸入'):mode==='set'?(LK.vlocked?'已設定網站密碼：看網站也要密碼':'已設定網站密碼'):'已修改密碼')}
   catch(e2){go.disabled=false;go.textContent=label;fail(e2.message)}};
  return new Promise(res=>{pwResolve=res;d.showModal();setTimeout(()=>{const i=f.querySelector('#pw_'+m.f[0][0]);if(i)i.focus()},50)})}
+// 看網站也要密碼、這台裝置還沒輸入過：清掉留在這台裝置的行程與附件，整個畫面換成密碼頁
+function lockout(){
+ try{localStorage.removeItem(CACHE_KEY)}catch(e){}
+ if(window.caches)caches.delete('files-v1').catch(()=>{});
+ if($('#gate'))return;
+ document.documentElement.classList.remove('booting');const sp=$('#splash');if(sp)sp.remove();
+ const g=document.createElement('div');g.id='gate';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');g.setAttribute('aria-labelledby','gateT');
+ g.innerHTML=`<form class="pwf" method="post" action="#" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="gateT">輸入網站密碼</h2><p class="pwd">這個行程網站需要密碼才能看。輸入一次，這台裝置就會記住。</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true"><label class="pwl" for="gate_pw">網站密碼</label><div class="pwbox"><input id="gate_pw" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required autofocus><button type="button" class="pwshow" aria-label="顯示密碼">顯示</button></div>${REM}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="submit" class="chip pri">打開網站</button></div><p class="pwd" style="margin:14px 0 0;font-size:13px">不知道密碼？請問網站主人。</p></form>`;
+ document.body.appendChild(g);
+ const f=g.querySelector('form'),i=f.querySelector('#gate_pw'),err=f.querySelector('.pwerr'),go=f.querySelector('[type=submit]');
+ f.querySelector('.pwshow').onclick=e=>{const v=i.type==='password';i.type=v?'text':'password';e.target.textContent=v?'隱藏':'顯示';e.target.setAttribute('aria-label',v?'隱藏密碼':'顯示密碼');i.focus()};
+ const fail=msg=>{err.textContent=msg;f.classList.remove('bad');void f.offsetWidth;f.classList.add('bad');i.focus();i.select()};
+ f.onsubmit=async e=>{e.preventDefault();if(!i.value)return fail('請輸入網站密碼');go.disabled=true;go.textContent='打開中…';const remember=f.elements.remember.checked;
+  try{const r=await fetch(API+'/api/auth?op=login',{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify({password:i.value,remember})});const j=await r.json().catch(()=>({}));
+   if(r.status===401)throw new Error('密碼不對，再試一次');if(!r.ok)throw new Error(j.error||'連不上伺服器，請稍後再試');
+   setToken(j.token||'',remember);lsSet('trip-locked','1');lsSet('trip-vlocked','1');location.reload()}
+  catch(e2){go.disabled=false;go.textContent='打開網站';fail(navigator.onLine?e2.message:'目前離線，連上網路後再輸入')}};
+ setTimeout(()=>i.focus(),50)}
 async function lockAction(a){if(!guard())return;
  if(a==='set'||a==='change'){if(LK.locked&&!(await unlock()))return;await pwDialog(LK.locked?'change':'set');return}
  if(a==='unlock'){await unlock();return}
- if(a==='logout'){setToken('');LK.ok=!LK.locked;if(S.edit){S.edit=false;lsSet('bali-edit','0');renderChrome();renderPanel();drawMap()}renderLock();toast('這台裝置已鎖定，下次修改要再輸入密碼')}}
-const lockSub=()=>!LK.locked?'還沒設定，任何人都能修改':LK.ok?'已設定・這台裝置已解鎖':'已設定・修改時要輸入密碼';
-const lockBox=()=>`<section class="aibox lockbox" id="lockBox"><h2>修改密碼</h2>${!LK.locked?`<p>還沒設定：任何拿到網址的人都能修改行程。設定後瀏覽照常公開，在網站或用 AI 修改要先輸入一次密碼（每台裝置、每個 AI 只要一次）。</p><div class="prow"><button type="button" class="chip pri" data-lock="set">設定修改密碼</button></div>`
- :LK.ok?`<p>已設定，這台裝置已解鎖。旅伴或 AI 第一次修改時會跳出密碼輸入，輸入一次就會記住。</p><div class="prow"><button type="button" class="chip" data-lock="change">修改密碼</button><button type="button" class="chip" data-lock="logout">這台裝置登出</button></div>`
+ if(a==='viewon'||a==='viewoff'){if(!(await unlock()))return;if(a==='viewoff'&&!confirm('關掉後，任何拿到網址的人都能看到行程、旅費和附件（修改還是要密碼）。確定要關掉嗎？'))return;
+  try{const r=await fetch(API+'/api/auth?op=viewlock',{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify({enabled:a==='viewon'})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');LK.vlocked=!!j.view_locked;lsSet('trip-vlocked',LK.vlocked?'1':'0');renderLock();toast(LK.vlocked?'已打開：看網站也要密碼':'已關掉：瀏覽改回公開')}catch(e){toast(e.message)}return}
+ if(a==='logout'){setToken('');if(window.caches)caches.delete('files-v1').catch(()=>{});fetch(API+'/api/auth?op=logout',{method:'POST',headers:authH(),credentials:'same-origin'}).catch(()=>{}).finally(()=>{if(LK.vlocked)lockout()});LK.ok=!LK.locked;if(S.edit){S.edit=false;lsSet('bali-edit','0');renderChrome();renderPanel();drawMap()}renderLock();toast(LK.vlocked?'這台裝置已登出，下次打開要再輸入密碼':'這台裝置已鎖定，下次修改要再輸入密碼')}}
+const lockSub=()=>!LK.locked?'還沒設定，任何人都能看也能修改':LK.vlocked?(LK.ok?'看網站和修改都要密碼・這台裝置已解鎖':'看網站和修改都要密碼'):LK.ok?'修改要密碼・這台裝置已解鎖':'修改時要輸入密碼';
+const lockBox=()=>`<section class="aibox lockbox" id="lockBox"><h2>網站密碼</h2>${!LK.locked?`<p>還沒設定：任何拿到網址的人都能看、也能修改行程。設定後，在網站或用 AI 修改要先輸入一次密碼（每台裝置、每個 AI 只要一次）；也可以勾選「看網站也要密碼」，保護行程、旅費和附件。</p><div class="prow"><button type="button" class="chip pri" data-lock="set">設定網站密碼</button></div>`
+ :LK.ok?`<p>已設定，這台裝置已解鎖。${LK.vlocked?'看網站也要密碼：旅伴第一次打開網站或附件時輸入一次就會記住；AI 要在連接器設定按「連線」輸入一次。':'目前瀏覽是公開的，只有修改要密碼。要放落地簽、觀光稅這類私人文件前，先打開「看網站也要密碼」。'}</p><div class="prow">${LK.vlocked?'<button type="button" class="chip" data-lock="viewoff">瀏覽改回公開</button>':'<button type="button" class="chip pri" data-lock="viewon">看網站也要密碼</button>'}<button type="button" class="chip" data-lock="change">修改密碼</button><button type="button" class="chip" data-lock="logout">這台裝置登出</button></div>`
  :`<p>已設定，這台裝置還沒解鎖。要修改時會請你輸入密碼，輸入一次就會記住。</p><div class="prow"><button type="button" class="chip pri" data-lock="unlock">輸入密碼解鎖</button></div>`}</section>`;
 function renderLock(){document.querySelectorAll('#lockBox').forEach(b=>{b.outerHTML=lockBox()});const r=$('#lockRow small');if(r)r.textContent=lockSub()}
 
@@ -776,9 +805,9 @@ const OPN={INSERT:'新增',UPDATE:'修改',DELETE:'刪除'},TBN={days:'日程',i
 let histRows=[];
 // 誰改的：Ben 用 Claude、Irene（網站）、網站（iPhone）
 const actorLabel=a=>!a?'':a.via==='web'?(a.who?`${a.who}（網站）`:`網站${a.device?`（${a.device}）`:''}`):a.who&&a.ai?`${a.who} 用 ${a.ai}`:(a.who||a.ai||(a.via==='api'?'API':'AI'));
-async function loadHistory(){const box=$('#histList');if(!box)return;if(!sb){box.innerHTML='<p class="simple">沒有連到資料庫。</p>';return}
- const{data:rows,error}=await sb.from('history').select('*').order('at',{ascending:false}).limit(60);
- if(error){box.innerHTML='<p class="simple">讀取失敗，請稍後再試。</p>';return}histRows=rows;
+async function loadHistory(){const box=$('#histList');if(!box)return;
+ let rows=null;try{const r=await fetch(API+'/api/auth?op=history&limit=60',{headers:authH(),cache:'no-store',credentials:'same-origin'});if(r.status===401){lockout();return}if(r.ok)rows=await r.json()}catch(e){}
+ if(!Array.isArray(rows)){box.innerHTML='<p class="simple">讀取失敗，請稍後再試。</p>';return}histRows=rows;
  box.innerHTML=rows.length?`<ul class="hist">${rows.map((h,i)=>{const r=h.new||h.old||{};const name=plain(r.title||r.id);return `<li><span class="hm"><b>${OPN[h.op]||h.op}${TBN[h.tbl]||h.tbl}</b>${esc(name)}<small>${h.actor?`<span class="hby">${esc(actorLabel(h.actor))}</span> · `:''}${fmtTime(h.at)}${h.op==='UPDATE'?' · '+esc(diffText(h)):''}</small></span><button type="button" class="ebtn" data-restore="${i}">${h.op==='INSERT'?'撤銷新增':'還原'}</button></li>`}).join('')}</ul>`:'<p class="simple">還沒有任何修改。</p>'}
 const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>FN[k]||k))];return ks.join('、')||'—'}
@@ -932,18 +961,25 @@ function initOffline(){
 ['gesturestart','gesturechange','gestureend'].forEach(t=>document.addEventListener(t,e=>e.preventDefault(),{passive:false}));
 
 /* ---------- 啟動 ---------- */
-function startRealtime(){if(!sb)return;const ch=sb.channel('trip');TABLES.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(300)));ch.subscribe()}
+// 即時同步：資料庫只廣播「有東西改了」（不含內容），收到後向伺服器重新讀；另外回到網頁時與每分鐘也檢查一次
+let rtOn=false;
+function startRealtime(){if(rtOn)return;rtOn=true;
+ if(sb){try{const ch=sb.channel('trip-changes');ch.on('broadcast',{event:'change'},()=>refresh(300));TABLES.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(300)));ch.subscribe()}catch(e){}}
+ const poll=()=>{if(document.visibilityState==='visible'&&navigator.onLine&&raw&&!$('#gate'))refresh(0,true)};
+ document.addEventListener('visibilitychange',poll);addEventListener('online',poll);setInterval(poll,60000)}
 function migrateLocalChecks(){const old=lsGet('bali-prep-v1');if(!old||lsGet('bali-prep-migrated'))return;let saved={};try{saved=JSON.parse(old)}catch(e){}
  const todo=raw.checks.filter(c=>saved[c.id]&&!c.done);lsSet('bali-prep-migrated','1');if(todo.length&&sb)Promise.all(todo.map(c=>writeApi({action:'update',table:'checks',id:c.id,patch:{done:true}},{quiet:true}))).then(()=>refresh(0)).catch(()=>{})}
 async function boot(){
  try{const c=lsGet(CACHE_KEY);if(c)raw=JSON.parse(c)}catch(e){}
  // 沒有快取（第一次打開）時先等正式資料，不要先畫範本 seed.json 的舊封面再跳成真的；讀不到才用範本
  let fresh=false;
- if(!raw&&sb&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null}}
+ if(!raw&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null;if(e.locked){lockout();return}}}
+ // 這個網站需要密碼、這台裝置又沒有資料：不顯示範本，直接請輸入密碼
+ if(!raw&&LK.vlocked){lockout();return}
  if(!raw){try{raw=await (await fetch('seed.json')).json()}catch(e){raw={days:[],items:[],checks:[],notes:[]}}}
  raw.trip=raw.trip||[];build(raw);relayout();initMap();route();if(navigator.onLine)authStatus();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
  if(fresh){reroute();migrateLocalChecks();startRealtime();updateStatus();needRoutes()}
- else if(sb&&navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){online=false;updateStatus()}startRealtime()}
+ else if(navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){if(e.locked){lockout();return}online=false;updateStatus()}startRealtime()}
  else{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel()}updateStatus()}}
 boot();
 

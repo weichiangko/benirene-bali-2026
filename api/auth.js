@@ -3,12 +3,18 @@
 //   POST /api/auth?op=login {password}  換一張通行證（網站記在這台裝置）
 //   POST /api/auth?op=password {new_password, current_password?}  設定／修改密碼
 //   POST /api/auth?op=write {action, table, row|id|patch|history_id}  網站的修改都經過這裡
+//   GET  /api/auth?op=data              整份行程（開了「看網站也要密碼」時要先輸入密碼）
+//   GET  /api/auth?op=history           修改紀錄（同上）
+//   GET  /api/auth?op=file&p=<路徑>     附件：確認可以看之後，轉到幾分鐘內有效的私人下載網址
+//   POST /api/auth?op=viewlock {enabled}  打開／關掉「看網站也要密碼」（要有修改權限）
+//   POST /api/auth?op=logout            這台裝置登出（清掉瀏覽用的 cookie）
 //   /.well-known/oauth-*、/oauth/register|authorize|token          MCP 的標準登入（AI 跳出密碼輸入）
 const AUTH = require('./_lib/auth');
 const OA = require('./_lib/oauth');
 const A = require('./_lib/actor');
 const P = require('./_lib/push');
-const { SB_URL, SB_WRITE } = require('./_lib/env');
+const { SB_URL, SB_WRITE, SB_SERVICE } = require('./_lib/env');
+const F = require('./_lib/files');
 
 const TABLES = ['days', 'items', 'checks', 'notes', 'trip', 'expenses'];
 
@@ -41,6 +47,28 @@ async function write(b) {
   const e = new Error('不明的動作'); e.code = 400; throw e;
 }
 
+const ORDER = { days: 'position,id', items: 'position,id', checks: 'position,id', notes: 'position,id', expenses: 'id', trip: 'id' };
+async function allData() {
+  const out = {};
+  await Promise.all(TABLES.map(async t => {
+    try { out[t] = await rest(`${t}?select=*&order=${ORDER[t]}`); }
+    catch (e) { if (t === 'expenses') out[t] = []; else throw e; } // 舊資料庫可能還沒有旅費表
+  }));
+  return out;
+}
+// 附件：路徑只能是 files bucket 裡的檔案；產生 5 分鐘有效的簽章網址
+async function signedFile(p) {
+  const path = String(p || '').replace(/^\/+/, '');
+  if (!path || path.includes('..') || !/^[A-Za-z0-9_./-]+$/.test(path)) { const e = new Error('檔案路徑不對'); e.code = 400; throw e; }
+  const r = await fetch(`${SB_URL}/storage/v1/object/sign/${F.BUCKET}/${path}`, {
+    method: 'POST', headers: { apikey: SB_SERVICE, Authorization: `Bearer ${SB_SERVICE}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !(j.signedURL || j.signedUrl)) { const e = new Error('找不到這個檔案'); e.code = 404; throw e; }
+  const u = j.signedURL || j.signedUrl;
+  return /^https?:/.test(u) ? u : `${SB_URL}/storage/v1${u.startsWith('/') ? '' : '/'}${u}`;
+}
+
 const json = (res, status, data) => res.status(status).json(data);
 const body = req => { let b = req.body; if (typeof b === 'string') { try { b = JSON.parse(b || '{}'); } catch { b = Object.fromEntries(new URLSearchParams(b)); } } return b || {}; };
 
@@ -61,17 +89,44 @@ module.exports = async function handler(req, res) {
 
     // ---- 網站 ----
     if (op === 'status') {
-      const locked = await AUTH.isLocked();
-      return json(res, 200, { locked, can_edit: locked ? await AUTH.canEdit(req) : true });
+      const locked = await AUTH.isLocked(), viewLocked = await AUTH.isViewLocked();
+      const canEdit = locked ? await AUTH.canEdit(req) : true;
+      // 之前已經在這台裝置解鎖修改的人：補發瀏覽用的 cookie，不用再輸入一次
+      if (viewLocked && canEdit && !(await AUTH.hasViewCookie(req))) await AUTH.setViewCookie(res, true);
+      return json(res, 200, { locked, view_locked: viewLocked, can_edit: canEdit, can_view: canEdit || await AUTH.canView(req) });
+    }
+    if (op === 'data' || op === 'history' || op === 'file') {
+      if (!(await AUTH.canView(req))) {
+        if (op === 'file') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.status(401).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>需要密碼</title><p style="font:17px system-ui;padding:24px">這個檔案需要網站密碼才能打開。請先<a href="/">回到網站</a>輸入密碼，再點一次檔案。</p>'); }
+        return json(res, 401, { error: '需要網站密碼', locked: true, view_locked: true });
+      }
+      if (op === 'data') return json(res, 200, await allData());
+      if (op === 'history') return json(res, 200, await rest(`history?select=*&order=at.desc&limit=${Math.min(200, parseInt(req.query.limit, 10) || 60)}`));
+      res.setHeader('Cache-Control', 'private, no-store');
+      return res.redirect(302, await signedFile(req.query.p));
     }
     if (req.method !== 'POST') return json(res, 405, { error: '請用 POST' });
     const b = body(req);
+    const remember = b.remember !== false;
     if (op === 'login') {
       if (!(await AUTH.isLocked())) return json(res, 200, { locked: false, token: '' });
       if (!(await AUTH.checkPassword(b.password))) return json(res, 401, { error: '密碼不對' });
-      return json(res, 200, { locked: true, token: await AUTH.issueEdit({ via: 'web' }) });
+      await AUTH.setViewCookie(res, remember);
+      return json(res, 200, { locked: true, view_locked: await AUTH.isViewLocked(), token: await AUTH.issueEdit({ via: 'web' }) });
     }
-    if (op === 'password') return json(res, 200, await AUTH.setPassword(b, req));
+    if (op === 'logout') { AUTH.clearViewCookie(res); return json(res, 200, { ok: true }); }
+    if (op === 'password') {
+      const out = await AUTH.setPassword(b, req);
+      if (out.locked) await AUTH.setViewCookie(res, remember); else AUTH.clearViewCookie(res);
+      return json(res, 200, out);
+    }
+    if (op === 'viewlock') {
+      if (!(await AUTH.isLocked())) return json(res, 400, { error: '要先設定網站密碼' });
+      if (!(await AUTH.canEdit(req))) return json(res, 401, { error: '需要網站密碼', locked: true });
+      const out = await AUTH.setViewLock(!!b.enabled);
+      if (out.view_locked) await AUTH.setViewCookie(res, remember);
+      return json(res, 200, out);
+    }
     if (op === 'write') {
       if (!(await AUTH.canEdit(req))) return json(res, 401, { error: '需要修改密碼', locked: true });
       const out = await A.run(actorFrom(req), () => write(b));

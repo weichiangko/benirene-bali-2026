@@ -60,12 +60,12 @@ async function stdFetch({ id }) {
 }
 
 async function editStatus(_a, req) {
-  const locked = await AUTH.isLocked();
+  const locked = await AUTH.isLocked(), viewLocked = await AUTH.isViewLocked();
   const can = !locked || (req ? await AUTH.canEdit(req) : false);
   return {
-    locked, can_edit: can,
-    message: !locked ? '這個網站還沒有設定修改密碼，任何人都能修改。可以用 set_edit_password 設定。'
-      : can ? '這個網站有修改密碼，這個連線已經解鎖，可以直接修改。'
+    locked, view_locked: viewLocked, can_edit: can, can_view: can || (req ? await AUTH.canView(req) : !viewLocked),
+    message: !locked ? '這個網站還沒有設定密碼，任何人都能看也能修改。可以用 set_edit_password 設定。'
+      : can ? `這個網站有密碼，這個連線已經解鎖，可以直接修改。${viewLocked ? '看網站也要密碼（附件只有輸入過密碼的人打得開）。' : '目前只有修改要密碼，瀏覽是公開的。'}`
       : `這個網站有修改密碼，這個連線還沒解鎖。請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入修改密碼（輸入一次就會記住）；不支援登入的 AI 可以把 MCP 網址改成 ${T.SITE}/mcp?key=修改密碼。`,
   };
 }
@@ -139,7 +139,7 @@ const TOOLS = [
   }), B.setBudget],
   ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
   ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
-  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64（小於約 3MB）。網站上會顯示成可點開、可離線看的憑證連結。不要附護照、信用卡等敏感文件：知道網址的人都能打開。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
+  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64（小於約 3MB）。網站上會顯示成可點開、可離線看的憑證連結。檔案放在私人空間，透過網站打開：網站打開「看網站也要密碼」（get_edit_status 的 view_locked）時，只有輸入過網站密碼的人打得開；沒打開時，知道網站網址的人都看得到。附落地簽、觀光稅、保險等私人文件前先確認 view_locked 是 true，沒有就先提醒使用者。不要附信用卡號碼或密碼。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
   ['update_file', '修改已附檔案的顯示名稱或補充說明。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1, description: '第幾個檔案（files.index）' }, title: str('顯示名稱'), note: str('補充') }, ['index']), T.updateFile],
   ['remove_file', '移除一個已附的檔案（可用 undo_change 還原）。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1 } }, ['index']), T.removeFile],
   ['remove_photo', '從項目移除一張照片（可用 undo_change 還原）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1 } }, ['item_id', 'index']), T.removePhoto],
@@ -148,8 +148,9 @@ const TOOLS = [
   ['get_history', '列出最近的修改紀錄（含 history_id，可用來還原）。', obj({ limit: { type: 'integer', minimum: 1, maximum: 100 } }), T.getHistory, true],
   ['undo_change', '還原一筆修改紀錄：撤銷新增、還原修改前內容，或救回已刪除的資料。', obj({ history_id: { type: 'integer' } }, ['history_id']), T.undoChange],
   ['get_edit_status', '查看這個網站有沒有設定修改密碼，以及目前這個連線能不能修改。修改前想先確認時用；被要求輸入密碼時，請使用者在 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」輸入修改密碼（不用把密碼貼在對話裡）。', obj({}), editStatus, true],
-  ['set_edit_password', '設定、修改或取消網站的修改密碼（瀏覽一律公開，修改才要密碼）。第一次設定只要 new_password；已經有密碼時，要附 current_password（或這個連線已經解鎖）。remove: true 取消密碼。改密碼後，其他裝置與 AI 下次修改時要輸入新密碼。不要把使用者的密碼寫進回覆或其他地方。', obj({
-    new_password: str('新的修改密碼（至少 4 個字）'), current_password: str('目前的修改密碼（已經設定過密碼時需要）'), remove: { type: 'boolean', description: 'true＝取消修改密碼，任何人都能修改' },
+  ['set_edit_password', '設定、修改或取消網站密碼。有密碼時修改要密碼；view_lock: true 時看網站、附件與 AI 讀取也要同一組密碼。第一次設定給 new_password；已經有密碼時，要附 current_password（或這個連線已經解鎖）。只想切換 view_lock 時不用給 new_password。remove: true 取消密碼（看網站也一起改回公開）。改密碼後，其他裝置與 AI 下次要輸入新密碼。密碼最好請使用者自己在網站上設定，不要請使用者把密碼貼在對話裡，也不要把密碼寫進回覆或其他地方。', obj({
+    new_password: str('新的網站密碼（至少 4 個字）'), current_password: str('目前的網站密碼（已經設定過密碼時需要）'), remove: { type: 'boolean', description: 'true＝取消密碼，任何人都能看也能修改' },
+    view_lock: { type: 'boolean', description: 'true＝看網站也要密碼（保護行程、旅費、附件與 AI 讀取）；false＝只有修改要密碼' },
   }), null],
   ['check_update', '複製出去的網站：查看公版（範本網站）有沒有新功能、這個網站是否已是最新版本，以及更新前需要做什麼。只讀取，不會改任何東西。', obj({}), UPD.checkUpdate, true],
   ['update_site', '複製出去的網站：把公版最新的功能（程式碼）更新到這個網站。只更新網站功能，行程、旅費、照片等內容都不會變；Vercel 會自動重新部署，約 1–2 分鐘後上線。需要先用 set_github_token 存一次 GitHub 權杖。更新前先用 check_update 讓使用者知道有哪些新功能。', obj({}), UPD.updateSite],
@@ -172,7 +173,7 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
 使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。
-修改密碼：網站主人可以設定修改密碼（set_edit_password）。有密碼時讀取照常，修改工具會要求解鎖：AI 用戶端會跳出這個網站的密碼頁，使用者輸入一次就記住；被擋下時照錯誤訊息請使用者在連接器設定按「連線」或「登入」，不要請使用者把密碼貼在對話裡。
+網站密碼：網站主人可以設定密碼（set_edit_password）。有密碼時修改工具會要求解鎖；打開「看網站也要密碼」（view_lock）時連讀取也要先解鎖：AI 用戶端會跳出這個網站的密碼頁，使用者輸入一次就記住；被擋下時照錯誤訊息請使用者在連接器設定按「連線」或「登入」，不要請使用者把密碼貼在對話裡。
 公版更新：複製出去的網站可以用 check_update 查看公版的新功能，用 update_site 一鍵更新（第一次要先用 set_github_token 存 GitHub 權杖）；只更新網站功能，行程內容不變。`;
 const INSTRUCTIONS = instructions('旅行行程');
 
@@ -184,7 +185,7 @@ const TITLES = {
   delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站', get_edit_status: '查看修改權限', set_edit_password: '設定修改密碼', check_update: '檢查公版更新', update_site: '更新到公版最新版', set_github_token: '設定 GitHub 權杖',
 };
-const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的修改密碼（輸入一次就會記住）。不支援登入的 AI，可以把 MCP 網址改成 ${T.SITE}/mcp?key=修改密碼。`;
+const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的密碼（輸入一次就會記住），不要請使用者把密碼貼在對話裡。`;
 const GUIDE_URI = 'trip://guide';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const ICON = `${T.SITE}/icon-192.png`;
@@ -193,10 +194,22 @@ const toolList = () => TOOLS.map(([name, description, inputSchema, , ro]) => ({
   annotations: { title: TITLES[name] || name, readOnlyHint: !!ro, destructiveHint: /^(delete_|remove_)/.test(name), idempotentHint: !!ro, openWorldHint: false },
 }));
 // 執行工具（MCP 與 /api/tools REST 共用）；修改後同步重算路線
+// 開了「看網站也要密碼」時，不用密碼也能用的讀取工具（不含行程內容）
+const PUBLIC_READ = new Set(['get_guide', 'get_edit_status', 'check_update']);
 const needsKey = name => { const t = TOOLS.find(t => t[0] === name); return !!t && !t[4] && name !== 'set_edit_password'; };
 async function callTool(name, args, req) {
   const t = TOOLS.find(t => t[0] === name);
   if (!t) { const e = new Error(`未知的工具：${name}`); e.code = 404; throw e; }
+  if (name === 'set_edit_password') {
+    const a = args || {};
+    if (!a.new_password && !a.remove && a.view_lock !== undefined) { // 只切換「看網站也要密碼」
+      if (!(await AUTH.isLocked())) { const e = new Error('要先設定網站密碼（new_password），才能讓看網站也要密碼'); e.code = 400; throw e; }
+      if (!((a.current_password && await AUTH.checkPassword(a.current_password)) || await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
+      const out = await AUTH.setViewLock(!!a.view_lock);
+      return { ...out, message: out.view_locked ? '已打開：看網站、附件和 AI 讀取都要輸入網站密碼。' : '已關掉：瀏覽改回公開，只有修改要密碼。' };
+    }
+  }
+  if (!t[4] || !PUBLIC_READ.has(name)) { if (!(await AUTH.canView(req || { headers: {}, query: {} }))) throw AUTH.viewLockedError(); }
   if (name === 'set_edit_password') return AUTH.setPassword(args || {}, req).then(r => { delete r.token; return { ...r, next: r.locked ? '之後用 AI 修改時，AI 會請使用者輸入一次修改密碼（在連接器設定按「連線」或「登入」）。' : undefined }; });
   if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
   const result = await t[3](args || {}, req);
@@ -245,6 +258,7 @@ module.exports = async function handler(req, res) {
     if (req.query.tool) { // 只讀工具可用 GET，方便只能讀網頁的 AI
       const t = TOOLS.find(t => t[0] === req.query.tool && t[4]);
       if (!t) return res.status(400).json({ error: '只有讀取類工具可用 GET；修改請用 POST（見 /llms.txt）' });
+      if (!PUBLIC_READ.has(t[0]) && !(await AUTH.canView(req))) { res.setHeader('WWW-Authenticate', OA.challenge()); return res.status(401).json({ error: `這個網站需要密碼才能瀏覽。${LOCKED_HINT()}` }); }
       const { tool, ...args } = req.query;
       for (const k of ['day', 'limit']) if (args[k] !== undefined) args[k] = Number(args[k]);
       try { return res.status(200).json(await t[3](args)); } catch (e) { return res.status(400).json({ error: String(e.message || e) }); }
@@ -260,11 +274,19 @@ module.exports = async function handler(req, res) {
   // 記下是誰、用哪個 AI 改的：initialize 時把用戶端名稱放進 session id，之後每個請求都會帶回來
   const init = msgs.find(m => m && m.method === 'initialize'), ci = init && init.params && init.params.clientInfo;
   if (init) res.setHeader('Mcp-Session-Id', A.sessionId(ci));
+  // 開了「看網站也要密碼」、這個連線還沒解鎖：除了說明類工具，一律回 401，讓 AI 用戶端跳出這個網站的密碼頁
+  const onlyPublic = msgs.every(m => !m || m.method !== 'tools/call' || PUBLIC_READ.has(m.params && m.params.name));
+  const needView = msgs.some(m => m && ['tools/call', 'resources/read'].includes(m.method)) && !onlyPublic;
+  if ((init || needView) && await AUTH.isViewLocked() && !(await AUTH.canView(req))) {
+    res.setHeader('WWW-Authenticate', OA.challenge());
+    const m = msgs.find(m => m && m.id !== undefined);
+    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `這個網站需要密碼才能瀏覽。${LOCKED_HINT()}` } });
+  }
   // 有修改密碼、這個連線還沒解鎖，又要執行修改工具：回 401，支援標準登入的 AI 會跳出這個網站的密碼頁（輸入一次就記住）
   if (msgs.some(m => m && m.method === 'tools/call' && m.params && needsKey(m.params.name)) && !(await AUTH.canEdit(req))) {
     res.setHeader('WWW-Authenticate', OA.challenge());
     const m = msgs.find(m => m && m.method === 'tools/call');
-    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `需要修改密碼。${LOCKED_HINT()}` } });
+    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `需要網站密碼才能修改。${LOCKED_HINT()}` } });
   }
   const out = (await A.run(A.fromRequest(req, 'mcp', ci), () => Promise.all(msgs.map(m => handle(m, req))))).filter(Boolean);
   if (!out.length) return res.status(202).end();

@@ -1,7 +1,8 @@
 // 憑證與文件（PDF，也接受截圖）：上傳到 Supabase Storage 的 files bucket，附加在行程項目、待辦或旅費上。
-// 網址是隨機產生、無法猜到的公開網址：知道網址的人都能打開，請不要放護照、信用卡等敏感文件。
+// files bucket 是私人的：網站用 /file/<路徑>（/api/auth?op=file）打開，先確認看得到網站，再轉到幾分鐘內有效的下載網址。
+// 網站打開「看網站也要密碼」時，只有輸入過密碼的人打得開附件。
 const crypto = require('crypto');
-const { SB_URL: URL_, SB_SERVICE: SERVICE, UA } = require('./env');
+const { SB_URL: URL_, SB_SERVICE: SERVICE, UA, SITE } = require('./env');
 const { decodeBase64 } = require('./photos');
 
 const BUCKET = 'files';
@@ -24,7 +25,7 @@ async function ensureBucket() {
   const h = { Authorization: `Bearer ${SERVICE}`, apikey: SERVICE, 'Content-Type': 'application/json' };
   const r = await fetch(`${URL_}/storage/v1/bucket/${BUCKET}`, { headers: h });
   if (!r.ok) {
-    const c = await fetch(`${URL_}/storage/v1/bucket`, { method: 'POST', headers: h, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: true, file_size_limit: MAX, allowed_mime_types: TYPES }) });
+    const c = await fetch(`${URL_}/storage/v1/bucket`, { method: 'POST', headers: h, body: JSON.stringify({ id: BUCKET, name: BUCKET, public: false, file_size_limit: MAX, allowed_mime_types: TYPES }) });
     if (!c.ok && !/already exists/i.test(await c.text())) throw new Error('無法建立檔案空間（files bucket）');
   }
   ready = true;
@@ -50,6 +51,7 @@ async function storeFile(buf, name) {
     body: buf,
   });
   if (!r.ok) throw new Error(`上傳失敗 ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  // 資料庫記的網址格式不變（舊資料也是這個格式）；網站與 AI 讀到時改成經過密碼檢查的 /file/ 網址
   return { url: `${URL_}/storage/v1/object/public/${BUCKET}/${path}`, type: t[0], bytes: buf.length };
 }
 
@@ -67,7 +69,11 @@ async function fetchFile(raw) {
   return { buf: Buffer.concat(chunks), name };
 }
 
-const isStored = url => String(url || '').startsWith(`${URL_}/storage/v1/object/public/${BUCKET}/`);
+const STORED = `${URL_}/storage/v1/object/public/${BUCKET}/`;
+const isStored = url => String(url || '').startsWith(STORED) || /^(https?:\/\/[^/]+)?\/file\//.test(String(url || ''));
+// 存起來的網址 → 網站上經過密碼檢查的網址
+const viewUrl = (url, site = SITE) => (String(url || '').startsWith(STORED) ? `${site}/file/${String(url).slice(STORED.length)}` : url);
+const storedUrl = url => { const m = String(url || '').match(/^(?:https?:\/\/[^/]+)?\/file\/(.+)$/); return m ? STORED + m[1] : String(url || ''); };
 const kind = type => (type === 'application/pdf' ? 'PDF' : '圖片');
 
 // 由工具參數取得檔案：已上傳的網址直接用；其他網址下載後轉存；或 base64
@@ -77,11 +83,11 @@ async function fromArgs(args) {
     return storeFile(buf, args.filename || args.title);
   }
   if (args.file_url) {
-    if (isStored(args.file_url)) return { url: String(args.file_url), type: /\.pdf$/i.test(args.file_url) ? 'application/pdf' : 'image/*', bytes: null };
+    if (isStored(args.file_url)) return { url: storedUrl(args.file_url), type: /\.pdf$/i.test(args.file_url) ? 'application/pdf' : 'image/*', bytes: null };
     const { buf, name } = await fetchFile(args.file_url);
     return storeFile(buf, args.filename || name || args.title);
   }
   throw new Error('請提供 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64');
 }
 
-module.exports = { storeFile, fetchFile, fromArgs, sniff, kind, MAX, BUCKET };
+module.exports = { storeFile, fetchFile, fromArgs, sniff, kind, MAX, BUCKET, isStored, viewUrl, storedUrl };

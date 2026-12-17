@@ -274,7 +274,7 @@ async function removePhoto(args) {
 }
 
 /* ---------- 憑證與文件：附在行程項目、待辦或旅費上 ---------- */
-const fileList = files => (files || []).map((f, i) => ({ index: i + 1, title: f.title || '', type: F.kind(f.type), url: f.url, ...(f.note ? { note: f.note } : {}) }));
+const fileList = files => (files || []).map((f, i) => ({ index: i + 1, title: f.title || '', type: F.kind(f.type), url: F.viewUrl(f.url), ...(f.note ? { note: f.note } : {}) }));
 const FT = { item_id: ['items', '行程項目'], check_id: ['checks', '待辦'], expense_id: ['expenses', '旅費'] };
 async function fileTarget(args) {
   const keys = Object.keys(FT).filter(k => args[k] !== undefined && args[k] !== '');
@@ -293,7 +293,7 @@ async function attachFile(args) {
   const up = await F.fromArgs(args);
   const f = { title: String(args.title || '').trim() || `${toText(t.row.title)} 憑證`, url: up.url, type: up.type, bytes: up.bytes, note: String(args.note || '').trim() };
   t.files.push(f);
-  return { attached: f.url, to: `${t.label}「${toText(t.row.title)}」`, files: await saveFiles(t, t.files), note: '網站上會顯示成可點開的憑證連結；網址無法被猜到，但知道網址的人都能打開' };
+  return { attached: F.viewUrl(f.url), to: `${t.label}「${toText(t.row.title)}」`, files: await saveFiles(t, t.files), note: '網站上會顯示成可點開的憑證連結。網站打開「看網站也要密碼」時，只有輸入過密碼的人打得開' };
 }
 async function updateFile(args) {
   const t = await fileTarget(args), i = Number(args.index) - 1;

@@ -137,10 +137,10 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: app
 你仍可以讀取行程來回答問題：
 `{{SITE}}/api/mcp?tool=get_itinerary`（全部摘要）、`...?tool=get_itinerary&day=3`（第 3 天完整內容）、`...?tool=search_itinerary&query=按摩`、`...?tool=get_trip`（封面與網站風格）。
 
-## 修改密碼
+## 網站密碼
 
-網站主人可以設定修改密碼：**瀏覽與讀取一律公開，修改才要密碼**（網站、MCP、REST、上傳都一樣）。
-- 用 `get_edit_status` 查看有沒有密碼、這個連線能不能修改。
+網站主人可以設定網站密碼：**修改要密碼**（網站、MCP、REST、上傳都一樣）。網站主人也可以打開「看網站也要密碼」（`view_lock`），用同一組密碼保護瀏覽、旅費、附件和 AI 讀取；打開後，讀取工具同樣要先解鎖。
+- 用 `get_edit_status` 查看有沒有密碼（`locked`）、看網站要不要密碼（`view_locked`）、這個連線能不能修改。
 - 修改工具回「需要修改密碼」（HTTP 401）時：支援標準登入的 AI 用戶端會自己跳出這個網站的密碼頁；沒有跳出時，請使用者到 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」，在網站的頁面輸入密碼。**輸入一次就會記住**，之後不用再輸入。
 - 不支援登入的環境：MCP 網址改成 `{{SITE}}/mcp?key=<修改密碼>`，或每個請求加 `Authorization: Bearer <修改密碼>`。
 - **不要請使用者把密碼貼在對話裡**；只有使用者要設定或修改密碼時才用 `set_edit_password`（不要在回覆中重複密碼）。

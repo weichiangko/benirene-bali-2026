@@ -1,7 +1,8 @@
-const VERSION = 'v73';
+const VERSION = 'v74';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
+const FILES = 'files-v1'; // 附件（落地簽、票券等）：看過一次之後離線也打得開；登出或密碼改了會清掉
 const FONTS = 'fonts-v1'; // 主題的 Google Fonts，離線也能顯示
 const TILE_HOST = 'server.arcgisonline.com';
 const CORE = ['./', './index.html', './app.js', './config.js', './themes.js', './vendor/supabase.js', './seed.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './img/0412e7fc22f86ffd.webp', './img/0885af984e126684.webp', './img/1efa56162060cad3.webp', './img/393f869237631466.webp', './img/44d2650b82a60bbe.webp', './img/4bb12cb1589e17e4.webp', './img/5f84d6ba4e9f6605.webp', './img/686f2aa5355b04be.webp', './img/6ef9eade48d4f874.webp', './img/7f7bc1fb38c871d6.webp', './img/87c7e2e1df829e99.webp', './img/8df82cfc2f871ac7.webp', './img/931ee2b3bbff4c81.webp', './img/94366815ae137b6f.webp', './img/a543c7c30989ae21.webp', './img/af3bf6480178fd4c.webp', './img/b63b6db99a7578bd.webp', './img/b8a34eb832d5f4db.webp', './img/bbeea4839c9b4453.webp', './img/c9a5fa1b70c15209.webp', './img/d4c63de28272f001.webp', './img/ff9e41302199bdcb.webp'];
@@ -49,6 +50,28 @@ async function cacheFirst(req, name, blankOnFail) {
   }
 }
 
+// 附件：/file/<路徑> 由伺服器確認看得到網站後，轉到幾分鐘內有效的下載網址。
+// 拿到內容後用原本的 /file/ 網址存起來（不存會過期的下載網址），離線時用存下來的。
+async function privateFile(req) {
+  const cache = await caches.open(FILES);
+  const key = new URL(req.url).pathname;
+  try {
+    const res = await fetch(req.url, { credentials: 'same-origin', cache: 'no-store' });
+    if (res.ok) {
+      const body = await res.blob();
+      const out = new Response(body, { headers: { 'Content-Type': res.headers.get('Content-Type') || body.type || 'application/octet-stream', 'Cache-Control': 'private, no-store' } });
+      cache.put(key, out.clone());
+      return out;
+    }
+    if (res.status === 401 || res.status === 404) { await cache.delete(key); return res; } // 沒有權限或檔案刪了：不再給舊的
+    return (await cache.match(key)) || res;
+  } catch (err) {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+    return fetch(req); // 讀不到內容（例如跨網域限制）：照一般連結打開
+  }
+}
+
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
@@ -56,6 +79,7 @@ self.addEventListener('fetch', e => {
   if (url.hostname === TILE_HOST) return e.respondWith(cacheFirst(req, TILES, true));
   if (url.pathname.includes('/storage/v1/object/public/')) return e.respondWith(cacheFirst(req, PHOTOS, false));
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return e.respondWith(cacheFirst(req, FONTS, false));
+  if (url.origin === location.origin && url.pathname.startsWith('/file/')) return e.respondWith(privateFile(req));
   if (url.origin !== location.origin || /^\/(api\/|mcp$|ai$|llms\.txt$)/.test(url.pathname)) return;
   if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) return e.respondWith(networkFirst(req, 2500, './index.html'));
   if (url.pathname.startsWith('/img/')) return e.respondWith(caches.match(req).then(h => h || fetch(req)));

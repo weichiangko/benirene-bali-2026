@@ -16,7 +16,7 @@ module.exports = async function handler(req, res) {
   try {
     const buf = Buffer.isBuffer(req.body) ? req.body : await readBody(req, F.MAX);
     const pdf = buf.slice(0, 5).toString() === '%PDF-';
-    if (pdf || req.query.kind === 'file') return res.status(200).json({ ...(await F.storeFile(buf, req.query.name)), next: '用 MCP 的 attach_file 把這個 url 附到行程項目、待辦或旅費上' });
+    if (pdf || req.query.kind === 'file') { const up = await F.storeFile(buf, req.query.name); return res.status(200).json({ ...up, url: F.viewUrl(up.url), next: '用 MCP 的 attach_file 把這個 url 附到行程項目、待辦或旅費上' }); }
     res.status(200).json(await storeImage(buf));
   } catch (e) {
     res.status(400).json({ error: String(e.message || e) });

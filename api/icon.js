@@ -1,5 +1,5 @@
 // 網站圖示：/icon.svg、/icon-192.png、/icon-512.png、/apple-touch-icon.png（vercel.json 改寫到這裡）
-const { SB_URL, SB_KEY } = require('./_lib/env');
+const { SB_URL, SB_WRITE: SB_KEY } = require('./_lib/env'); // 資料庫不對外開放讀取，由伺服器讀
 const { iconSvg, toPng } = require('./_lib/icon');
 
 async function trip() {
