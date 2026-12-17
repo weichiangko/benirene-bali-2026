@@ -227,7 +227,7 @@ function noteHtml(n){const ps=(n.paragraphs||[]).map(p=>String(p).trim()).filter
  if(!steps.length)return `<div class="nbody">${intro?`<ul class="nul">${bullets(intro)}</ul>`:''}${rest.length?`<ul class="nul">${rest.map(bullets).join('')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">參考連結</span><span>${refs.map(lkify).join(' ')}</span></div>`:''}</div>`;
  return `<div class="nbody">${intro?`<p class="nintro">${lkify(intro)}</p>`:''}<ol class="nsteps">${steps.map(st=>`<li><div class="nsh">${st.when?`<span class="nwhen">${esc(st.when)}</span>`:''}<b>${esc(st.title)}</b></div>${st.body.length?`<ul class="nul">${st.body.map(bullets).join('')}</ul>`:''}</li>`).join('')}</ol>${rest.length?`<ul class="nul">${rest.map(bullets).join('')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">參考連結</span><span class="nrl">${refs.map(lkify).join('')}</span></div>`:''}</div>`}
 // 須知的步驟數（分頁與摘要上的數字）：沒有步驟格式的區塊算 1
-const noteSteps=()=>data.extras.reduce((a,n)=>a+Math.max(1,(noteHtml(n).match(/class="nsh"/g)||[]).length),0);
+const noteSteps=()=>data.extras.length; // one row per note section, matching what the tab shows
 // 待辦依標題裡的日期排序（1 月排在 12 月之後），沒日期的照原順序放後面，已完成的沉到最下面
 const ckDate=c=>{const m=plain(c.title).match(/(\d{1,2})\/(\d{1,2})/);if(!m)return 9999;const mo=+m[1];return (mo<7?mo+12:mo)*40+ +m[2]};
 const ckSort=C=>[...C].sort((a,b)=>(a.done-b.done)||(ckDate(a)-ckDate(b))||(a.position-b.position));
