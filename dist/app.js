@@ -122,6 +122,11 @@ const ext=(u,t)=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener
 const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
 // 附件放在私人空間：一律從網站的 /file/ 打開（伺服器先確認看得到網站）
 const fileHref=u=>{const m=String(u||'').match(/\/storage\/v1\/object\/public\/files\/(.+)$/);return m?'/file/'+m[1]:String(u||'')};
+// 備註、說明區塊等文字裡寫死的舊附件網址（公開空間已關閉，直接開會 Bucket not found）：畫面上的連結一律改走 /file/
+const FILE_RE=/\/storage\/v1\/object\/public\/files\//;
+const fixFileLinks=root=>{if(!root||!root.querySelectorAll)return;const as=root.matches&&root.matches('a[href]')?[root]:[];as.push(...root.querySelectorAll('a[href]'));for(const a of as){const h=a.getAttribute('href')||'';if(FILE_RE.test(h)){a.setAttribute('href',fileHref(h));a.removeAttribute('rel');a.setAttribute('rel','noopener')}}};
+new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1)fixFileLinks(n)}).observe(document.documentElement,{childList:true,subtree:true});
+document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a)fixFileLinks(a)},true);
 const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^(https:\/\/|\/file\/)/.test(fileHref(f.url))).map(f=>`<a class="chip fchip" href="${esc(fileHref(f.url))}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||'憑證')}</span><small>${f.type==='application/pdf'?'PDF':'圖片'}</small></a>`).join('')}</span></div>`:'';
 // 憑證收合時也看得到、點了直接打開（不必先展開卡片）
 const cardFiles=x=>(x.files||[]).length?`<div class="cfiles">${fileChips(x.files)}</div>`:'';

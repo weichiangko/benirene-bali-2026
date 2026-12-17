@@ -73,6 +73,8 @@ const STORED = `${URL_}/storage/v1/object/public/${BUCKET}/`;
 const isStored = url => String(url || '').startsWith(STORED) || /^(https?:\/\/[^/]+)?\/file\//.test(String(url || ''));
 // 存起來的網址 → 網站上經過密碼檢查的網址
 const viewUrl = (url, site = SITE) => (String(url || '').startsWith(STORED) ? `${site}/file/${String(url).slice(STORED.length)}` : url);
+// 文字裡（備註、說明區塊）寫死的舊附件網址，也一併換成網站的 /file/ 網址
+const viewText = (text, site = SITE) => String(text ?? '').split(STORED).join(`${site}/file/`);
 const storedUrl = url => { const m = String(url || '').match(/^(?:https?:\/\/[^/]+)?\/file\/(.+)$/); return m ? STORED + m[1] : String(url || ''); };
 const kind = type => (type === 'application/pdf' ? 'PDF' : '圖片');
 
@@ -90,4 +92,4 @@ async function fromArgs(args) {
   throw new Error('請提供 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64');
 }
 
-module.exports = { storeFile, fetchFile, fromArgs, sniff, kind, MAX, BUCKET, isStored, viewUrl, storedUrl };
+module.exports = { storeFile, fetchFile, fromArgs, sniff, kind, MAX, BUCKET, isStored, viewUrl, viewText, storedUrl };

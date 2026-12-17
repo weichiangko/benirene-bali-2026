@@ -10,6 +10,7 @@ const D = require('./_lib/docs');
 const A = require('./_lib/actor');
 const P = require('./_lib/push');
 const AUTH = require('./_lib/auth');
+const F = require('./_lib/files');
 const OA = require('./_lib/oauth');
 const UPD = require('./_lib/update');
 const THEMES = require('../dist/themes.js');
@@ -53,10 +54,10 @@ async function stdSearch({ query }) {
 }
 async function stdFetch({ id }) {
   const m = String(id || '').match(/^d(\d+)$/);
-  if (m) { const d = await T.getItinerary({ day: +m[1] }); return { id, title: `DAY ${d.day} · ${d.date} · ${d.title}`, text: JSON.stringify(d, null, 1), url: d.link, metadata: { type: 'day' } }; }
-  if (id === 'trip' || id === 'prep') { const t = await ST.getTrip(); return { id, title: t.title, text: JSON.stringify(t, null, 1), url: t.link, metadata: { type: 'trip' } }; }
+  if (m) { const d = await T.getItinerary({ day: +m[1] }); return { id, title: `DAY ${d.day} · ${d.date} · ${d.title}`, text: F.viewText(JSON.stringify(d, null, 1)), url: d.link, metadata: { type: 'day' } }; }
+  if (id === 'trip' || id === 'prep') { const t = await ST.getTrip(); return { id, title: t.title, text: F.viewText(JSON.stringify(t, null, 1)), url: t.link, metadata: { type: 'trip' } }; }
   const x = await T.getItem({ item_id: id });
-  return { id, title: x.title, text: JSON.stringify(x, null, 1), url: `${T.SITE}/#${id}`, metadata: { type: 'item' } };
+  return { id, title: x.title, text: F.viewText(JSON.stringify(x, null, 1)), url: `${T.SITE}/#${id}`, metadata: { type: 'item' } };
 }
 
 async function editStatus(_a, req) {
@@ -237,8 +238,9 @@ async function handle(msg, req) {
   if (method === 'tools/call') {
     if (!TOOLS.some(t => t[0] === params.name)) return { jsonrpc: '2.0', id, error: { code: -32602, message: `未知的工具：${params.name}` } };
     try {
-      const result = await callTool(params.name, params.arguments, req);
-      return ok({ content: [{ type: 'text', text: JSON.stringify(result, null, 1) }], structuredContent: result });
+      // 附件放在私人空間：回給 AI 的內容裡，舊的附件網址一律換成經過密碼檢查的網站網址
+      const text = F.viewText(JSON.stringify(result ?? null, null, 1));
+      return ok({ content: [{ type: 'text', text }], structuredContent: JSON.parse(text) });
     }
     catch (e) { return ok({ content: [{ type: 'text', text: `錯誤：${e.message || e}${e.locked ? LOCKED_HINT() : ''}` }], isError: true }); }
   }
