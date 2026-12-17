@@ -165,7 +165,7 @@ description: 「{{LABEL}}」行程網站（{{SITE}}）的編輯使用手冊。�
 - 附在最相關的地方，三選一：行程項目（`item_id`，例如那天的門票）、待辦（`check_id`，例如「12/28 訂位」）、旅費（`expense_id`，例如那筆住宿費）。
 - 檔案來源：
   - 網路上的 PDF 給 `file_url`，伺服器會下載存一份。需要登入才看得到的檔案下載不了，請使用者把檔案給你。
-  - 本機檔案先 `curl -s --data-binary @"票券.pdf" {{SITE}}/api/upload`，再把回傳的 `url` 當 `file_url`（有修改密碼時同樣加 `?key=`）。
+  - 本機檔案：先用 `create_upload_url` 拿一次性上傳網址（不用密碼，15 分鐘內用一次），`curl -s --data-binary @"票券.pdf" "<upload_url>"`，再把回傳的 `url` 當 `file_url`。大於約 1MB 的檔案不要用 `file_base64`。
   - 也可以給 `file_base64`（小於約 3MB）。
   - 接受 PDF，以及 JPEG、PNG、WebP 截圖，上限 20MB。
 - `title` 寫成看得懂的名稱，例如「Klook 電子票券」「Wawa 訂房確認」；`note` 寫現場怎麼用，例如「入場出示 QR」。

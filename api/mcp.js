@@ -140,7 +140,14 @@ const TOOLS = [
   }), B.setBudget],
   ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
   ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
-  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 /api/upload 上傳本機檔案取得的網址）或 file_base64（小於約 3MB）。網站上會顯示成可點開、可離線看的憑證連結。檔案放在私人空間，透過網站打開：網站打開「看網站也要密碼」（get_edit_status 的 view_locked）時，只有輸入過網站密碼的人打得開；沒打開時，知道網站網址的人都看得到。附落地簽、觀光稅、保險等私人文件前先確認 view_locked 是 true，沒有就先提醒使用者。不要附信用卡號碼或密碼。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
+  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 create_upload_url 拿一次性網址上傳本機檔案後取得的網址）或 file_base64（小檔案才用，大約 1MB 以上請改用 create_upload_url）。網站上會顯示成可點開、可離線看的憑證連結。檔案放在私人空間，透過網站打開：網站打開「看網站也要密碼」（get_edit_status 的 view_locked）時，只有輸入過網站密碼的人打得開；沒打開時，知道網站網址的人都看得到。附落地簽、觀光稅、保險等私人文件前先確認 view_locked 是 true，沒有就先提醒使用者。不要附信用卡號碼或密碼。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
+  ['create_upload_url', '拿一個一次性的上傳網址，把使用者電腦或對話裡的檔案直接傳到網站（不用把檔案轉成 base64 塞進工具參數，大檔案也傳得上；不用網站密碼）。用法：把檔案的二進位內容 POST 到 upload_url（例如 curl -s --data-binary @"檔案.pdf" "<upload_url>"），回傳的 url 再當 attach_file 的 file_url（kind=photo 時當 add_photo 的 image_url）。kind=file（預設）一律存進私人附件空間，PDF 與 JPEG／PNG／WebP 都可以，上限約 4.5MB。網址 15 分鐘內有效、只能用一次；多個檔案就各拿一個。', obj({ kind: { type: 'string', enum: ['file', 'photo'], description: 'file：憑證與私人文件（預設）；photo：景點照片（公開）' }, filename: str('原始檔名（選填，網址會帶上）') }), async (a, req) => {
+    const { token, expires_in } = await AUTH.issueUpload(a.kind === 'photo' ? 'photo' : 'file');
+    const host = req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host);
+    const base = host && /^[\w.-]+(:\d+)?$/.test(host) ? `https://${host}` : T.SITE;
+    const url = `${base}/api/upload?ticket=${encodeURIComponent(token)}${a.filename ? `&name=${encodeURIComponent(a.filename)}` : ''}`;
+    return { upload_url: url, method: 'POST', expires_in_seconds: expires_in, one_time: true, kind: a.kind === 'photo' ? 'photo' : 'file', example: `curl -s --data-binary @"檔案.pdf" "${url}"`, next: a.kind === 'photo' ? '回傳的 url 當 add_photo 的 image_url' : '回傳的 url 當 attach_file 的 file_url' };
+  }],
   ['update_file', '修改已附檔案的顯示名稱或補充說明。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1, description: '第幾個檔案（files.index）' }, title: str('顯示名稱'), note: str('補充') }, ['index']), T.updateFile],
   ['remove_file', '移除一個已附的檔案（可用 undo_change 還原）。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1 } }, ['index']), T.removeFile],
   ['remove_photo', '從項目移除一張照片（可用 undo_change 還原）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1 } }, ['item_id', 'index']), T.removePhoto],
@@ -183,7 +190,7 @@ const TITLES = {
   get_itinerary: '查看行程', get_trip: '查看封面與風格', update_trip: '修改封面', set_theme: '設計網站風格', set_icon: '設定網站圖示', get_item: '查看項目', search_itinerary: '搜尋行程',
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
-  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
+  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', create_upload_url: '取得上傳網址', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站', get_edit_status: '查看修改權限', set_edit_password: '設定修改密碼', check_update: '檢查公版更新', update_site: '更新到公版最新版', set_github_token: '設定 GitHub 權杖',
 };
 const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的密碼（輸入一次就會記住），不要請使用者把密碼貼在對話裡。`;
@@ -214,7 +221,7 @@ async function callTool(name, args, req) {
   if (name === 'set_edit_password') return AUTH.setPassword(args || {}, req).then(r => { delete r.token; return { ...r, next: r.locked ? '之後用 AI 修改時，AI 會請使用者輸入一次修改密碼（在連接器設定按「連線」或「登入」）。' : undefined }; });
   if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
   const result = await t[3](args || {}, req);
-  if (!t[4]) { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } P.notifySoon(); }
+  if (!t[4] && name !== 'create_upload_url') { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } P.notifySoon(); }
   return result;
 }
 

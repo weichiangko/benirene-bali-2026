@@ -108,6 +108,25 @@ async function validEdit(token) {
   return !!(p && p.t === 'edit' && p.v === info.ver);
 }
 
+// 一次性上傳網址：已解鎖的 AI 連線拿到後，把本機檔案直接 POST 到 /api/upload?ticket=…（不經過對話，大檔案也傳得上）
+// 15 分鐘內有效、只能用一次；密碼改過就失效。kind=file 一律存進私人附件空間
+const UPLOAD_TTL = 15 * 60;
+async function issueUpload(kind = 'file') {
+  const info = await pwInfo();
+  const token = await sign({ t: 'upload', k: kind === 'photo' ? 'photo' : 'file', v: info ? info.ver : '', n: crypto.randomBytes(12).toString('base64url'), exp: now() + UPLOAD_TTL });
+  return { token, expires_in: UPLOAD_TTL };
+}
+async function useUpload(token) {
+  const p = await unsign(token);
+  if (!p || p.t !== 'upload' || !p.n) return null;
+  const info = await pwInfo();
+  if ((info ? info.ver : '') !== p.v) return null;
+  // 用過的記下來（同一張只能用一次）；順手清掉過期的紀錄
+  svc(`app_secrets?k=like.upload%3A*&v->>exp=lt.${now()}`, { method: 'DELETE' }).catch(() => {});
+  const rows = await svc('app_secrets', { method: 'POST', body: { k: `upload:${p.n}`, v: { exp: String(p.exp) } }, prefer: 'resolution=ignore-duplicates,return=representation' });
+  return Array.isArray(rows) && rows.length ? { kind: p.k || 'file' } : null;
+}
+
 // 從請求取出憑證：Authorization: Bearer <通行證或密碼>、x-edit-token 標頭，或網址的 ?key=<密碼或通行證>
 function credentials(req) {
   const out = [];
@@ -194,4 +213,4 @@ function lockedError() {
   return e;
 }
 
-module.exports = { isLocked, isViewLocked, setViewLock, canView, issueView, setViewCookie, clearViewCookie, hasViewCookie, viewLockedError, checkPassword, canEdit, issueEdit, validEdit, setPassword, sign, unsign, lockedError, getSecret, setSecret, delSecret, credentials, MIN_LEN };
+module.exports = { issueUpload, useUpload, isLocked, isViewLocked, setViewLock, canView, issueView, setViewCookie, clearViewCookie, hasViewCookie, viewLockedError, checkPassword, canEdit, issueEdit, validEdit, setPassword, sign, unsign, lockedError, getSecret, setSecret, delSecret, credentials, MIN_LEN };
