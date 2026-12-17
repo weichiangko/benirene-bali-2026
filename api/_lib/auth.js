@@ -167,8 +167,8 @@ function viewLockedError() {
 async function setPassword({ new_password, current_password, remove, view_lock }, req) {
   const locked = await isLocked();
   if (locked) {
-    const ok = (current_password && await checkPassword(current_password)) || (req && await canEdit(req));
-    if (!ok) { const e = new Error('目前的修改密碼不對'); e.code = 401; throw e; }
+    // 改密碼、取消密碼都一定要輸入目前的密碼；已解鎖的裝置或 AI 也不能跳過
+    if (!(current_password && await checkPassword(current_password))) { const e = new Error(current_password ? '目前的密碼不對' : '要先輸入目前的網站密碼'); e.code = 401; throw e; }
   }
   if (remove) {
     await delSecret('edit_password');

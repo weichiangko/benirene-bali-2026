@@ -148,7 +148,7 @@ const TOOLS = [
   ['get_history', '列出最近的修改紀錄（含 history_id，可用來還原）。', obj({ limit: { type: 'integer', minimum: 1, maximum: 100 } }), T.getHistory, true],
   ['undo_change', '還原一筆修改紀錄：撤銷新增、還原修改前內容，或救回已刪除的資料。', obj({ history_id: { type: 'integer' } }, ['history_id']), T.undoChange],
   ['get_edit_status', '查看這個網站有沒有設定修改密碼，以及目前這個連線能不能修改。修改前想先確認時用；被要求輸入密碼時，請使用者在 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」輸入修改密碼（不用把密碼貼在對話裡）。', obj({}), editStatus, true],
-  ['set_edit_password', '設定、修改或取消網站密碼。有密碼時修改要密碼；view_lock: true 時看網站、附件與 AI 讀取也要同一組密碼。第一次設定給 new_password；已經有密碼時，要附 current_password（或這個連線已經解鎖）。只想切換 view_lock 時不用給 new_password。remove: true 取消密碼（看網站也一起改回公開）。改密碼後，其他裝置與 AI 下次要輸入新密碼。密碼最好請使用者自己在網站上設定，不要請使用者把密碼貼在對話裡，也不要把密碼寫進回覆或其他地方。', obj({
+  ['set_edit_password', '設定、修改或取消網站密碼。有密碼時修改要密碼；view_lock: true 時看網站、附件與 AI 讀取也要同一組密碼。第一次設定給 new_password；已經有密碼時，改密碼、取消密碼或切換 view_lock 一定要附 current_password（已解鎖也一樣）。只想切換 view_lock 時不用給 new_password。remove: true 取消密碼（看網站也一起改回公開）。改密碼後，其他裝置與 AI 下次要輸入新密碼。密碼最好請使用者自己在網站上設定，不要請使用者把密碼貼在對話裡，也不要把密碼寫進回覆或其他地方。', obj({
     new_password: str('新的網站密碼（至少 4 個字）'), current_password: str('目前的網站密碼（已經設定過密碼時需要）'), remove: { type: 'boolean', description: 'true＝取消密碼，任何人都能看也能修改' },
     view_lock: { type: 'boolean', description: 'true＝看網站也要密碼（保護行程、旅費、附件與 AI 讀取）；false＝只有修改要密碼' },
   }), null],
@@ -204,7 +204,7 @@ async function callTool(name, args, req) {
     const a = args || {};
     if (!a.new_password && !a.remove && a.view_lock !== undefined) { // 只切換「看網站也要密碼」
       if (!(await AUTH.isLocked())) { const e = new Error('要先設定網站密碼（new_password），才能讓看網站也要密碼'); e.code = 400; throw e; }
-      if (!((a.current_password && await AUTH.checkPassword(a.current_password)) || await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
+      if (!(a.current_password && await AUTH.checkPassword(a.current_password))) { const e = new Error('切換「看網站也要密碼」要附上目前的網站密碼（current_password）。最好請使用者自己到網站的「工具與紀錄 → 網站密碼」切換。'); e.code = 401; throw e; }
       const out = await AUTH.setViewLock(!!a.view_lock);
       return { ...out, message: out.view_locked ? '已打開：看網站、附件和 AI 讀取都要輸入網站密碼。' : '已關掉：瀏覽改回公開，只有修改要密碼。' };
     }

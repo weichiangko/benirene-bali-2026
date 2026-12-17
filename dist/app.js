@@ -600,7 +600,9 @@ const REM='<label class="pwchk"><input type="checkbox" name="remember" checked><
 const VLK='<label class="pwchk"><input type="checkbox" name="viewlock"><span>看網站也要密碼<small>行程、旅費和附件（例如落地簽、觀光稅）都要輸入密碼才看得到</small></span></label>';
 const PWM={unlock:{t:'輸入網站密碼',d:'這個網站的修改需要密碼。輸入一次，這台裝置就會記住。',go:'解鎖',f:[['pw','網站密碼','current-password']],x:REM},
  set:{t:'設定網站密碼',d:'設定後，在網站或用 AI 修改都要先輸入一次密碼（每台裝置、每個 AI 只要一次）。記得把密碼告訴一起編輯的旅伴。',go:'設定密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']],x:VLK+REM},
- change:{t:'修改密碼',d:'改完後，其他裝置與 AI 下次要輸入新密碼；這台裝置維持解鎖。',go:'修改密碼',f:[['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']],x:''}};
+ change:{t:'修改密碼',d:'要先輸入目前的密碼。改完後，其他裝置與 AI 下次要輸入新密碼；這台裝置維持解鎖。',go:'修改密碼',f:[['cu','目前的密碼','current-password'],['nw','新密碼（至少 4 個字）','new-password'],['cf','再輸入一次','new-password']],x:''},
+ view:{t:'輸入目前的密碼',d:'切換「看網站也要密碼」前，要先輸入目前的網站密碼。',go:'確認',f:[['cu','目前的網站密碼','current-password']],x:''}};
+let pwEnable=false;
 let pwResolve=null;
 function pwDialog(mode){const m=PWM[mode];let d=$('#pw');if(!d){d=document.createElement('dialog');d.id='pw';d.setAttribute('aria-labelledby','pwT');document.body.appendChild(d)}
  if(d.open&&pwResolve){pwResolve(false);pwResolve=null}
@@ -611,13 +613,14 @@ function pwDialog(mode){const m=PWM[mode];let d=$('#pw');if(!d){d=document.creat
  const done=v=>{const r=pwResolve;pwResolve=null;if(d.open)d.close();if(r)r(v)};
  d.onclose=()=>{if(pwResolve){const r=pwResolve;pwResolve=null;r(false)}};
  d.onclick=e=>{if(e.target===d){done(false);return}const sh=e.target.closest('[data-pwshow]');if(sh){const i=f.querySelector('#pw_'+sh.dataset.pwshow),v=i.type==='password';i.type=v?'text':'password';sh.textContent=v?'隱藏':'顯示';sh.setAttribute('aria-label',v?'隱藏密碼':'顯示密碼');i.focus();return}if(e.target.closest('[data-pwx]')){done(false);return}
-  if(e.target.closest('[data-pwoff]')){if(!confirm('取消網站密碼後，任何拿到網址的人都能看到行程和附件，也能修改。確定要取消嗎？'))return;fetch(API+'/api/auth?op=password',{method:'POST',headers:authH(),body:JSON.stringify({remove:true})}).then(r=>r.json().then(j=>{if(!r.ok)throw new Error(j.error||'失敗');LK.locked=false;LK.vlocked=false;LK.ok=true;lsSet('trip-locked','0');lsSet('trip-vlocked','0');setToken('');renderLock();done(true);toast('已取消網站密碼')})).catch(e=>fail(e.message))}};
+  if(e.target.closest('[data-pwoff]')){const cu=f.elements.cu?f.elements.cu.value:'';if(!cu)return fail('請先輸入目前的密碼','cu');if(!confirm('取消網站密碼後，任何拿到網址的人都能看到行程和附件，也能修改。確定要取消嗎？'))return;fetch(API+'/api/auth?op=password',{method:'POST',headers:authH(),body:JSON.stringify({remove:true,current_password:cu})}).then(r=>r.json().then(j=>{if(r.status===401)throw new Error('目前的密碼不對');if(!r.ok)throw new Error(j.error||'失敗');LK.locked=false;LK.vlocked=false;LK.ok=true;lsSet('trip-locked','0');lsSet('trip-vlocked','0');setToken('');renderLock();done(true);toast('已取消網站密碼')})).catch(e=>fail(e.message))}};
  f.onsubmit=async e=>{e.preventDefault();err.textContent='';const v=k=>(f.elements[k]?f.elements[k].value:''),ck=k=>f.elements[k]?f.elements[k].checked:undefined;
-  if(mode==='unlock'){if(!v('pw'))return fail('請輸入網站密碼')}else{if([...v('nw')].length<4)return fail('新密碼至少 4 個字');if(v('nw')!==v('cf'))return fail('兩次輸入的密碼不一樣','cf')}
+  if(mode==='unlock'){if(!v('pw'))return fail('請輸入網站密碼')}else if(mode!=='set'&&!v('cu')){return fail('請輸入目前的密碼','cu')}else if(mode!=='view'){if([...v('nw')].length<4)return fail('新密碼至少 4 個字');if(v('nw')!==v('cf'))return fail('兩次輸入的密碼不一樣','cf')}
   go.disabled=true;const label=go.textContent;go.textContent=mode==='unlock'?'解鎖中…':'儲存中…';
   const remember=ck('remember')!==false;
-  try{const r=await fetch(API+'/api/auth?op='+(mode==='unlock'?'login':'password'),{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify(mode==='unlock'?{password:v('pw'),remember}:{new_password:v('nw'),remember,...(mode==='set'?{view_lock:!!ck('viewlock')}:{})})});const j=await r.json().catch(()=>({}));
-   if(r.status===401)throw new Error(mode==='unlock'?'密碼不對，再試一次':'這台裝置的解鎖已失效，請重新輸入密碼');if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');
+  try{const r=await fetch(API+'/api/auth?op='+(mode==='unlock'?'login':mode==='view'?'viewlock':'password'),{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify(mode==='unlock'?{password:v('pw'),remember}:mode==='view'?{enabled:pwEnable,current_password:v('cu'),remember}:{new_password:v('nw'),remember,...(mode==='set'?{view_lock:!!ck('viewlock')}:{current_password:v('cu')})})});const j=await r.json().catch(()=>({}));
+   if(r.status===401)throw new Error(mode==='unlock'?'密碼不對，再試一次':mode==='set'?'這台裝置的解鎖已失效，請重新輸入密碼':'目前的密碼不對');if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');
+   if(mode==='view'){LK.vlocked=!!j.view_locked;lsSet('trip-vlocked',LK.vlocked?'1':'0');renderLock();done(true);toast(LK.vlocked?'已打開：看網站也要密碼':'已關掉：瀏覽改回公開');return}
    setToken(j.token||'',remember);LK.locked=j.locked!==false;if(j.view_locked!==undefined)LK.vlocked=!!j.view_locked;LK.ok=true;lsSet('trip-locked',LK.locked?'1':'0');lsSet('trip-vlocked',LK.vlocked?'1':'0');renderLock();done(true);
    toast(mode==='unlock'?(remember?'已解鎖，這台裝置會記住':'已解鎖，關掉瀏覽器後要重新輸入'):mode==='set'?(LK.vlocked?'已設定網站密碼：看網站也要密碼':'已設定網站密碼'):'已修改密碼')}
   catch(e2){go.disabled=false;go.textContent=label;fail(e2.message)}};
@@ -641,10 +644,9 @@ function lockout(){
   catch(e2){go.disabled=false;go.textContent='打開網站';fail(navigator.onLine?e2.message:'目前離線，連上網路後再輸入')}};
  setTimeout(()=>i.focus(),50)}
 async function lockAction(a){if(!guard())return;
- if(a==='set'||a==='change'){if(LK.locked&&!(await unlock()))return;await pwDialog(LK.locked?'change':'set');return}
+ if(a==='set'||a==='change'){await pwDialog(LK.locked?'change':'set');return}
  if(a==='unlock'){await unlock();return}
- if(a==='viewon'||a==='viewoff'){if(!(await unlock()))return;if(a==='viewoff'&&!confirm('關掉後，任何拿到網址的人都能看到行程、旅費和附件（修改還是要密碼）。確定要關掉嗎？'))return;
-  try{const r=await fetch(API+'/api/auth?op=viewlock',{method:'POST',headers:authH(),credentials:'same-origin',body:JSON.stringify({enabled:a==='viewon'})});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'失敗，請稍後再試');LK.vlocked=!!j.view_locked;lsSet('trip-vlocked',LK.vlocked?'1':'0');renderLock();toast(LK.vlocked?'已打開：看網站也要密碼':'已關掉：瀏覽改回公開')}catch(e){toast(e.message)}return}
+ if(a==='viewon'||a==='viewoff'){if(a==='viewoff'&&!confirm('關掉後，任何拿到網址的人都能看到行程、旅費和附件（修改還是要密碼）。確定要關掉嗎？'))return;pwEnable=a==='viewon';await pwDialog('view');return}
  if(a==='logout'){setToken('');if(window.caches)caches.delete('files-v1').catch(()=>{});fetch(API+'/api/auth?op=logout',{method:'POST',headers:authH(),credentials:'same-origin'}).catch(()=>{}).finally(()=>{if(LK.vlocked)lockout()});LK.ok=!LK.locked;if(S.edit){S.edit=false;lsSet('bali-edit','0');renderChrome();renderPanel();drawMap()}renderLock();toast(LK.vlocked?'這台裝置已登出，下次打開要再輸入密碼':'這台裝置已鎖定，下次修改要再輸入密碼')}}
 const lockSub=()=>!LK.locked?'還沒設定，任何人都能看也能修改':LK.vlocked?(LK.ok?'看網站和修改都要密碼・這台裝置已解鎖':'看網站和修改都要密碼'):LK.ok?'修改要密碼・這台裝置已解鎖':'修改時要輸入密碼';
 const lockBox=()=>`<section class="aibox lockbox" id="lockBox"><h2>網站密碼</h2>${!LK.locked?`<p>還沒設定：任何拿到網址的人都能看、也能修改行程。設定後，在網站或用 AI 修改要先輸入一次密碼（每台裝置、每個 AI 只要一次）；也可以勾選「看網站也要密碼」，保護行程、旅費和附件。</p><div class="prow"><button type="button" class="chip pri" data-lock="set">設定網站密碼</button></div>`

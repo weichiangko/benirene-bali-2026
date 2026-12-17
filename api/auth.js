@@ -122,7 +122,7 @@ module.exports = async function handler(req, res) {
     }
     if (op === 'viewlock') {
       if (!(await AUTH.isLocked())) return json(res, 400, { error: '要先設定網站密碼' });
-      if (!(await AUTH.canEdit(req))) return json(res, 401, { error: '需要網站密碼', locked: true });
+      if (!(b.current_password && await AUTH.checkPassword(b.current_password))) return json(res, 401, { error: b.current_password ? '目前的密碼不對' : '要先輸入目前的網站密碼', locked: true });
       const out = await AUTH.setViewLock(!!b.enabled);
       if (out.view_locked) await AUTH.setViewCookie(res, remember);
       return json(res, 200, out);
