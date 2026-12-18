@@ -929,17 +929,18 @@ html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform;-webkit-user-se
 .sct{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .sct .eb{font-size:var(--fs-label,12px);color:var(--brown)}
 .sct .ct{font-size:var(--fs-title,15px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Only the inner track moves; arrows and the centered indicator stay still. */
-.sc-carousel{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:auto auto;column-gap:2px;align-items:center}
-.sc-carousel.single{grid-template-columns:0 minmax(0,1fr) 44px;column-gap:0}
-.sc-carousel.single.is-stop{grid-template-columns:0 minmax(0,1fr) 0}
-.sc-track{min-width:0;overflow:hidden;grid-column:2;grid-row:1}
-.sc-carousel .sc{min-height:66px;flex-wrap:nowrap;padding:8px 10px;gap:7px}
+/* Align the full card with the itinerary column; controls overlay its side gutters. */
+html.phone .sc-wrap{padding-inline:46px 12px}
+.sc-carousel{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-items:center}
+.sc-track{min-width:0;overflow:hidden;grid-column:1;grid-row:1}
+html.touch .sc-carousel .sc{min-height:66px;flex-wrap:nowrap;padding:8px 44px;gap:7px}
+html.touch .sc-carousel.single .sc{padding-inline-start:12px}
+html.touch .sc-carousel.single.is-stop .sc{padding-inline-end:12px}
 .sc-carousel .go{padding-inline:8px;font-size:var(--fs-label,12px);white-space:nowrap}
-.sc-carousel .scstep{grid-row:1;border-color:transparent;background:transparent;color:var(--muted)}
+.sc-carousel .scstep{grid-column:1;grid-row:1;z-index:1;border-color:transparent;background:transparent;color:var(--muted)}
 .sc-carousel .scstep:hover,.sc-carousel .scstep:focus-visible{background:var(--soft);color:var(--ink)}
-.scprev{grid-column:1}
-.scnext{grid-column:3}
+.scprev{justify-self:start}
+.scnext{justify-self:end}
 .scprogress{grid-row:2;grid-column:1/-1;min-height:17px;margin-top:2px;display:grid;place-items:center}
 .scdots{display:flex;align-items:center;gap:4px}
 .scdots i{display:block;width:5px;height:5px;border-radius:50%;background:var(--handle)}
