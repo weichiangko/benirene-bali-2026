@@ -239,6 +239,14 @@ function noteHtml(n){const ps=(n.paragraphs||[]).map(p=>String(p).trim()).filter
 const noteSteps=()=>data.extras.length; // one row per note section, matching what the tab shows
 // 待辦依標題裡的日期排序（1 月排在 12 月之後），沒日期的照原順序放後面，已完成的沉到最下面
 const ckDate=c=>{const m=plain(c.title).match(/(\d{1,2})\/(\d{1,2})/);if(!m)return 9999;const mo=+m[1];return (mo<7?mo+12:mo)*40+ +m[2]};
+// Keep the date in the stored title for grouping, sorting, and views without a day heading.
+function ckTitleInDay(title,dayDate){
+ if(!dayDate)return title;
+ const dates=title.match(/\b\d{1,2}\/\d{1,2}\b/g)||[];
+ const normalize=date=>date.split('/').map(Number).join('/');
+ if(dates.length!==1||normalize(dates[0])!==normalize(dayDate))return title;
+ return title.replace(/^\s*\d{1,2}\/\d{1,2}\s*[｜|]\s*(?=\S)/,'');
+}
 const ckSort=C=>[...C].sort((a,b)=>(a.done-b.done)||(ckDate(a)-ckDate(b))||(a.position-b.position));
 // 每天挑一張代表照片：優先景點、餐廳（略過交通、航班）
 const photoScore=x=>{const t=plain(x.type);return /景點|市集|海灘/.test(t)?3:/跨年|晚餐|音療/.test(t)?2.5:/早餐|住宿|休息|交通|退房|機場|入住|航|行程|按摩/.test(t)?0:2};
@@ -297,13 +305,13 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>✎ 編輯封面</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">早餐｜${esc(d.breakfast)}</span>`:''}</span></a>`}).join('');
- const ckHtml=c=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(c.title)}</strong><small>${linkify(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
+ const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${linkify(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">刪除</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
  const dayOf=c=>{const m=plain(c.title).match(/(\d{1,2})\/(\d{1,2})/);if(!m)return null;return data.days.find(d=>plain(d.date).startsWith(`${+m[1]}/${+m[2]}`))||null};
  const byDay=new Map(),general=[];ckSort(C).forEach(c=>{const d=dayOf(c);if(d){if(!byDay.has(d.id))byDay.set(d.id,[]);byDay.get(d.id).push(c)}else general.push(c)});
- const grp=(label,sub,items,links,key,addDate)=>`<div class="pg" ${key?`data-pg="${key}"`:''}><div class="pgh"><span class="pgd">${label}</span><span class="pgt">${sub}</span></div><div class="pgb">${items.length?`<div class="checks">${items.map(ckHtml).join('')}</div>`:''}${links?`<div class="pgl"><span class="pgk">預訂入口</span><span class="chips">${links}</span></div>`:''}${S.edit?`<button type="button" class="addbtn sm" data-addcheck="${esc(addDate||'')}">＋ ${addDate?'在這天新增待辦':'新增整趟待辦'}</button>`:''}</div></div>`;
+ const grp=(label,sub,items,links,key,addDate)=>`<div class="pg" ${key?`data-pg="${key}"`:''}><div class="pgh"><span class="pgd">${label}</span><span class="pgt">${sub}</span></div><div class="pgb">${items.length?`<div class="checks">${items.map(c=>ckHtml(c,addDate)).join('')}</div>`:''}${links?`<div class="pgl"><span class="pgk">預訂入口</span><span class="chips">${links}</span></div>`:''}${S.edit?`<button type="button" class="addbtn sm" data-addcheck="${esc(addDate||'')}">＋ ${addDate?'在這天新增待辦':'新增整趟待辦'}</button>`:''}</div></div>`;
  const groups=[general.length||S.edit?grp('出發前','<b>整趟旅程</b><small>住宿、網卡、交通等</small>',general,'','pre',''):'',...data.days.map(d=>{const its=byDay.get(d.id)||[];const md=(plain(d.date).match(/\d{1,2}\/\d{1,2}/)||[''])[0];return its.length||S.edit?grp(`D${d.idx}`,`<b>${esc(d.title)}</b><small>${esc(d.date)}</small>`,its,'',d.idx,md):''})].join('');
  const jg=[general.length?['pre','出發前',general]:null,...data.days.map(d=>{const its=byDay.get(d.id)||[];return its.length?[d.idx,`D${d.idx}`,its]:null})].filter(Boolean);
  const jumpH=jg.length>2?`<nav class="pjump" aria-label="跳到某一天">${jg.map(([k,l,its])=>{const n=its.filter(c=>c.done).length;return `<button type="button" data-pgjump="${k}" class="${n===its.length?'ok':''}"><b>${l}</b><small>${n===its.length?'✓':`${n}/${its.length}`}</small></button>`}).join('')}</nav>`:'';
