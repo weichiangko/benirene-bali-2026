@@ -177,7 +177,7 @@ function curSheet(d){
  const n=d.pins.length,overview=!S.sel,i=overview?-1:curIdx(d),x=overview?null:d.pins[i];
  const card=overview
   ?`<div class="sc"><span class="sct"><span class="eb">全天路線</span><span class="ct">${esc(d.title)}</span></span></div>`
-  :`<div class="sc sc-stop"><span class="sct"><span class="eb">${esc(x.range||x.ttext||'')}${x.type?' · '+esc(x.type):''}</span><span class="ct">${esc(x.ttl)}</span>${x.nt?`<span class="sc-detail">${esc(x.nt)}</span>`:''}</span>${x.dir?`<div class="sc-actions"><a class="chip sc-go" href="${esc(x.dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a></div>`:''}</div>`;
+  :`<div class="sc sc-stop"><span class="sct"><span class="eb">${esc(x.range||x.ttext||'')}${x.type?' · '+esc(x.type):''}</span><span class="ct">${esc(x.ttl)}</span>${x.nt?`<span class="sc-detail">${esc(x.nt)}</span>`:''}</span>${x.dir?`<div class="sc-actions"><a class="chip pri sc-go" href="${esc(x.dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a></div>`:''}</div>`;
  return `<div class="sc-carousel${n===1?(overview?' single':' single is-stop'):''}">${n>1?briefArrow(-1,overview):''}<div class="sc-track">${card}</div>${n>1||overview?briefArrow(1,overview):''}${briefProgress(n,i)}</div>`
 }
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?'收合行程清單':'展開行程清單'}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
