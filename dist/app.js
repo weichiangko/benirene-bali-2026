@@ -224,6 +224,22 @@ function linkify(t){const parts=[];let s=String(t??'').replace(/\[([^\]\n]+)\]\(
  s=s.replace(/https?:\/\/[^\s<>"'（）)｜|，,。]+/g,u=>{u=u.replace(/[.;:；：]+$/,'');parts.push(lkBtn(u,siteName(u)));return `\u0000${parts.length-1}\u0000`});
  // 網址拿掉後留下的「（房源： ）」「： 」這類空殼收乾淨
  return esc(s).replace(/\s+(?=\u0000)/g,' ').replace(/(\u0000\d+\u0000)\s+(?=[）)；。，])/g,'$1').replace(/\u0000(\d+)\u0000/g,(_,i)=>parts[+i])}
+// Checklist details accept Markdown bullet lines and retain existing plain text and links.
+function checkDetailHtml(value){
+ const lines=String(value??'').split(/\r?\n/);
+ let out='', open=false;
+ for(const line of lines){
+  const bullet=line.match(/^\s*[-*+•][ \t]+(\S.*)$/);
+  if(bullet){
+   if(!open){out+='<span class="checklist-bullets" role="list">';open=true}
+   out+='<span role="listitem">'+linkify(bullet[1])+'</span>';
+  }else{
+   if(open){out+='</span>';open=false}
+   out+=linkify(line)+'\n';
+  }
+ }
+ return open?out+'</span>':out.replace(/\n$/,'');
+}
 // 須知：「時間：標題」這種短行當成步驟，下一段拆成條列；整段只有連結的收成按鈕；第一段若是說明就當前言
 const lkify=h=>String(h).replace(/<a ([^>]*)>(.*?)<\/a>/g,(_,attr,t)=>`<a class="lk" ${attr}>${t}<span aria-hidden="true">↗</span></a>`);
 function noteHtml(n){const ps=(n.paragraphs||[]).map(p=>String(p).trim()).filter(Boolean);
@@ -305,7 +321,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>✎ 編輯封面</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">早餐｜${esc(d.breakfast)}</span>`:''}</span></a>`}).join('');
- const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${linkify(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
+ const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">刪除</button></div>`:''}</div>`;
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">✎ 編輯</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">刪除</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天

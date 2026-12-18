@@ -191,6 +191,7 @@ description: 「{{LABEL}}」行程網站（{{SITE}}）的編輯使用手冊。�
 
 - **封面**：`update_trip`（標題、副標、同行者、目的地、出發與回程日期、介紹、封面照片 `cover_from_item`／`cover_image_url`、`cover_focus`）。
 - **待辦與預訂**：`add_checklist_item`。
+  - 待辦 `detail` 要列清單時，用 Markdown：每項獨立換行、以 `- ` 開頭，可內嵌 `[連結名稱](https://…)`。JSON 字串用 `\n` 表示實際換行。用 MCP 寫入即可，內容更新不必重新部署網站。
   - 標題開頭寫日期（例如「12/30 Klook 套票」），網站會歸到那一天；沒寫日期的放在「出發前・整趟」。
   - 訂位與購票也寫成待辦，訂好用 `update_checklist_item` 的 `done: true` 勾掉。
 - **入境與須知**：`save_note_section`。
