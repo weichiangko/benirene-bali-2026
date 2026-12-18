@@ -603,10 +603,12 @@ function bindGrab(){const g=$('#grab');if(!g)return;g.onpointerdown=e=>{if(layou
  const up=ev=>{removeEventListener('pointermove',mv);removeEventListener('pointerup',up);removeEventListener('pointercancel',up);const moved=drag&&drag.moved;drag=null;if(!moved){applySnap();return}g.dataset.dragged='1';settleSheet(startH+(startY-ev.clientY),from,startY-ev.clientY)};
  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)};
  $('#handle').onclick=()=>{if(g.dataset.dragged){delete g.dataset.dragged;return}goSnap({peek:'half',half:'full',full:'peek'}[S.snap])};
- const sc=$('#scroll'),p=$('#panel');
- const updateFade=()=>p.classList.toggle('list-scrolled',!!S.day&&layout!=='desk'&&!!sc&&sc.scrollTop>2);
- updateFade();if(!sc||layout==='desk')return;
- sc.addEventListener('scroll',updateFade,{passive:true});let st=null;
+ const sc=$('#scroll');if(!sc||layout==='desk')return;
+ if(S.day){
+  const updateFade=()=>{const depth=Math.min(28,Math.max(0,sc.scrollTop));sc.style.setProperty('--brief-fade-depth',`${depth}px`);sc.classList.toggle('brief-scrolled',depth>0)};
+  updateFade();sc.addEventListener('scroll',updateFade,{passive:true});
+ }
+ let st=null;
  sc.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;st={y:e.touches[0].clientY,h:snapH(S.snap),from:S.snap,on:false}},{passive:true});
  sc.addEventListener('touchmove',e=>{if(!st||e.touches.length!==1)return;const dy=st.y-e.touches[0].clientY;if(!st.on){if(sc.scrollTop>1){st=null;return}if(dy<-10)st.on=true;else if(dy>8){st=null;return}else return}if(sc.scrollTop>1){st=null;return}e.preventDefault();drag={moved:true};setSheet(clampSheet(st.h+dy),false)},{passive:false});
  sc.addEventListener('touchend',e=>{if(!st)return;const on=st.on,dy=st.y-(e.changedTouches[0]?e.changedTouches[0].clientY:st.y),h=st.h+dy,from=st.from;st=null;drag=null;if(on)settleSheet(h,from,dy)});

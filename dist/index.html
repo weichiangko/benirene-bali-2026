@@ -921,11 +921,12 @@ html.touch .grab{display:block;flex-shrink:0;touch-action:none;user-select:none;
 .sheethead .meta{display:none}
 html.touch .sc-wrap{display:block;flex-shrink:0;padding:0 12px 12px}
 /* 目前這站卡片可左右滑動切換（app.js bindCardSwipe）：直向手勢交給瀏覽器，滑出去的卡片裁在面板內 */
-/* Keep the summary solid; soften only the edge where the itinerary scrolls underneath. */
-html.touch .sc-wrap{position:relative;overflow:visible}
-html.touch .sc-wrap::after{content:"";position:absolute;z-index:2;inset-inline:0;top:100%;height:22px;background:linear-gradient(to bottom,var(--bg),transparent);opacity:0;pointer-events:none;transition:opacity .18s ease}
-html.touch .panel.list-scrolled:not(.compact-peek) .sc-wrap::after{opacity:1}
-@media(prefers-reduced-motion:reduce){html.touch .sc-wrap::after{transition:none}}
+/* Fade the scroll content to zero alpha at its clipping edge, not a separate overlay. */
+html.touch .sc-wrap{overflow:hidden}
+html.touch .panel:not(.compact-peek) #scroll.brief-scrolled{
+ --brief-scroll-mask:linear-gradient(to bottom,transparent 0,rgba(0,0,0,.08) calc(var(--brief-fade-depth)*.2),rgba(0,0,0,.46) calc(var(--brief-fade-depth)*.48),rgba(0,0,0,.88) calc(var(--brief-fade-depth)*.76),#000 var(--brief-fade-depth));
+ -webkit-mask-image:var(--brief-scroll-mask);mask-image:var(--brief-scroll-mask)
+}
 html.phone .panel.compact-peek .scroll{visibility:hidden}
 html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform;-webkit-user-select:none;user-select:none}
 .sc{padding:12px;border-radius:18px;background:var(--paper);border:1px solid var(--sel,var(--gold));display:flex;flex-wrap:wrap;align-items:center;gap:10px}
