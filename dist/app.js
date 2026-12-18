@@ -111,10 +111,10 @@ function tagsHtml(x){const t=[];if(x.reserve)t.push(`<span class="tag ${/^需|^�
 const bold=h=>String(h).replace(/\*\*([^*]+?)\*\*/g,'<strong>$1</strong>');
 function fmtLines(ps){let out='',ul=[];const flush=()=>{if(ul.length)out+=`<ul>${ul.map(l=>`<li>${l}</li>`).join('')}</ul>`;ul=[]};
  for(const p of ps){const t=String(p).trim();let m;
-  if((m=t.match(/^(?:[-•・*]|\d+[.、])\s+(.*)$/s))){ul.push(bold(m[1]).replace(/^([^：<>（(]{1,8})：/,'<b>$1：</b>'));continue}
+  if((m=t.match(/^(?:[-•・*]|\d+[.、])\s+(.*)$/s))){ul.push(contextualLinkLines(bold(m[1]).replace(/^([^：<>（(]{1,8})：/,'<b>$1：</b>')));continue}
   flush();
   if((m=t.match(/^\*\*([^*]+)\*\*[：:]?\s*([（(][^）)]*[）)])?$/))||(m=t.match(/^([^：<>]{1,10})[：:]$/)))out+=`<h4>${m[1]}${m[2]?` <small>${m[2]}</small>`:''}</h4>`;
-  else out+=`<p>${bold(t).replace(/^([^：<>（(]{1,6})：/,'<b>$1：</b>')}</p>`}
+  else out+=`<p>${contextualLinkLines(bold(t).replace(/^([^：<>（(]{1,6})：/,'<b>$1：</b>'))}</p>`}
  flush();return out}
 const block=(title,ps,k='')=>ps.length?`<section class="info ${k}"><h3>${title}</h3>${fmtLines(ps)}</section>`:'';
 const ext=(u,t)=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`;
@@ -130,7 +130,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
 const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^(https:\/\/|\/file\/)/.test(fileHref(f.url))).map(f=>`<a class="chip fchip" href="${esc(fileHref(f.url))}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||'憑證')}</span><small>${f.type==='application/pdf'?'PDF':'圖片'}</small></a>`).join('')}</span></div>`:'';
 // 憑證收合時也看得到、點了直接打開（不必先展開卡片）
 const cardFiles=x=>(x.files||[]).length?`<div class="cfiles">${fileChips(x.files)}</div>`:'';
-function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">在地圖上看</button>`:''}${x.map?ext(x.map,'Google 地圖'):''}${x.dir?ext(x.dir,'導航'):''}${x.bookUrl?ext(x.bookUrl,'預訂方式'):''}</div>${block('吃什麼／必點',x.food)}${block('預訂方式'+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block('當天注意事項',x.extra)}${block('雨天／延誤怎麼換',x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${x.note}</p>`:''}</div>`}
+function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">在地圖上看</button>`:''}${x.map?ext(x.map,'Google 地圖'):''}${x.dir?ext(x.dir,'導航'):''}${x.bookUrl?ext(x.bookUrl,'預訂方式'):''}</div>${block('吃什麼／必點',x.food)}${block('預訂方式'+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block('當天注意事項',x.extra)}${block('雨天／延誤怎麼換',x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${contextualLinkLines(x.note)}</p>`:''}</div>`}
 function editBar(x,d){const i=d.items.indexOf(x);return `<div class="ebar"><button type="button" class="ebtn" data-edit="${x.id}">✎ 編輯</button><button type="button" class="ebtn ic" data-move="${x.id}|-1" aria-label="上移「${esc(x.ttl)}」" ${i===0?'disabled':''}>↑</button><button type="button" class="ebtn ic" data-move="${x.id}|1" aria-label="下移「${esc(x.ttl)}」" ${i===d.items.length-1?'disabled':''}>↓</button><button type="button" class="ebtn del" data-del="${x.id}">刪除</button></div>`}
 // 「入境與須知」展開了哪些區塊：切分頁、重新整理畫面、資料更新後都保持原樣（同一次瀏覽內記住）
 const NOTE_KEY='trip-note-open';let NOTE_ST={};try{NOTE_ST=JSON.parse(sessionStorage.getItem(NOTE_KEY)||'{}')||{}}catch(e){}
@@ -224,6 +224,20 @@ function linkify(t){const parts=[];let s=String(t??'').replace(/\[([^\]\n]+)\]\(
  s=s.replace(/https?:\/\/[^\s<>"'（）)｜|，,。]+/g,u=>{u=u.replace(/[.;:；：]+$/,'');parts.push(lkBtn(u,siteName(u)));return `\u0000${parts.length-1}\u0000`});
  // 網址拿掉後留下的「（房源： ）」「： 」這類空殼收乾淨
  return esc(s).replace(/\s+(?=\u0000)/g,' ').replace(/(\u0000\d+\u0000)\s+(?=[）)；。，])/g,'$1').replace(/\u0000(\d+)\u0000/g,(_,i)=>parts[+i])}
+// A text line that consists only of links keeps pills; prose uses links that share its line height.
+function contextualLinks(html){
+ if(!/<a\b/i.test(html))return html;
+ const t=document.createElement('template');t.innerHTML=html;
+ const links=[...t.content.querySelectorAll('a[href]')];if(!links.length)return html;
+ const rest=t.content.cloneNode(true);rest.querySelectorAll('a[href]').forEach(a=>a.remove());
+ const standalone=!rest.textContent.replace(/[\s｜|]/g,'');
+ for(const a of links){
+  a.classList.toggle('lk',standalone);
+  a.classList.toggle('lk-inline',!standalone);
+ }
+ return t.innerHTML;
+}
+const contextualLinkLines=html=>String(html??'').split(/\r?\n|<br\s*\/?\s*>/i).map(contextualLinks).join('\n');
 // Checklist details accept Markdown bullet lines and retain existing plain text and links.
 function checkDetailHtml(value){
  const lines=String(value??'').split(/\r?\n/);
@@ -232,10 +246,10 @@ function checkDetailHtml(value){
   const bullet=line.match(/^\s*[-*+•][ \t]+(\S.*)$/);
   if(bullet){
    if(!open){out+='<span class="checklist-bullets" role="list">';open=true}
-   out+='<span role="listitem">'+linkify(bullet[1])+'</span>';
+   out+='<span role="listitem">'+contextualLinks(linkify(bullet[1]))+'</span>';
   }else{
    if(open){out+='</span>';open=false}
-   out+=linkify(line)+'\n';
+   out+=contextualLinks(linkify(line))+'\n';
   }
  }
  return open?out+'</span>':out.replace(/\n$/,'');

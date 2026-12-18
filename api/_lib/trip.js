@@ -32,6 +32,7 @@ function toText(html) {
     .replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, (_, u, t) => { u = u.replace(/&amp;/g, '&'); t = t.replace(/<[^>]+>/g, ''); return t && t !== u ? `[${t}](${u})` : u; })
     .replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 }
+const toMultilineText = html => String(html ?? '').split(/\r?\n|<br\s*\/?\s*>/i).map(toText).join('\n').trim();
 const plainIn = t => esc(String(t ?? '').trim());
 const listIn = v => (Array.isArray(v) ? v : String(v ?? '').split('\n')).map(s => String(s).trim()).filter(Boolean).map(toHtml);
 
@@ -54,14 +55,14 @@ async function dayByNumber(n) {
 }
 const minutes = s => { const m = toText(s).match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 function itemBrief(x) {
-  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}) };
+  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}) };
 }
 function itemFull(x, days) {
   const d = days && days.find(d => d.id === x.day_id);
   return {
-    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toText(x.note),
+    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note),
     location: x.lat != null ? { lat: x.lat, lng: x.lng } : null, travel_mode: x.travel_mode || 'car', google_maps_url: x.map_url || (x.lat != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : ''),
-    reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toText), booking: x.booking.map(toText), notes_for_day: x.extra.map(toText), rain_plan: x.rain.map(toText),
+    reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toMultilineText), booking: x.booking.map(toMultilineText), notes_for_day: x.extra.map(toMultilineText), rain_plan: x.rain.map(toMultilineText),
     photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), link: `${SITE}/#${x.id}`,
   };
 }

@@ -1428,6 +1428,11 @@ html.phone .blegend{width:100%}
 
 /* 待辦裡的連結：小按鈕，顯示網站名稱 */
 a.lk{display:inline-flex;align-items:center;gap:3px;margin:1px 2px;padding:1px 9px 2px;border-radius:999px;border:1px solid color-mix(in srgb,var(--green) 28%,transparent);background:var(--paper);color:var(--green)!important;font-size:var(--fs-button,12px);font-weight:600;line-height:1.6;text-decoration:none!important;white-space:nowrap;vertical-align:1px;transition:background .15s,border-color .15s}
+/* Text links inherit the surrounding font and baseline without pill spacing. */
+a.lk-inline{display:inline;font:inherit;vertical-align:baseline;padding:0;margin:0;border:0;white-space:normal;overflow-wrap:anywhere;border-radius:.18em;background:color-mix(in srgb,var(--green) 7%,transparent);text-decoration:underline;text-underline-offset:.16em}
+a.lk-inline span[aria-hidden="true"]{display:none}
+a.lk-inline:hover{background:color-mix(in srgb,var(--green) 13%,transparent)}
+.info p,.info li,.simple{white-space:pre-line;overflow-wrap:anywhere}
 a.lk span{font-size:var(--fs-label,11px);opacity:.75}
 a.lk:hover{background:color-mix(in srgb,var(--green) 8%,var(--paper));border-color:var(--green)}
 .check strong a.lk{font-size:var(--fs-button,12px)}
