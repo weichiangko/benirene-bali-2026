@@ -929,16 +929,22 @@ html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform;-webkit-user-se
 .sct{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .sct .eb{font-size:var(--fs-label,12px);color:var(--brown)}
 .sct .ct{font-size:var(--fs-title,15px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.scnav{flex-basis:100%;display:flex;align-items:center;gap:8px}
-/* Small marks show position; the quiet arrows retain their 44 px tap areas. */
-.scnav .scstep{flex:none;border-color:transparent;background:transparent;color:var(--muted)}
-.scnav .scstep:hover,.scnav .scstep:focus-visible{background:var(--soft);color:var(--ink)}
-.scprogress{flex:1;min-width:0;display:grid;place-items:center}
+/* Only the inner track moves; arrows and the centered indicator stay still. */
+.sc-carousel{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;grid-template-rows:auto auto;column-gap:2px;align-items:center}
+.sc-carousel.single{grid-template-columns:0 minmax(0,1fr) 44px;column-gap:0}
+.sc-carousel.single.is-stop{grid-template-columns:0 minmax(0,1fr) 0}
+.sc-track{min-width:0;overflow:hidden;grid-column:2;grid-row:1}
+.sc-carousel .sc{min-height:66px;flex-wrap:nowrap;padding:8px 10px;gap:7px}
+.sc-carousel .go{padding-inline:8px;font-size:var(--fs-label,12px);white-space:nowrap}
+.sc-carousel .scstep{grid-row:1;border-color:transparent;background:transparent;color:var(--muted)}
+.sc-carousel .scstep:hover,.sc-carousel .scstep:focus-visible{background:var(--soft);color:var(--ink)}
+.scprev{grid-column:1}
+.scnext{grid-column:3}
+.scprogress{grid-row:2;grid-column:1/-1;min-height:17px;margin-top:2px;display:grid;place-items:center}
 .scdots{display:flex;align-items:center;gap:4px}
 .scdots i{display:block;width:5px;height:5px;border-radius:50%;background:var(--handle)}
 .scdots i.active{width:12px;border-radius:999px;background:var(--green)}
 .sccount{font-size:var(--fs-label,12px);font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
-html.tab .scprogress{min-width:54px}
 html.touch .scroll{padding:0 12px 24px;gap:10px}
 .sum{margin:0 4px;font-size:var(--fs-body,13px);line-height:1.55;color:#3f5149}
 html.touch .row{grid-template-columns:24px minmax(0,1fr)}
@@ -1033,8 +1039,6 @@ html.tab .sheethead .meta{display:block}
 html.tab .sc-wrap{padding:0 20px 14px}
 html.tab .sc{flex-wrap:nowrap;padding:12px 12px 12px 14px;gap:12px}
 html.tab .badge{width:32px;height:32px;font-size:var(--fs-label,14px)}
-html.tab .scnav{flex-basis:auto;flex-shrink:0}
-html.tab .scnav .cnt{display:none}
 html.tab .scroll{padding:0 20px;padding-bottom:calc(88px + env(safe-area-inset-bottom) + var(--tb) + var(--ext));gap:12px}
 html.tab .sum{margin:0;font-size:var(--fs-body,14px);line-height:1.6;color:var(--ink)}
 html.tab .tl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}

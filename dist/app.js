@@ -107,7 +107,7 @@ function phonePeekHeight(panel,card,bottom){
 }
 const snapH=k=>{const h=window.visualViewport?window.visualViewport.height:innerHeight,full=sheetLimit(),half=Math.min(Math.round(h*(layout==='phone'?.57:.525)),full);
  if(k==='full'||k==='half')return k==='full'?full:half;
- const bottom=safeBottom(),p=$('#panel'),card=p&&p.querySelector('.sc-wrap .sc');
+ const bottom=safeBottom(),p=$('#panel'),card=p&&p.querySelector('.sc-wrap .sc-carousel');
  return Math.min(sheetToTop()?phonePeekHeight(p,card,bottom):(layout==='phone'?236:212)+bottom,half,full)
 };
 const clampSheet=h=>Math.max(snapH('peek')-48,Math.min(snapH('full'),h));
@@ -168,18 +168,17 @@ function briefProgress(count,index){
  const marks=count<=8?Array.from({length:count},(_,j)=>`<i${j===index?' class="active"':''}></i>`).join(''):index<0?`${count} 站`:`${index+1}／${count}`;
  return `<span class="scprogress"><span class="sr">${label}</span><span class="${count<=8?'scdots':'sccount'}" aria-hidden="true">${marks}</span></span>`
 }
-function briefControls(count,index,dir){
- const overview=index<0;
- const button=k=>`<button type="button" class="mbtn scstep" data-step="${k}" aria-label="${overview?(k<0?'最後一站':'第一站'):(k<0?'上一站':'下一站')}">${k<0?ICON.l:ICON.r}</button>`;
- const nav=dir?`<a class="go" href="${esc(dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a>`:'';
- return `<div class="scnav">${count>1?button(-1)+briefProgress(count,index)+button(1):overview?button(1):''}${nav}</div>`
+function briefArrow(k,overview){
+ const label=overview?(k<0?'最後一站':'第一站'):(k<0?'上一站':'下一站');
+ return `<button type="button" class="mbtn scstep ${k<0?'scprev':'scnext'}" data-step="${k}" aria-label="${label}">${k<0?ICON.l:ICON.r}</button>`
 }
 function curSheet(d){
  if(!d||!d.pins.length)return '';
- const n=d.pins.length;
- if(!S.sel)return `<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線${n>1?' · 左右滑動':''}</span><span class="ct">${esc(d.title)}</span></span>${briefControls(n,-1)}</div>`;
- const i=curIdx(d),x=d.pins[i];
- return `<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span>${briefControls(n,i,x.dir)}</div>`
+ const n=d.pins.length,overview=!S.sel,i=overview?-1:curIdx(d),x=overview?null:d.pins[i];
+ const card=overview
+  ?`<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線${n>1?' · 左右滑動':''}</span><span class="ct">${esc(d.title)}</span></span></div>`
+  :`<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span>${x.dir?`<a class="go" href="${esc(x.dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a>`:''}</div>`;
+ return `<div class="sc-carousel${n===1?(overview?' single':' single is-stop'):''}">${n>1?briefArrow(-1,overview):''}<div class="sc-track">${card}</div>${n>1||overview?briefArrow(1,overview):''}${briefProgress(n,i)}</div>`
 }
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?'收合行程清單':'展開行程清單'}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
 const fmtTime=s=>{if(!s)return'';const d=new Date(s);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
