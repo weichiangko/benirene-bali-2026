@@ -197,9 +197,19 @@ const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定
 const GUIDE_URI = 'trip://guide';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const ICON = `${T.SITE}/icon-192.png`;
+// MCP 工具標註：讀取工具標 readOnlyHint（iPhone 小工具等用戶端只會自動執行唯讀工具）。
+// TOOLS 第 5 欄另外決定權限（不需修改密碼），所以標註和權限不一致的工具在這裡個別修正。
+const HINTS = {
+  duplicate_site: { readOnlyHint: false, idempotentHint: false, openWorldHint: true }, // 會在使用者自己的 Vercel 部署新網站
+  check_update: { openWorldHint: true }, // 讀 GitHub 上的公版
+  update_site: { destructiveHint: true, openWorldHint: true }, // 用公版程式碼覆蓋這個網站
+  set_github_token: { openWorldHint: true },
+  undo_change: { destructiveHint: true }, // 覆蓋目前內容
+  set_edit_password: { destructiveHint: true }, // 可以取消或更換密碼
+};
 const toolList = () => TOOLS.map(([name, description, inputSchema, , ro]) => ({
   name, title: TITLES[name] || name, description, inputSchema,
-  annotations: { title: TITLES[name] || name, readOnlyHint: !!ro, destructiveHint: /^(delete_|remove_)/.test(name), idempotentHint: !!ro, openWorldHint: false },
+  annotations: { title: TITLES[name] || name, readOnlyHint: !!ro, destructiveHint: /^(delete_|remove_)/.test(name), idempotentHint: !!ro, openWorldHint: false, ...HINTS[name] },
 }));
 // 執行工具（MCP 與 /api/tools REST 共用）；修改後同步重算路線
 // 開了「看網站也要密碼」時，不用密碼也能用的讀取工具（不含行程內容）
