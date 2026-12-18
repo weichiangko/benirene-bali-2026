@@ -930,7 +930,15 @@ html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform;-webkit-user-se
 .sct .eb{font-size:var(--fs-label,12px);color:var(--brown)}
 .sct .ct{font-size:var(--fs-title,15px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .scnav{flex-basis:100%;display:flex;align-items:center;gap:8px}
-.scnav .cnt{flex:1;text-align:center;font-size:var(--fs-label,12px);color:var(--muted)}
+/* Small marks show position; the quiet arrows retain their 44 px tap areas. */
+.scnav .scstep{flex:none;border-color:transparent;background:transparent;color:var(--muted)}
+.scnav .scstep:hover,.scnav .scstep:focus-visible{background:var(--soft);color:var(--ink)}
+.scprogress{flex:1;min-width:0;display:grid;place-items:center}
+.scdots{display:flex;align-items:center;gap:4px}
+.scdots i{display:block;width:5px;height:5px;border-radius:50%;background:var(--handle)}
+.scdots i.active{width:12px;border-radius:999px;background:var(--green)}
+.sccount{font-size:var(--fs-label,12px);font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap}
+html.tab .scprogress{min-width:54px}
 html.touch .scroll{padding:0 12px 24px;gap:10px}
 .sum{margin:0 4px;font-size:var(--fs-body,13px);line-height:1.55;color:#3f5149}
 html.touch .row{grid-template-columns:24px minmax(0,1fr)}
@@ -1611,6 +1619,7 @@ html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adju
 </header>
 <div class="stage">
 <aside class="panel" id="panel" aria-label="當日行程"></aside>
+<div class="sr" id="brief-status" role="status" aria-atomic="true"></div>
 <div class="mapwrap">
 <div id="map" role="region" aria-label="行程地圖"></div>
 <button class="mbtn ov ov-tl" id="togglePanel" aria-expanded="true" aria-label="收合行程清單"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#223c35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect id="tpFill" x="3" y="4" width="18" height="16" rx="3" fill="#e8eee5"></rect><path d="M9 4v16"></path></svg></button>

@@ -161,7 +161,26 @@ function tabRows(items){const lead=[],groups=[];items.forEach(x=>{if(x.n)groups.
 function curIdx(d){const i=d.pins.findIndex(x=>x.id===S.sel);return i<0?0:i}
 function curNone(d){return `<span class="cnt">全天 ${d.pins.length} 站 · 點一站看路段</span>`}
 function curFloat(d){if(!d||!d.pins.length)return'';if(!S.sel){const dp=dayPhotos()[data.days.indexOf(d)];return `<div class="cur-top"><span class="thumb" aria-hidden="true">${dp?`<img src="${esc(dp.image)}" alt="">`:ICON.pin}</span><span class="cur-txt"><span class="eb">DAY ${pad(d.idx)} · 全天路線</span><span class="ct">${esc(d.title)}</span><span class="cn">${esc(d.area)}</span></span></div><div class="cur-nav"><button class="mbtn" data-step="-1" aria-label="最後一站">${ICON.l}</button>${curNone(d)}<button class="mbtn" data-step="1" aria-label="第一站">${ICON.r}</button></div>`}const i=curIdx(d),x=d.pins[i],p=x.photos[0];return `<div class="cur-top">${p?`<button class="thumb" data-photo="${x.id}|0" aria-label="放大照片：${esc(p.title)}"><img src="${esc(p.image)}" alt=""></button>`:`<span class="thumb" aria-hidden="true">${ICON.pin}</span>`}<span class="cur-txt"><span class="eb">${x.n} · ${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span><span class="cn">${esc(x.nt)}</span></span></div><div class="cur-nav"><button class="mbtn" data-step="-1" aria-label="上一站">${ICON.l}</button><span class="cnt">第 ${i+1} / ${d.pins.length} 站</span><button class="mbtn" data-step="1" aria-label="下一站">${ICON.r}</button><a class="go" href="${x.dir}" target="_blank" rel="noopener noreferrer">導航 ↗</a></div>`}
-function curSheet(d){if(!d||!d.pins.length)return'';if(!S.sel)return `<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線</span><span class="ct">${esc(d.title)}</span></span><div class="scnav"><button class="mbtn" data-step="-1" aria-label="最後一站">${ICON.l}</button>${curNone(d)}<button class="mbtn" data-step="1" aria-label="第一站">${ICON.r}</button></div></div>`;const i=curIdx(d),x=d.pins[i];return `<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span><div class="scnav"><button class="mbtn" data-step="-1" aria-label="上一站">${ICON.l}</button><span class="cnt">第 ${i+1} / ${d.pins.length} 站</span><button class="mbtn" data-step="1" aria-label="下一站">${ICON.r}</button><a class="go" href="${x.dir}" target="_blank" rel="noopener noreferrer">導航 ↗</a></div></div>`}
+// The overview is a preview, not an extra stop in the pagination.
+function briefProgress(count,index){
+ if(count<2)return '';
+ const label=index<0?`全天 ${count} 站`:`第 ${index+1}／${count} 站`;
+ const marks=count<=8?Array.from({length:count},(_,j)=>`<i${j===index?' class="active"':''}></i>`).join(''):index<0?`${count} 站`:`${index+1}／${count}`;
+ return `<span class="scprogress"><span class="sr">${label}</span><span class="${count<=8?'scdots':'sccount'}" aria-hidden="true">${marks}</span></span>`
+}
+function briefControls(count,index,dir){
+ const overview=index<0;
+ const button=k=>`<button type="button" class="mbtn scstep" data-step="${k}" aria-label="${overview?(k<0?'最後一站':'第一站'):(k<0?'上一站':'下一站')}">${k<0?ICON.l:ICON.r}</button>`;
+ const nav=dir?`<a class="go" href="${esc(dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a>`:'';
+ return `<div class="scnav">${count>1?button(-1)+briefProgress(count,index)+button(1):overview?button(1):''}${nav}</div>`
+}
+function curSheet(d){
+ if(!d||!d.pins.length)return '';
+ const n=d.pins.length;
+ if(!S.sel)return `<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線${n>1?' · 左右滑動':''}</span><span class="ct">${esc(d.title)}</span></span>${briefControls(n,-1)}</div>`;
+ const i=curIdx(d),x=d.pins[i];
+ return `<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span>${briefControls(n,i,x.dir)}</div>`
+}
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?'收合行程清單':'展開行程清單'}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
 const fmtTime=s=>{if(!s)return'';const d=new Date(s);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const footTime=s=>{if(!s)return'—';const d=new Date(s);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -557,7 +576,13 @@ function scrollInList(el,block){const sc=$('#scroll');if(!el)return;const smooth
  if(dy)sc.scrollTo({top:sc.scrollTop+dy,behavior:smooth?'smooth':'auto'});
  if(document.scrollingElement.scrollTop)document.scrollingElement.scrollTop=0}
 function select(id,{open=false,toggle=false,scroll=false,pan=true}={}){const d=day();if(!d)return;const x=d.items.find(x=>x.id===id);if(!x)return;if(toggle&&S.sel===id)return deselect();S.sel=id;if(toggle||open)S.open.add(id);renderPanel();updatePins();if(!focusLeg()&&pan&&x.pt)focusMap(false);if(scroll){const r=document.getElementById('r-'+id);if(r)scrollInList(r.classList.contains('tleg')?r:r.querySelector('.card'),'nearest')}}
-function step(k){const d=day();if(!d||!d.pins.length)return;const i=curIdx(d),x=S.sel?d.pins[(i+k+d.pins.length)%d.pins.length]:d.pins[k>0?0:d.pins.length-1];select(x.id,{open:true,scroll:true,pan:true})}
+function step(k){const d=day();if(!d||!d.pins.length)return;
+ const keepFocus=document.activeElement?.matches('.sc-wrap [data-step]');
+ const i=curIdx(d),j=S.sel?(i+k+d.pins.length)%d.pins.length:k>0?0:d.pins.length-1,x=d.pins[j];
+ select(x.id,{open:true,scroll:true,pan:true});
+ const status=$('#brief-status');if(status)status.textContent=`第 ${j+1}／${d.pins.length} 站：${x.ttl}`;
+ if(keepFocus)document.querySelector(`.sc-wrap [data-step="${k}"], .sc-wrap .go`)?.focus({preventScroll:true})
+}
 function route(){const h=decodeURIComponent(location.hash.slice(1));let n,itemId=null;
  const PSH={todo:'prep',notes:'notes',budget:'budget'};
  if(h==='prep'||h==='prepList'||PSH[h])n=0;
