@@ -99,7 +99,17 @@ const sheetToTop=()=>layout==='phone'&&!!S.day;
 function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom;if(sheetToTop())return Math.max(200,Math.round(stageBottom-Math.max(20,safeTop()+10)));const bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
 // 面板頂端接近上方控件時，控件的不透明度：面板頂端在控件下緣 40px 以下為 1，碰到控件下緣就是 0（控件疊在面板上，不能留殘影）
 function topFade(h){if(!sheetToTop())return 1;const m=document.querySelector('.mtop'),stage=document.querySelector('.stage');if(!m||!stage)return 1;const r=m.getBoundingClientRect();if(!r.height)return 1;const top=stage.getBoundingClientRect().bottom-h;return Math.max(0,Math.min(1,(top-r.bottom)/40))}
-const snapH=k=>{const h=window.visualViewport?window.visualViewport.height:innerHeight,full=sheetLimit(),half=Math.min(Math.round(h*(layout==='phone'?.57:.525)),full),peek=Math.min((layout==='phone'?236:212)+safeBottom(),half,full);return{peek,half,full}[k]};
+// Phone peek fits the current/top card instead of assigning a fixed list preview height.
+function phonePeekHeight(panel,card,bottom){
+ if(!panel||!card)return 204+bottom;
+ const h=card.getBoundingClientRect().bottom-panel.getBoundingClientRect().top;
+ return h>0?Math.ceil(h)+8+bottom:204+bottom;
+}
+const snapH=k=>{const h=window.visualViewport?window.visualViewport.height:innerHeight,full=sheetLimit(),half=Math.min(Math.round(h*(layout==='phone'?.57:.525)),full);
+ if(k==='full'||k==='half')return k==='full'?full:half;
+ const bottom=safeBottom(),p=$('#panel'),card=p&&p.querySelector('.sc-wrap .sc');
+ return Math.min(sheetToTop()?phonePeekHeight(p,card,bottom):(layout==='phone'?236:212)+bottom,half,full)
+};
 const clampSheet=h=>Math.max(snapH('peek')-48,Math.min(snapH('full'),h));
 function settleSheet(h,from,dy){const order=['peek','half','full'];let to=order.reduce((a,k)=>Math.abs(snapH(k)-h)<Math.abs(snapH(a)-h)?k:a,'peek');const i=Math.max(0,order.indexOf(from));if(to===from&&dy>40)to=order[Math.min(2,i+1)];if(to===from&&dy<-40)to=order[Math.max(0,i-1)];goSnap(to)}
 const defSnap=()=>S.day===0?'full':layout==='phone'?'peek':'half';
@@ -414,7 +424,7 @@ function pgSpy(){document.querySelectorAll('#pp').forEach(pp=>{const nav=pp.quer
   nav.querySelectorAll('button').forEach(b=>{const on=b.dataset.pgjump===cur;b.classList.toggle('cur',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});const a=nav.querySelector('.cur');if(a&&(a.offsetLeft<nav.scrollLeft||a.offsetLeft+a.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollTo({left:a.offsetLeft-12})};
  pp.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(upd)},{passive:true});upd()})}
 function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
-function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d)}
+function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d);if(sheetToTop()&&S.snap==='peek'&&!drag)applySnap(false)}
 function dayMenuHtml(){const days=data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dmn">${pad(d.idx)}</span><span class="dmt"><b>${esc(d.date)}</b><small>${esc(d.title)}</small></span></a>`).join('');return `<a href="#prep" ${S.day===0?'aria-current="page"':''}><span class="dmn">✦</span><span class="dmt"><b>封面・行前資料</b><small>${esc((data.trip||{}).title||'旅程總覽')} · 待辦與預訂</small></span></a><div class="dsep"></div>`+days}
 function setDayMenu(open){const menu=$('#dmenu'),btn=$('#mlabel');if(!menu||!btn)return;menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)closeSearch()}
 function dayOverflow(center){const n=$('#days');if(!n)return;
@@ -441,7 +451,7 @@ function renderChrome(){
   br.querySelector('b').textContent=plain(tt.travelers)||plain(tt.title)||'旅行行程';br.querySelector('small').textContent=[String(plain(tt.destination)||'').split(',')[0].toUpperCase(),y].filter(Boolean).join(' · ')}
 }
 function updateStatus(){const el=$('#sync');if(!el)return;el.textContent=!sb?'未連線到資料庫，顯示內建版本':online?(synced?'':'同步中…'):'離線中：顯示上次同步的內容，暫時無法編輯'}
-function setSheet(h,anim=true){const p=$('#panel'),R=document.documentElement;p.classList.toggle('anim',anim);R.style.setProperty('--sheet',h+'px');const o=topFade(h);R.classList.toggle('sheetanim',anim);R.style.setProperty('--topo',o.toFixed(3));R.classList.toggle('topoff',o<.35);R.classList.toggle('topgone',o<.01);document.documentElement.classList.toggle('sheethigh',layout!=='desk'&&h>innerHeight-220);$('#mapbtn').classList.toggle('show',layout!=='desk'&&S.snap==='full'&&!drag)}
+function setSheet(h,anim=true){const p=$('#panel'),R=document.documentElement;p.classList.toggle('anim',anim);p.classList.toggle('compact-peek',sheetToTop()&&S.snap==='peek'&&!drag&&!!p.querySelector('.sc-wrap .sc'));R.style.setProperty('--sheet',h+'px');const o=topFade(h);R.classList.toggle('sheetanim',anim);R.style.setProperty('--topo',o.toFixed(3));R.classList.toggle('topoff',o<.35);R.classList.toggle('topgone',o<.01);document.documentElement.classList.toggle('sheethigh',layout!=='desk'&&h>innerHeight-220);$('#mapbtn').classList.toggle('show',layout!=='desk'&&S.snap==='full'&&!drag)}
 function applySnap(anim=true){if(layout==='desk'){document.documentElement.style.setProperty('--sheet','0px');document.documentElement.style.setProperty('--topo','1');document.documentElement.classList.remove('topoff','topgone');$('#mapbtn').classList.remove('show');return}setSheet(snapH(S.snap),anim);const h=$('#handle');if(h)h.setAttribute('aria-label',S.snap==='full'?'收合行程清單':'展開行程清單')}
 function goSnap(k){S.snap=k;applySnap();if(k!=='full')setTimeout(()=>focusMap(false),260)}
 
@@ -570,7 +580,7 @@ function bindGrab(){const g=$('#grab');if(!g)return;g.onpointerdown=e=>{if(layou
  addEventListener('pointermove',mv);addEventListener('pointerup',up);addEventListener('pointercancel',up)};
  $('#handle').onclick=()=>{if(g.dataset.dragged){delete g.dataset.dragged;return}goSnap({peek:'half',half:'full',full:'peek'}[S.snap])};
  const sc=$('#scroll');if(!sc||layout==='desk')return;let st=null;
- sc.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;st={y:e.touches[0].clientY,h:Math.round($('#panel').getBoundingClientRect().height),from:S.snap,on:false}},{passive:true});
+ sc.addEventListener('touchstart',e=>{if(e.touches.length!==1)return;st={y:e.touches[0].clientY,h:snapH(S.snap),from:S.snap,on:false}},{passive:true});
  sc.addEventListener('touchmove',e=>{if(!st||e.touches.length!==1)return;const dy=st.y-e.touches[0].clientY;if(!st.on){if(sc.scrollTop>1){st=null;return}if(dy<-10)st.on=true;else if(dy>8){st=null;return}else return}if(sc.scrollTop>1){st=null;return}e.preventDefault();drag={moved:true};setSheet(clampSheet(st.h+dy),false)},{passive:false});
  sc.addEventListener('touchend',e=>{if(!st)return;const on=st.on,dy=st.y-(e.changedTouches[0]?e.changedTouches[0].clientY:st.y),h=st.h+dy,from=st.from;st=null;drag=null;if(on)settleSheet(h,from,dy)});
  sc.addEventListener('touchcancel',()=>{if(st&&st.on)applySnap();st=null;drag=null})}
