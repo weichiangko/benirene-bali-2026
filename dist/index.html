@@ -929,18 +929,20 @@ html.touch .sc-wrap .sc{touch-action:pan-y;will-change:transform;-webkit-user-se
 .sct{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .sct .eb{font-size:var(--fs-label,12px);color:var(--brown)}
 .sct .ct{font-size:var(--fs-title,15px);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-/* Align the full card with the itinerary column; controls overlay its side gutters. */
-html.phone .sc-wrap{padding-inline:46px 12px}
-.sc-marker{display:none}
-html.phone .sc-carousel>.sc-marker{display:flex;grid-row:1;grid-column:1;justify-self:start;align-self:center;transform:translateX(-34px);margin-top:0;background:var(--sel,var(--gold))}
-html.phone .sc-carousel .sc>.badge{display:none}
-
+/* Center the preview in the sheet, independently of the timeline's left rail. */
+html.phone .sc-wrap{padding-inline:12px}
 .sc-carousel{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-items:center}
 .sc-track{min-width:0;overflow:hidden;grid-column:1;grid-row:1}
-html.touch .sc-carousel .sc{min-height:66px;flex-wrap:nowrap;padding:8px 44px;gap:7px}
-html.touch .sc-carousel.single .sc{padding-inline-start:12px}
-html.touch .sc-carousel.single.is-stop .sc{padding-inline-end:12px}
-html.touch .sc-carousel .sc-go{height:44px;padding-inline:10px;font-size:var(--fs-label,12px)}
+html.touch .sc-carousel .sc{display:flex;flex-flow:column nowrap;align-items:stretch;justify-content:center;min-height:84px;padding:12px 44px;gap:7px}
+html.touch .sc-carousel .sc-stop{min-height:100px}
+html.touch .sc-carousel.single .sc{padding-inline-start:14px}
+html.touch .sc-carousel.single.is-stop .sc{padding-inline-end:14px}
+.sc-carousel .sct{flex:none;gap:3px}
+.sc-carousel .sct .eb{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-carousel .sct .ct{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+.sc-detail{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;font-size:var(--fs-body,13px);line-height:1.45;color:var(--muted)}
+.sc-actions{display:flex;align-items:center}
+html.touch .sc-carousel .sc-go{height:44px}
 .sc-carousel .scstep{grid-column:1;grid-row:1;z-index:1;border-color:transparent;background:transparent;color:var(--muted)}
 .sc-carousel .scstep:hover,.sc-carousel .scstep:focus-visible{background:var(--soft);color:var(--ink)}
 .scprev{justify-self:start}
