@@ -176,9 +176,9 @@ function curSheet(d){
  if(!d||!d.pins.length)return '';
  const n=d.pins.length,overview=!S.sel,i=overview?-1:curIdx(d),x=overview?null:d.pins[i];
  const card=overview
-  ?`<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線${n>1?' · 左右滑動':''}</span><span class="ct">${esc(d.title)}</span></span></div>`
-  :`<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span>${x.dir?`<a class="go" href="${esc(x.dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a>`:''}</div>`;
- return `<div class="sc-carousel${n===1?(overview?' single':' single is-stop'):''}">${n>1?briefArrow(-1,overview):''}<div class="sc-track">${card}</div>${n>1||overview?briefArrow(1,overview):''}${briefProgress(n,i)}</div>`
+  ?`<div class="sc"><span class="badge" aria-hidden="true">${ICON.pin}</span><span class="sct"><span class="eb">全天路線</span><span class="ct">${esc(d.title)}</span></span></div>`
+  :`<div class="sc"><span class="badge">${x.n}</span><span class="sct"><span class="eb">${esc(x.range)} · ${esc(x.type)}</span><span class="ct">${esc(x.ttl)}</span></span>${x.dir?`<a class="chip sc-go" href="${esc(x.dir)}" target="_blank" rel="noopener noreferrer">導航 ↗</a>`:''}</div>`;
+ return `<div class="sc-carousel${n===1?(overview?' single':' single is-stop'):''}"><span class="dot sc-marker" aria-hidden="true">${overview?ICON.pin:x.n}</span>${n>1?briefArrow(-1,overview):''}<div class="sc-track">${card}</div>${n>1||overview?briefArrow(1,overview):''}${briefProgress(n,i)}</div>`
 }
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?'收合行程清單':'展開行程清單'}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
 const fmtTime=s=>{if(!s)return'';const d=new Date(s);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
@@ -580,7 +580,7 @@ function step(k){const d=day();if(!d||!d.pins.length)return;
  const i=curIdx(d),j=S.sel?(i+k+d.pins.length)%d.pins.length:k>0?0:d.pins.length-1,x=d.pins[j];
  select(x.id,{open:true,scroll:true,pan:true});
  const status=$('#brief-status');if(status)status.textContent=`第 ${j+1}／${d.pins.length} 站：${x.ttl}`;
- if(keepFocus)document.querySelector(`.sc-wrap [data-step="${k}"], .sc-wrap .go`)?.focus({preventScroll:true})
+ if(keepFocus)document.querySelector(`.sc-wrap [data-step="${k}"], .sc-wrap .sc-go`)?.focus({preventScroll:true})
 }
 function route(){const h=decodeURIComponent(location.hash.slice(1));let n,itemId=null;
  const PSH={todo:'prep',notes:'notes',budget:'budget'};
