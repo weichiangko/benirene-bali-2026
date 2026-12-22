@@ -6,6 +6,10 @@ MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
 **網站有中文與英文，每次修改都要一起更新**：有中文的欄位要在同一次呼叫附上 `translations`（例如 `{"en": {"title": "…"}}`），缺少時工具會拒絕儲存並列出要翻的欄位。
 
+**找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 `get_translation_tasks`、`save_translations`，或修改工具沒有 `translations` 參數時，**先不要改中文**，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。
+
+**Missing translation tools:** New connector tools do not appear in a conversation that is already open. If you cannot find `get_translation_tasks` or `save_translations`, or the edit tools have no `translations` parameter, do not edit the Chinese text yet: ask the user to disconnect and reconnect this site in their connector settings. If the tools are still missing after that, start a new conversation.
+
 **修改行程前必讀使用手冊：{{SITE}}/skill.md**（連上 MCP 後也可以呼叫 `get_guide`）。手冊說明卡片怎麼形成、交通怎麼寫、新增景點必須補上的資訊、分類用語與完成前的檢查清單。
 
 ## 1. 先看是不是已經連上

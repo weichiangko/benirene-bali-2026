@@ -293,6 +293,8 @@ description: 「{{LABEL}}」行程網站（{{SITE}}）的編輯使用手冊。�
 - 陣列欄位（`food`、`booking`、`notes_for_day`、`rain_plan`、`paragraphs`）的譯文行數要跟中文一樣；連結、`**小標**`、開頭的 `- `、訂單號碼、金額與日期都要保留。
 - 譯文要像母語者寫的：店名、地名用官方英文或當地拼法，不要音譯；句子簡短，不逐字翻。
 - 回傳出現 `translations_pending`：表示還有內容沒翻（例如有人在網站上直接改了中文）。呼叫 `get_translation_tasks` 取得清單，把 `fields` 換成譯文，用 `save_translations` 存回，直到 `pending` 是 0。
+- **找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 `get_translation_tasks`、`save_translations`，或修改工具沒有 `translations` 參數時，**先不要改中文**，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。
+  - **Missing translation tools:** New connector tools do not appear in a conversation that is already open. If you cannot find `get_translation_tasks` or `save_translations`, or the edit tools have no `translations` parameter, do not edit the Chinese text yet: ask the user to disconnect and reconnect this site in their connector settings. If the tools are still missing after that, start a new conversation.
 - 中文改了之後，舊譯文會自動失效並顯示中文，不會留下過期的英文。
 - 只想修正英文：只傳 `translations`，不傳中文欄位。
 - `update_trip` 的 `languages` 決定網站提供哪些語言；只留 `["zh-Hant"]` 就會隱藏語言切換，之後也不用附翻譯。

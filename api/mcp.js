@@ -46,10 +46,13 @@ const tr = (table, skip = []) => ({ translations: {
   properties: Object.fromEntries(L.TARGET_LANGS.map(l => [l, { type: 'object', additionalProperties: false, description: L.I.LANGS[l].label, properties: Object.fromEntries(Object.values(L.I.FIELDS[table].cols).filter(n => !skip.includes(n)).map(n => [n, LIST_FIELDS.has(n) ? { type: 'array', items: { type: 'string' } } : { type: 'string' }])) }])),
 } });
 
+// 連接器更新工具後，舊對話看不到新工具；這句會出現在每個工具的回傳裡，舊對話也讀得到
+const RECONNECT = '。找不到這兩個工具：請使用者在連接器設定把這個網站中斷後重新連線，還是沒有就開新對話（Tools missing? Ask the user to disconnect and reconnect this site in their connector settings, or start a new conversation.）';
+
 async function itinerary(a = {}) {
   const r = await T.getItinerary(a);
   r.guide = '修改前先讀使用手冊：get_guide（或 ' + T.SITE + '/skill.md）';
-  try { const n = await L.pendingCount(); if (n) { r.translations_pending = n; r.translations_next = '有內容還沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上'; } } catch (e) { /* 讀不到不影響行程 */ }
+  try { const n = await L.pendingCount(); if (n) { r.translations_pending = n; r.translations_next = '有內容還沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上' + RECONNECT; } } catch (e) { /* 讀不到不影響行程 */ }
   if (!a.day) { try { const t = await ST.tripBrief(); r.trip = { title: t.title, travelers: t.travelers, start_date: t.start_date, end_date: t.end_date, theme: t.theme.preset_name, cover: t.link }; } catch (e) { /* 封面設定讀不到不影響行程 */ } }
   return r;
 }
@@ -197,6 +200,8 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 **網站有多種語言（目前中文與英文），一定要一起更新**：任何含中文的文字，都要在同一次呼叫用 translations 附上譯文，例如 {"en": {"title": "…"}}；缺少時工具會拒絕儲存並列出要翻的欄位。讀取或修改的結果出現 translations_pending 時，用 get_translation_tasks 與 save_translations 補齊。使用者用哪種語言提問，中文內容仍寫在一般參數、英文寫在 translations。
+**找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 get_translation_tasks、save_translations，或修改工具沒有 translations 參數時，先不要改中文，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。
+Missing translation tools: New connector tools do not appear in a conversation that is already open. If you cannot find get_translation_tasks or save_translations, or the edit tools have no translations parameter, do not edit the Chinese text yet: ask the user to disconnect and reconnect this site in their connector settings. If the tools are still missing after that, start a new conversation.
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
 使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。
@@ -251,7 +256,7 @@ async function callTool(name, args, req) {
   if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
   const result = await t[3](args || {}, req);
   if (!t[4] && name !== 'create_upload_url') { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } if (name !== 'save_translations') P.notifySoon();
-    if (result && result.pending === undefined) { try { const n = await L.pendingCount(); if (n) { result.translations_pending = n; result.translations_next = '還有內容沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上'; } } catch (e) { /* 不影響修改本身 */ } } }
+    if (result && result.pending === undefined) { try { const n = await L.pendingCount(); if (n) { result.translations_pending = n; result.translations_next = '還有內容沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上' + RECONNECT; } } catch (e) { /* 不影響修改本身 */ } } }
   return result;
 }
 
