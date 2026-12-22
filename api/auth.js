@@ -36,6 +36,7 @@ const idq = id => `id=eq.${encodeURIComponent(id)}`;
 
 async function write(b) {
   const T = require('./_lib/trip');
+  if (b.action === 'tick') return T.checklistTick(b);
   if (b.action === 'undo') return T.undoChange({ history_id: b.history_id });
   if (!TABLES.includes(b.table)) { const e = new Error('不能修改這個資料表'); e.code = 400; throw e; }
   if (b.action === 'upsert') {
