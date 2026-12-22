@@ -102,20 +102,20 @@ function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(map&&S._init)drawMap()});
 
 // 行程資料一律經過伺服器讀：網站打開「看網站也要密碼」時，沒輸入過密碼的裝置拿不到內容
-async function fetchRemote(){
+async function fetchRemote(){const t0=Date.now();
  const r=await fetch(API+'/api/auth?op=data',{headers:authH(),cache:'no-store',credentials:'same-origin'});
  if(r.status===401){const e=new Error($t('需要網站密碼'));e.locked=true;throw e}
  if(!r.ok)throw new Error('HTTP '+r.status);
- const j=await r.json();TABLES.forEach(t=>{if(!Array.isArray(j[t]))j[t]=[]});return j}
+ const j=await r.json();TABLES.forEach(t=>{if(!Array.isArray(j[t]))j[t]=[]});return ckOverlay(j,t0)}
 // 存不下時（空間滿了）先拿掉可以重算的路線再存；還是不行就清掉，不要留著舊版，下次打開才不會先看到舊封面
 function cacheRaw(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(raw))}catch(e){try{localStorage.removeItem(CACHE_KEY);localStorage.setItem(CACHE_KEY,JSON.stringify({...raw,days:raw.days.map(d=>({...d,route_geometry:null,route_sig:''}))}))}catch(e2){}}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // 先把封面照片載好再畫，畫面不會空一下（最多等 ms 毫秒）
 const coverOf=r=>((r&&r.trip&&r.trip[0])||{}).cover_image||'';
 function preCover(u,ms){if(!u)return;const i=new Image();i.src=u;return Promise.race([(i.decode?i.decode():Promise.resolve()).catch(()=>{}),wait(ms)])}
-let refT=null,refBusy=false;
-// quiet：定期檢查時用，內容沒變就不重畫（避免打斷正在看的畫面）
-function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,quiet);return}refBusy=true;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
+let refT=null,refBusy=false,refForce=false;
+// quiet：定期檢查與即時同步時用，內容沒變就不重畫（避免打斷正在看的畫面）
+function refresh(delay=250,quiet=false){if(!quiet)refForce=true;clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,true);return}refBusy=true;const quiet=!refForce;refForce=false;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
 // 有天的地點變了、路線還沒重算 → 請伺服器重算（結果會透過即時同步回來）
 let routeT=null,routeAt=0;
 function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
@@ -382,14 +382,29 @@ function ckIndex(list){const ids=new Set(list.map(c=>String(c.id)));CKK=new Map(
 const ckKids=c=>CKK.get(String(c.id))||[];
 const ckDone=c=>{const k=ckKids(c);return k.length?k.every(ckDone):!!c.done};
 const ckLeaves=c=>{const k=ckKids(c);return k.length?k.flatMap(ckLeaves):[c]};
-// 勾選或取消一個待辦：底下全部跟著改，往上每一層重算；只存有變的那幾筆
-async function ckSet(r,want){const all=raw.checks,by=new Map(all.map(x=>[String(x.id),{...x}])),id=String(r.id),ch=new Map([[id,want]]);
- for(const x of all)if(String(x.id).startsWith(id+'~'))ch.set(String(x.id),want);for(const [k,v] of ch)by.get(k).done=v;
- const dd=k=>{const kids=[...by.values()].filter(x=>ckParent(x.id)===k);return kids.length?kids.every(x=>dd(String(x.id))):!!by.get(k).done};
+// 勾選或取消一個待辦：底下全部跟著改，往上每一層重算；回傳有變的 [id, 完成與否]
+function ckPlan(id,want){const by=new Map(raw.checks.map(x=>[String(x.id),!!x.done])),ch=new Map([[id,want]]);
+ for(const k of by.keys())if(k.startsWith(id+'~'))ch.set(k,want);for(const [k,v] of ch)by.set(k,v);
+ const dd=k=>{const kids=[...by.keys()].filter(x=>ckParent(x)===k);return kids.length?kids.every(dd):by.get(k)};
  for(let p=ckParent(id);p&&by.has(p);p=ckParent(p))ch.set(p,dd(p));
- const rows=[...ch].map(([k,v])=>[all.find(x=>String(x.id)===k),v]).filter(([x,v])=>x&&!!x.done!==v).map(([x,v])=>({...x,done:v}));
- if(!rows.length)rows.push({...r,done:want});
- for(const x of rows.sort((a,b)=>String(b.id).length-String(a.id).length))await save('checks',x)}
+ return raw.checks.filter(x=>ch.has(String(x.id))&&!!x.done!==ch.get(String(x.id))).map(x=>[String(x.id),ch.get(String(x.id))])}
+// 勾選先改畫面，背景再存。CKQ 記還沒確認的勾選：v 要存的值、prev 伺服器上的值、sent 已送出的值、at 存好的時間
+const CKQ=new Map();let ckBusy=false,ckT=null;
+const ckRow=id=>raw.checks.find(x=>String(x.id)===id);
+function ckPaint(id){build(raw);renderPanel();clearTimeout(ckT);ckT=setTimeout(cacheRaw,400);const c=id&&document.querySelector(`#ps[open] [data-check="${CSS.escape(id)}"]`);if(c)c.focus({preventScroll:true})}
+function ckTick(id,want){for(const [k,v] of ckPlan(id,want)){const x=ckRow(k),o=CKQ.get(k);CKQ.set(k,{v,prev:o&&!o.at?o.prev:!!x.done,sent:o&&!o.at?o.sent:undefined});x.done=v}ckPaint(id);ckFlush()}
+// 同一批的勾選一次送出；存的時候又勾了別的，就接著送下一批
+async function ckFlush(){if(ckBusy)return;ckBusy=true;try{for(;;){const todo=[...CKQ].filter(([,q])=>!q.at);if(!todo.length)break;const v=todo[0][1].v,ids=todo.filter(([,q])=>q.v===v).map(([k])=>k);
+  ids.forEach(k=>{CKQ.get(k).sent=v});const rows=await writeApi({action:'update_many',table:'checks',ids,patch:{done:v}},{keepalive:true}),now=Date.now();
+  for(const k of ids){const q=CKQ.get(k);if(!q)continue;q.prev=v;if(q.v===v)q.at=now}
+  for(const n of rows||[]){const x=ckRow(String(n.id));if(x)Object.assign(x,n,{done:x.done})}}
+  cacheRaw()}
+ catch(e){for(const [k,q] of CKQ)if(!q.at){const x=ckRow(k);if(x)x.done=q.prev;CKQ.delete(k)}ckPaint();if(e.cancel)toast($t('沒有儲存：修改需要密碼'));else{console.error(e);toast($t('勾選沒有存到，已改回原本的樣子：')+(e.message||e))}refresh(0)}
+ finally{ckBusy=false}}
+// 關掉網頁時還有沒送出的勾選：趕快送出去
+addEventListener('pagehide',()=>{for(const v of [true,false]){const ids=[...CKQ].filter(([,q])=>!q.at&&q.sent!==q.v&&q.v===v).map(([k])=>k);if(ids.length)writeApi({action:'update_many',table:'checks',ids,patch:{done:v}},{keepalive:true,quiet:true}).catch(()=>{})}});
+// 重新讀到的資料可能比剛才的勾選舊：還沒存好、或讀取開始後才存好的，以畫面上的為準
+function ckOverlay(j,t0){for(const [k,q] of CKQ){if(q.at&&q.at<t0){CKQ.delete(k);continue}const x=j.checks.find(x=>String(x.id)===k);if(x)x.done=q.v}return j}
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cktog]');if(b){e.preventDefault();const w=b.closest('.checkw'),open=!w.classList.contains('open'),sub=w.querySelector(':scope>.cksub');w.classList.toggle('open',open);b.setAttribute('aria-expanded',open);if(sub)sub.hidden=!open;NEST_ST['ck:'+b.dataset.cktog]=open;try{sessionStorage.setItem(NEST_KEY,JSON.stringify(NEST_ST))}catch(err){}return}
  const a=e.target.closest&&e.target.closest('[data-addsub]');if(a){const id=a.dataset.addsub,kids=raw.checks.filter(x=>ckParent(x.id)===id),h=[...crypto.getRandomValues(new Uint8Array(5))].map(x=>x.toString(16).padStart(2,'0')).join('');NEST_ST['ck:'+id]=true;openEditor('check',{id:`${id}~c-${h}`,_new:1,position:nextPos(kids),title:'',detail:'',done:false})}});
 const ckSort=C=>[...C].sort((a,b)=>(ckDone(a)-ckDone(b))||(ckDate(a)-ckDate(b))||(a.position-b.position));
@@ -772,7 +787,7 @@ const authH=()=>{const h={'Content-Type':'application/json','x-trip-actor':actor
 async function authStatus(){try{const r=await fetch(API+'/api/auth?op=status',{headers:authH(),cache:'no-store',credentials:'same-origin'});if(!r.ok)return null;const st=await r.json();LK.locked=!!st.locked;LK.vlocked=!!st.view_locked;LK.ok=!!st.can_edit;lsSet('trip-locked',LK.locked?'1':'0');lsSet('trip-vlocked',LK.vlocked?'1':'0');if(LK.locked&&!LK.ok&&LK.token)setToken('');if(LK.vlocked&&st.can_view===false){lockout();return st}renderLock();return st}catch(e){return null}}
 // 要修改前呼叫：沒上鎖或已解鎖直接通過，否則跳出密碼框
 async function unlock(){if(LK.ok)return true;const st=await authStatus();if(LK.ok)return true;if(!st){toast($t('連不上伺服器，請稍後再試'));return false}return pwDialog('unlock')}
-async function writeApi(b,opt={}){const r=await fetch(API+'/api/auth?op=write',{method:'POST',headers:authH(),body:JSON.stringify(b)});
+async function writeApi(b,opt={}){const r=await fetch(API+'/api/auth?op=write',{method:'POST',headers:authH(),body:JSON.stringify(b),keepalive:!!opt.keepalive});
  if(r.status===401){LK.ok=false;LK.locked=true;lsSet('trip-locked','1');if(LK.token)setToken('');renderLock();if(!opt.quiet&&!opt.retry&&await pwDialog('unlock'))return writeApi(b,{retry:true});const e=new Error($t('需要網站密碼'));e.cancel=true;throw e}
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j.row}
 const REM=()=>`<label class="pwchk"><input type="checkbox" name="remember" checked><span>${$t('記住這台裝置')}<small>${$t('之後打開不用再輸入；共用的電腦請取消勾選')}</small></span></label>`;
@@ -1059,7 +1074,7 @@ document.addEventListener('click',e=>{
  else if(ds.addexp!==undefined){const rk=Object.keys(bset().rates||{});openEditor('expense',{position:nextPos(raw.expenses||[]),title:'',category:'其他',amount:null,currency:rk[0]||'TWD',tax:'',status:'estimate',paid_by:'',note:''})}
  else if(ds.editbudget!==undefined)openEditor('budget',(raw.trip&&raw.trip[0])||DEFAULT_TRIP);
  else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;unlock().then(ok=>{if(!ok){t.disabled=false;return}return restore(h).then(()=>{toast($t('已還原'));loadHistory()})}).catch(err=>{t.disabled=false;toast(err.cancel?$t('沒有還原：修改需要密碼'):$t('還原失敗：')+(err.message||err))})}}});
-document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}const want=c.checked;unlock().then(ok=>{if(!ok){c.checked=!want;return}run(()=>ckSet(r,want))})});
+document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}const want=c.checked,id=String(r.id);if(LK.ok||LK.token||!LK.locked){ckTick(id,want);return}unlock().then(ok=>{if(!ok){c.checked=!want;return}ckTick(id,want)})});
 document.addEventListener('keydown',e=>{
  const menu=$('#dmenu'),open=menu&&!menu.hidden;
  if(e.key==='Escape'&&S.picking){$('#pickX').click();return}
@@ -1136,7 +1151,7 @@ function tileUrls(){
  return[...set]}
 function initOffline(){
  if(!/^https?:$/.test(location.protocol))return;
- if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>pushSync()).catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='trip-updated')refresh(0)})}
+ if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>pushSync()).catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='trip-updated')refresh(0,true)})}
  if(!map||!window.caches||!window.L)return;
  let busy=false;
  const C=L.control({position:'bottomleft'});
@@ -1163,7 +1178,7 @@ function initOffline(){
 // 即時同步：資料庫只廣播「有東西改了」（不含內容），收到後向伺服器重新讀；另外回到網頁時與每分鐘也檢查一次
 let rtOn=false;
 function startRealtime(){if(rtOn)return;rtOn=true;
- if(sb){try{const ch=sb.channel('trip-changes');ch.on('broadcast',{event:'change'},()=>refresh(300));TABLES.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(300)));ch.subscribe()}catch(e){}}
+ if(sb){try{const ch=sb.channel('trip-changes');ch.on('broadcast',{event:'change'},()=>refresh(300,true));TABLES.forEach(t=>ch.on('postgres_changes',{event:'*',schema:'public',table:t},()=>refresh(300,true)));ch.subscribe()}catch(e){}}
  const poll=()=>{if(document.visibilityState==='visible'&&navigator.onLine&&raw&&!$('#gate'))refresh(0,true)};
  document.addEventListener('visibilitychange',poll);addEventListener('online',poll);setInterval(poll,60000)}
 function migrateLocalChecks(){const old=lsGet('bali-prep-v1');if(!old||lsGet('bali-prep-migrated'))return;let saved={};try{saved=JSON.parse(old)}catch(e){}

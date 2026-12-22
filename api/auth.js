@@ -2,7 +2,7 @@
 //   GET  /api/auth?op=status            是否上鎖、目前的通行證是否有效
 //   POST /api/auth?op=login {password}  換一張通行證（網站記在這台裝置）
 //   POST /api/auth?op=password {new_password, current_password?}  設定／修改密碼
-//   POST /api/auth?op=write {action, table, row|id|patch|history_id}  網站的修改都經過這裡
+//   POST /api/auth?op=write {action, table, row|id|ids|patch|history_id}  網站的修改都經過這裡
 //   GET  /api/auth?op=data              整份行程（開了「看網站也要密碼」時要先輸入密碼）
 //   GET  /api/auth?op=history           修改紀錄（同上）
 //   GET  /api/auth?op=file&p=<路徑>     附件：確認可以看之後，轉到幾分鐘內有效的私人下載網址
@@ -43,6 +43,12 @@ async function write(b) {
     return (await rest(`${b.table}?select=*`, { method: 'POST', body: row, prefer: 'resolution=merge-duplicates,return=representation' }))[0];
   }
   if (b.action === 'update') return (await rest(`${b.table}?${idq(b.id)}&select=*`, { method: 'PATCH', body: b.patch || {}, prefer: 'return=representation' }))[0] || null;
+  // 同一個修改套用到多筆（例如勾一個大項，底下的子待辦一起勾）：一次寫入，不用一筆一筆等
+  if (b.action === 'update_many') {
+    const ids = Array.isArray(b.ids) ? b.ids.map(String) : [];
+    if (!ids.length || ids.length > 300 || ids.some(x => !/^[\w~.-]+$/.test(x)) || !b.patch || !Object.keys(b.patch).length) { const e = new Error('要修改的項目不對'); e.code = 400; throw e; }
+    return rest(`${b.table}?id=in.(${encodeURIComponent(ids.map(x => `"${x}"`).join(','))})&select=*`, { method: 'PATCH', body: b.patch, prefer: 'return=representation' });
+  }
   if (b.action === 'delete') { await rest(`${b.table}?${idq(b.id)}`, { method: 'DELETE' }); return { deleted: b.id }; }
   const e = new Error('不明的動作'); e.code = 400; throw e;
 }
