@@ -138,6 +138,8 @@ const findItem=id=>allItems().find(x=>x.id===id);
 function safeBottom(){const el=document.getElementById('sab')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'sab'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-bottom:calc(var(--sab) + var(--tb,0px))';return parseFloat(getComputedStyle(el).paddingBottom)||0}
 function safeTop(){const el=document.getElementById('satp')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'satp'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat)';return parseFloat(getComputedStyle(el).paddingTop)||0}
 // 手機版的每日行程：面板像 Google 地圖一樣可以拉到狀態列下方，只留一小條地圖；上方控件會跟著淡出（見 topFade）
+// 行前資料的類別（待辦、須知、旅費）用同一片面板打開：手機從底部、桌機從右側滑出；平板維持分頁
+const sheetL=()=>layout!=='tab';
 const sheetToTop=()=>layout==='phone'&&!!S.day;
 function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom;if(sheetToTop())return Math.max(200,Math.round(stageBottom-Math.max(20,safeTop()+10)));const bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
 // 面板頂端接近上方控件時，控件的不透明度：面板頂端在控件下緣 40px 以下為 1，碰到控件下緣就是 0（控件疊在面板上，不能留殘影）
@@ -466,7 +468,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
  const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">${$t('工具與紀錄')}</h3><div class="pentries">${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div></section>`;
- const prepTop=phoneL?entries:`<div class="pcard">
+ const prepTop=sheetL()?entries:`<div class="pcard">
 ${ptabsH}${pp}
  </div>`;
  return `<div class="scroll cover" id="scroll">
@@ -488,8 +490,8 @@ ${foot(null,'cv-in')}</div>`}
 const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
 const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
 let SHEET=null;
-// 行前資料的底部面板（手機）：<dialog>，可往下拖、點背景、Esc 或返回鍵關閉
-function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(layout!=='phone'||S.day||!SHEET){closeSheet(true,true);return}
+// 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、桌機是右側抽屜；點背景、Esc 或返回鍵關閉
+function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(!sheetL()||S.day||!SHEET||(layout==='desk'&&!['prep','notes','budget'].includes(SHEET.kind))){closeSheet(false,true);return}
  if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;d.dataset.kind=SHEET.kind;
  d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${SHEET.body}`;if(SHEET.kind==='hist')loadHistory()}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
@@ -499,9 +501,9 @@ function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d.
 let psSkip=false;
 function closeSheet(fromPop=false,instant=false){const d=$('#ps');if(!d||!d.open)return;if(d.classList.contains('closing')){if(instant&&d._end)d._end();return}
  if(!fromPop&&history.state&&history.state.ps){psSkip=true;history.back()}
- let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';if(layout==='phone'&&!S.day)renderPanel()};
+ const kind=d.dataset.kind;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';if(sheetL()&&!S.day)renderPanel();if(layout==='desk'&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){end();return}
- d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform='translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
+ d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform=layout==='desk'?'translateX(100%)':'translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
 // 待辦的日期跳轉列：在面板內捲到那一組；捲動時標示目前所在的日期
 function pgJump(k){const pp=$('#ps[open] #pp')||$('#pp'),g=pp&&pp.querySelector(`.pg[data-pg="${k}"]`);if(!g)return;const nav=pp.querySelector('.pjump'),off=(nav?nav.offsetHeight:0)+8;const gy=g.getBoundingClientRect().top-pp.getBoundingClientRect().top+pp.scrollTop;
  if(pp.scrollHeight>pp.clientHeight+4)pp.scrollTo({top:gy-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});else g.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -663,7 +665,7 @@ function route(){const h=decodeURIComponent(location.hash.slice(1));let n,itemId
  if(itemId){S.sel=itemId;S.open.add(itemId)}
  renderChrome();renderPanel(false);applySnap(false);if(changed)drawMap();else{updatePins();focusMap(false)}
  if(itemId)setTimeout(()=>select(S.sel,{scroll:true}),50);closeSearch();setDayMenu(false);
- if(PSH[h]){S.ptab=S.sheet=PSH[h];if(layout==='phone')setTimeout(()=>openSheet(false),60);else{renderPanel(false);const el=document.getElementById('prepList');if(el)setTimeout(()=>scrollInList(el,'start'),60)}}}
+ if(PSH[h]){S.ptab=S.sheet=PSH[h];if(sheetL())setTimeout(()=>openSheet(false),60);else{renderPanel(false);const el=document.getElementById('prepList');if(el)setTimeout(()=>scrollInList(el,'start'),60)}}}
 // 快取裡還沒有的項目／天數（例如 AI 剛新增的連結），同步後重新導向
 function reroute(){const h=decodeURIComponent(location.hash.slice(1));if(!h){const n=landingDay();if(n!==S.day)route();return}if(['prep','todo','notes','budget'].includes(h))return;const it=findItem(h);if(it){if(it.day.idx!==S.day||S.sel!==it.id)route();return}const n=Number((h.match(/^d(\d+)$/)||[])[1]);if(n>=1&&n<=N()&&n!==S.day)route()}
 function rain(){S.rain=!S.rain;renderChrome();renderPanel();updatePins()}
@@ -1009,7 +1011,7 @@ document.addEventListener('click',e=>{
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
  if(ds.ptab){S.ptab=ds.ptab;lsSet('bali-ptab',ds.ptab);renderPanel();const b=document.getElementById('pt-'+ds.ptab);if(b)b.focus({preventScroll:true});return}
- if(ds.scrollto==='prepList'&&layout==='phone'){S.ptab=S.sheet='prep';openSheet();return}
+ if(ds.scrollto==='prepList'&&sheetL()){S.ptab=S.sheet='prep';openSheet();return}
  if(ds.scrollto){scrollInList(document.getElementById(ds.scrollto),'start');return}
  if(ds.edittrip!==undefined){openEditor('trip',{...DEFAULT_TRIP,...((raw.trip&&raw.trip[0])||{})});return}
  if(ds.pick)select(ds.pick,{toggle:true,pan:true});
@@ -1078,13 +1080,13 @@ addEventListener('hashchange',()=>{closeSheet(true,true);route()});
 addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
- d.addEventListener('click',e=>{if(e.target===d)closeSheet()});
+ d.addEventListener('click',e=>{if(e.target===d&&(layout!=='desk'||e.clientX<d.getBoundingClientRect().left))closeSheet()});
  // 往下拖關閉：標題列隨時可拖；內容捲到最上面時往下拉也可以
  let y0=0,t0=0,dy=0,on=false,moved=false;
- const start=y=>{y0=y;t0=performance.now();dy=0;on=true;moved=false;d.style.transition='none'};
+ const start=y=>{if(layout!=='phone')return;y0=y;t0=performance.now();dy=0;on=true;moved=false;d.style.transition='none'};
  const move=y=>{if(!on)return false;dy=Math.max(0,y-y0);if(dy>6)moved=true;d.style.transform=dy?`translateY(${dy}px)`:'';return dy>0};
  const stop=()=>{if(!on)return;on=false;const v=dy/Math.max(1,performance.now()-t0);if(dy>120||(dy>40&&v>.6)){closeSheet()}else{d.style.transition='transform .22s cubic-bezier(.2,.8,.2,1)';d.style.transform=''}};
- d.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('.psh'))return;if(!e.target.closest('.psh'))return;start(e.clientY);d.setPointerCapture(e.pointerId)});
+ d.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('.psh'))return;if(!e.target.closest('.psh'))return;if(layout!=='phone')return;start(e.clientY);d.setPointerCapture(e.pointerId)});
  d.addEventListener('pointermove',e=>{if(on&&e.target.closest&&d.hasPointerCapture(e.pointerId))move(e.clientY)});
  d.addEventListener('pointerup',stop);d.addEventListener('pointercancel',stop);
  d.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);

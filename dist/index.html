@@ -1369,7 +1369,7 @@ dialog#ps .hlist .hist li{padding:12px 0}
 html:not(.phone) #hist[open] .dc{max-height:min(60vh,520px);overflow-y:auto;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent);padding-bottom:28px}
 /* 襯線字的數字一律用等高數字（Cormorant 預設是舊式數字，會比 $ 和 NT 小） */
 .brand b,.days a .dn,.dh h1,.sec h2,.sheethead h1,.dmenu .dmn,.hero h1,.cd b,.lede,.stats dd,.cv-head h2,.dno,.dtx b,.bkd,.pgd,.edh h2{font-variant-numeric:lining-nums}
-@media (prefers-reduced-motion:reduce){dialog#ps[open],dialog#ps::backdrop{animation:none}}
+@media (prefers-reduced-motion:reduce){dialog#ps[open],dialog#ps::backdrop{animation:none!important}}
 html.phone .ptabs [role=tab]{padding:0 8px;font-size:var(--fs-button,13.5px);gap:6px;height:42px}
 .ppanel .prog{display:flex;flex-direction:column;gap:8px}
 .ppanel .checks{display:block;columns:2;column-gap:12px}
@@ -1412,7 +1412,24 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .pjump button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .pg[data-pg]{scroll-margin-top:64px}
 dialog#ps .pjump{top:-16px;margin:-4px -16px 0;padding:8px 16px}
-/* 網頁版：卡片固定在一個視窗高度內，分頁籤留在上方，內容在卡片內捲動 */
+/* 桌機：三個類別並排成入口，點了整片從右側滑出（和手機的底部面板是同一個元件） */
+html:not(.touch) .pentries{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:20px;background:none;border:0;border-radius:0;overflow:visible}
+html:not(.touch) .pent{min-height:104px;padding:20px 24px;border:1px solid var(--line);border-radius:24px;background:var(--paper);transition:border-color .15s,background .15s}
+html:not(.touch) .pent:hover{border-color:var(--gold)}
+html:not(.touch) .pent:focus-visible{outline-offset:2px}
+html:not(.touch) dialog#ps{inset:0 0 0 auto;width:min(960px,calc(100vw - 160px));height:100vh;height:100dvh;border-radius:0;box-shadow:-12px 0 40px rgba(0,0,0,.18)}
+html:not(.touch) dialog#ps[open]{animation-name:psInR}
+html:not(.touch) dialog#ps::backdrop{background:color-mix(in srgb,var(--shade) 40%,transparent)}
+@keyframes psInR{from{transform:translateX(100%)}}
+html:not(.touch) .psh{padding:12px 32px 12px 20px;touch-action:auto;cursor:default;user-select:auto;-webkit-user-select:auto}
+html:not(.touch) .psbar{display:none}
+html:not(.touch) .pshr{flex-direction:row-reverse;justify-content:flex-end}
+html:not(.touch) .pshr h2{font-size:20px}
+html:not(.touch) .psx{width:44px;height:44px;background:none}
+html:not(.touch) .psx:hover{background:var(--bg)}
+html:not(.touch) dialog#ps .ppanel{padding:24px 32px 40px}
+html:not(.touch) dialog#ps .pjump{top:-24px;margin:-8px -32px 0;padding:10px 32px}
+/* 平板：卡片固定在一個視窗高度內，分頁籤留在上方，內容在卡片內捲動 */
 html:not(.phone) .pcard{display:flex;flex-direction:column;max-height:max(480px,calc(100vh - 116px));max-height:max(480px,calc(100dvh - 116px))}
 html:not(.phone) .pcard>.ptabs{flex:none}
 html:not(.phone) .pcard>.ppanel{flex:1;min-height:0;overflow-y:auto;-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent);padding-bottom:40px}
