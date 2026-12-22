@@ -322,6 +322,9 @@
     o.accent = fg(c.accent, 0.62, 0.55, 4.5, bgs);
     o.accent_dark = fg(c.accent_dark, 0.7, 0.5, 4.5, bgs);
     o.selected = fg(c.selected, 0.62, 0.55, 3, bgs);
+    // 實心按鈕：維持主題原本的深色主色配淺色字，只調亮到在深色底上看得出邊界
+    for (var fl = Math.max(0.2, p[2]); fl < 0.5; fl += 0.01) { o.fill = toHex(p[0], Math.min(p[1], 0.7), fl); if (contrast(o.fill, o.surface) >= 1.9) break; }
+    o.on = '#ffffff'; if (contrast('#f6f4ee', o.fill) >= 4.5) o.on = '#f6f4ee';
     var w = hsl(c.warn); o.warn_bg = toHex(w[0], Math.min(w[1], 0.3), 0.17);
     o.warn = fg(c.warn, 0.76, 0.55, 4.5, [o.warn_bg, o.surface]);
     return o;

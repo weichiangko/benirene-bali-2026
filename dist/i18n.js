@@ -47,6 +47,13 @@
       '交通預留': 'travel buffer', '跨年交通預留': 'NYE travel buffer', '含交通與報到緩衝': 'incl. travel & check-in buffer', '含上下車緩衝': 'incl. buffer', '暫定': 'tentative', '隨團': 'with the group', '建議班次': 'suggested train', '晚餐後': 'after dinner', '午後': 'Afternoon', '傍晚': 'Early evening', '早上': 'Morning', '上午': 'Morning', '下午': 'Afternoon', '中午': 'Midday', '晚上': 'Evening', '全天': 'All day', '待確認': 'to be confirmed'
     }
   };
+  // 時間欄位裡的常見說法（先比對較長的）；一句裡有任何認不得的中文，就整句交給 AI 翻
+  var TIME = [
+    ['提前', /提前\s*(\d+)\s*分鐘(?:到)?/g, 'arrive $1 min early'], ['約分', /約\s*(\d+)\s*分鐘?/g, 'about $1 min'],
+    ['前', /(\d{1,2}:\d{2})\s*前(?!往)(入住|報到|抵達|到)?/g, function (_, t, w) { return ({ '入住': 'check in ', '報到': 'check in ', '抵達': 'arrive ', '到': 'arrive ' }[w] || '') + 'before ' + t; }],
+    ['約', /約\s*(?=\d)/g, '~'], ['左右', /(\d{1,2}:\d{2})\s*左右/g, '~$1'], ['起', /(\d{1,2}:\d{2})\s*起(?!飛)/g, '$1 onwards'],
+    ['w', /今日接送起點|今日住宿位置|依接送通知調整|套票與預訂|套票午餐|晚餐時|回別墅前|辦理入住|報到|起飛|降落|抵達|出發|集合|乘船|搭船|送回|接送|入住|退房|機上|開始|結束/g, function (x) { return ' ' + { '今日接送起點': "today's pick-up point", '今日住宿位置': "today's stay", '依接送通知調整': 'subject to pick-up notice', '套票與預訂': 'package & booking', '套票午餐': 'package lunch', '晚餐時': 'at dinner', '回別墅前': 'before heading back to the villa', '辦理入住': 'check-in', '報到': 'check-in', '起飛': 'departure', '降落': 'landing', '抵達': 'arrival', '出發': 'departure', '集合': 'meet-up', '乘船': 'boat', '搭船': 'boat', '送回': 'drop-off', '接送': 'pick-up', '入住': 'check-in', '退房': 'check-out', '機上': 'in flight', '開始': 'start', '結束': 'end' }[x] + ' '; }]
+  ];
   var WEEK = { '日': 'Sun', '天': 'Sun', '一': 'Mon', '二': 'Tue', '三': 'Wed', '四': 'Thu', '五': 'Fri', '六': 'Sat' };
   // 固定用語 → 譯文；認不得就回傳 null
   function auto(v, lang) {
@@ -57,9 +64,9 @@
     if (m) return m[1] + ' ' + WEEK[m[2]];
     if (/[／/、]/.test(s)) { var ps = s.split(/\s*[／/、]\s*/); if (ps.every(own)) return ps.map(function (p) { return G[p]; }).join(' / '); }
     if (/\d{1,2}:\d{2}/.test(s)) {
-      var r = s.replace(/（([^（）]*)）/g, function (_, x) { return ' (' + (own(x) ? G[x] : x) + ')'; })
-        .replace(/約\s*(?=\d)/g, '~').replace(/(\d{1,2}:\d{2})\s*左右/g, '~$1').replace(/(\d{1,2}:\d{2})\s*起/g, '$1 onwards').replace(/(\d{1,2}:\d{2})\s*前/g, 'before $1')
-        .replace(/\s*｜\s*/g, ' | ').replace(/；\s*/g, '; ').replace(/，\s*/g, ', ').replace(/\s{2,}/g, ' ').trim();
+      var r = s.replace(/（([^（）]*)）/g, function (_, x) { return ' (' + (own(x) ? G[x] : x) + ')'; });
+      TIME.forEach(function (t) { r = r.replace(t[1], t[2]); });
+      r = r.replace(/\s*[／/]\s*/g, ' / ').replace(/\s*｜\s*/g, ' | ').replace(/；\s*/g, '; ').replace(/，\s*/g, ', ').replace(/\s{2,}/g, ' ').replace(/\(\s+/g, '(').replace(/\s+([),;])/g, '$1').trim().replace(/^[a-z]/, function (x) { return x.toUpperCase(); });
       if (!CJK.test(r)) return r;
     }
     return null;

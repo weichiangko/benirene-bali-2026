@@ -25,12 +25,15 @@ function collectStatic(){const w=document.createTreeWalker(document.body,NodeFil
 function paintStatic(){document.documentElement.lang=LANG;STATIC.forEach(o=>{const cur=o.a?o.n.getAttribute(o.a):o.n.nodeValue;if(cur!==o.v)return;o.v=$t(o.s);if(o.a)o.n.setAttribute(o.a,o.v);else o.n.nodeValue=o.v});paintLang()}
 // 語言切換：並排的小膠囊，兩種語言都看得到，色塊滑到目前的語言
 function paintLang(){document.querySelectorAll('.langsw').forEach(b=>{const key=LANGS_ON.join();b.hidden=LANGS_ON.length<2;
- if(b.dataset.k!==key){b.dataset.k=key;b.style.setProperty('--n',LANGS_ON.length);b.innerHTML='<i class="lthumb" aria-hidden="true"></i>'+LANGS_ON.map(l=>`<button type="button" data-lang="${l}" lang="${l}" aria-label="${I18.LANGS[l].label}" title="${I18.LANGS[l].label}">${I18.LANGS[l].short}</button>`).join('')}
+ if(b.dataset.k!==key){b.dataset.k=key;b.style.setProperty('--n',LANGS_ON.length);b.innerHTML='<i class="lthumb" aria-hidden="true"></i>'+LANGS_ON.map(l=>`<button type="button" data-lang="${l}" lang="${l}" aria-label="${I18.LANGS[l].label}" title="${I18.LANGS[l].label}">${I18.LANGS[l].label}</button>`).join('')}
  b.style.setProperty('--i',Math.max(0,LANGS_ON.indexOf(LANG)));b.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.lang===LANG))})}
-const langSw=(cls='')=>`<div class="langsw ${cls}" role="group" aria-label="${$t('語言')}"></div>`;
+const langFoot=(cls='')=>`<div class="lfoot ${cls}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><div class="langsw" role="group" aria-label="${$t('語言')}"></div></div>`;
 function setLang(l){if(!I18.LANGS[l]||l===LANG)return;LANG=LANG_PREF.v=l;try{localStorage.setItem(LANG_KEY,l)}catch(e){}
  paintStatic();if($('#gate')){lockout(true);return}
- if(!raw)return;rebuild();const h=$('#histList');if(h&&($('#hist')?$('#hist').open:true))loadHistory();
+ if(!raw)return;
+ // 換語言後整頁文字長度會變：讓切換鈕留在手指底下，鍵盤焦點也留著
+ const at=()=>$('.lfoot .langsw'),y=at()&&at().getBoundingClientRect().top;rebuild();const b=at(),sc=$('#scroll');if(b&&sc&&y!=null){sc.scrollTop+=b.getBoundingClientRect().top-y;const f=b.querySelector(`[data-lang="${l}"]`);if(f)f.focus({preventScroll:true})}
+ const h=$('#histList');if(h&&($('#hist')?$('#hist').open:true))loadHistory();
  const o=document.querySelector('.offctl');if(o&&o._check)o._check()}
 collectStatic();
 
@@ -86,7 +89,7 @@ function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T
  const sizes=t.fonts.sizes||{},sizeCss=Object.entries(T.SIZE_VAR).filter(([key])=>sizes[key]!=null).map(([key,v])=>v+':'+sizes[key]+'px').join(';');
  // 深色模式跟著系統：兩套顏色寫在同一份 CSS，下次打開也由 index.html 開頭先套用，不會先閃一下淺色
  const dk=T.dark(t.colors),own=T.isDark(t.colors),vars=c=>Object.entries(T.CSS_VAR).map(([k,v])=>v+':'+c[k]).join(';');
- const css='html:root{color-scheme:'+(own?'dark':'light')+';--hero-a:'+t.colors.primary+';--hero-b:'+t.colors.primary_dark+';--hero-c:'+t.colors.accent+';'+vars(t.colors)+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+(sizeCss?';'+sizeCss:'')+';--map-filter:'+T.mapFilter(t.map)+'}'+(own?'':'@media (prefers-color-scheme:dark){html:root{color-scheme:dark;'+vars(dk)+';--map-filter:'+T.darkMapFilter(t.map)+'}}');
+ const css='html:root{color-scheme:'+(own?'dark':'light')+';--hero-a:'+t.colors.primary+';--hero-b:'+t.colors.primary_dark+';--hero-c:'+t.colors.accent+';'+vars(t.colors)+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+(sizeCss?';'+sizeCss:'')+';--map-filter:'+T.mapFilter(t.map)+'}'+(own?'':'@media (prefers-color-scheme:dark){html:root{color-scheme:dark;'+vars(dk)+';--shade:#000;--fill:'+dk.fill+';--on:'+dk.on+';--map-filter:'+T.darkMapFilter(t.map)+'}}');
  let st=document.getElementById('themeVars');if(!st){st=document.createElement('style');st.id='themeVars';document.head.appendChild(st)}st.textContent=css;
  const u=T.fontsUrl(t);let ln=document.getElementById('themeFonts');
  if(u){if(!ln){ln=document.createElement('link');ln.id='themeFonts';ln.rel='stylesheet';document.head.appendChild(ln)}if(ln.getAttribute('href')!==u)ln.setAttribute('href',u)}else if(ln)ln.remove();
@@ -459,7 +462,7 @@ ${ptabsH}${pp}
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||$t('行前資料與預訂清單'))}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  ${prepTop}</section>
 ${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div><div class="tgrid">${aiBox()}<div class="tstack">${lockBox()}${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>${$t('修改紀錄（可還原）')}</summary><div class="dc" id="histList"><p class="simple">${$t('展開後載入…')}</p></div></details>${foot(null)}</section>`}
-</div>`}
+${langFoot('cv-in')}</div>`}
 
 /* ---------- render ---------- */
 const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
@@ -489,7 +492,7 @@ function pgSpy(){document.querySelectorAll('#pp').forEach(pp=>{const nav=pp.quer
 // 封面照片沒換就沿用原本的節點，只更新文字：重建會讓照片重新解碼，那一瞬間按鈕的毛玻璃會透出底色
 function keepHero(a){const b=$('#panel .hero');if(!a||!b)return;const ia=a.querySelector('.hero-img'),ib=b.querySelector('.hero-img');if(!ia||!ib||ia.getAttribute('src')!==ib.getAttribute('src')||a.getAttribute('style')!==b.getAttribute('style'))return;
  const keep=n=>n.classList.contains('hero-img')||n.classList.contains('hero-shade');[...a.children].forEach(n=>{if(!keep(n))n.remove()});ia.alt=ib.alt;[...b.children].forEach(n=>{if(!keep(n))a.append(n)});a.classList.remove('anim');b.replaceWith(a)}
-function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
+function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);paintLang();syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
 function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d);if(sheetToTop()&&S.snap==='peek'&&!drag)applySnap(false)}
 function dayMenuHtml(){const days=data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dmn">${pad(d.idx)}</span><span class="dmt"><b>${esc(d.date)}</b><small>${esc(d.title)}</small></span></a>`).join('');return `<a href="#prep" ${S.day===0?'aria-current="page"':''}><span class="dmn">✦</span><span class="dmt"><b>${$t('封面・行前資料')}</b><small>${$t('{0} · 待辦與預訂',esc((data.trip||{}).title||$t('旅程總覽')))}</small></span></a><div class="dsep"></div>`+days}
 function setDayMenu(open){const menu=$('#dmenu'),btn=$('#mlabel');if(!menu||!btn)return;menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)closeSearch()}
@@ -499,7 +502,6 @@ function dayOverflow(center){const n=$('#days');if(!n)return;
  n.classList.toggle('fade-l',L);n.classList.toggle('fade-r',R);
  $('#dscrL').hidden=!L;$('#dscrR').hidden=!R;}
 function renderChrome(){
- if(S.day)document.documentElement.classList.remove('cvscr');
  $('#days').innerHTML=`<a href="#prep" class="cvtab" ${S.day===0?'aria-current="page"':''}><span class="dn">✦</span><span class="dd">${$t('封面・行前')}</span></a><i class="dsep2" aria-hidden="true"></i>`+data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dn">${pad(d.idx)}</span><span class="dd">${esc(d.date)}</span></a>`).join('')+'';
  dayOverflow(true);requestAnimationFrame(()=>dayOverflow(true));
  const d=day();$('#mlabel').innerHTML=d?`<small>DAY ${pad(d.idx)} / ${pad(N())}</small><b>${esc(d.date)}<i aria-hidden="true"></i></b>`:`<small>OVERVIEW</small><b>${$t('封面・行前')}<i aria-hidden="true"></i></b>`;
@@ -767,7 +769,7 @@ function lockout(repaint=false){
  const old=$('#gate');if(old&&!repaint)return;const typed=old?old.querySelector('#gate_pw').value:'';if(old)old.remove();
  document.documentElement.classList.remove('booting');const sp=$('#splash');if(sp)sp.remove();
  const g=document.createElement('div');g.id='gate';g.setAttribute('role','dialog');g.setAttribute('aria-modal','true');g.setAttribute('aria-labelledby','gateT');
- g.innerHTML=`${langSw('gl')}<form class="pwf" method="post" action="#" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="gateT">${$t('輸入網站密碼')}</h2><p class="pwd">${$t('這個行程網站需要密碼才能看。輸入一次，這台裝置就會記住。')}</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true"><label class="pwl" for="gate_pw">${$t('網站密碼')}</label><div class="pwbox"><input id="gate_pw" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required autofocus><button type="button" class="pwshow" aria-label="${$t('顯示密碼')}">${$t('顯示')}</button></div>${REM()}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="submit" class="chip pri">${$t('打開網站')}</button></div><p class="pwd" style="margin:14px 0 0;font-size:13px">${$t('不知道密碼？請問網站主人。')}</p></form>`;
+ g.innerHTML=`<form class="pwf" method="post" action="#" novalidate><img class="pwi" src="apple-touch-icon.png" alt=""><h2 id="gateT">${$t('輸入網站密碼')}</h2><p class="pwd">${$t('這個行程網站需要密碼才能看。輸入一次，這台裝置就會記住。')}</p><input class="pwu" type="text" name="username" autocomplete="username" value="${esc(location.host)}" tabindex="-1" aria-hidden="true"><label class="pwl" for="gate_pw">${$t('網站密碼')}</label><div class="pwbox"><input id="gate_pw" name="password" type="password" autocomplete="current-password" enterkeyhint="go" required autofocus><button type="button" class="pwshow" aria-label="${$t('顯示密碼')}">${$t('顯示')}</button></div>${REM()}<p class="pwerr" role="alert"></p><div class="pwbtns"><button type="submit" class="chip pri">${$t('打開網站')}</button></div><p class="pwd" style="margin:14px 0 0;font-size:13px">${$t('不知道密碼？請問網站主人。')}</p></form>${langFoot()}`;
  document.body.appendChild(g);paintLang();
  const f=g.querySelector('form'),i=f.querySelector('#gate_pw'),err=f.querySelector('.pwerr'),go=f.querySelector('[type=submit]');if(typed)i.value=typed;
  f.querySelector('.pwshow').onclick=e=>{const v=i.type==='password';i.type=v?'text':'password';e.target.textContent=v?$t('隱藏'):$t('顯示');e.target.setAttribute('aria-label',v?$t('隱藏密碼'):$t('顯示密碼'));i.focus()};
@@ -966,8 +968,6 @@ async function loadHistory(){const box=$('#histList');if(!box)return;
 const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式',i18n:'翻譯',languages:'語言',files:'附件'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>$t(FN[k]||k)))];return ks.join($t('、'))||'—'}
 async function restore(h){await writeApi({action:'undo',history_id:h.id});raw=await fetchRemote();cacheRaw();rebuild()}
-// 手機封面往下捲時收起語言切換，不擋內容；回到頂端再出現
-document.addEventListener('scroll',e=>{if(e.target.id==='scroll')document.documentElement.classList.toggle('cvscr',!S.day&&e.target.scrollTop>60)},true);
 document.addEventListener('toggle',e=>{if(e.target.id==='hist'&&e.target.open)loadHistory()},true);
 
 /* ---------- events ---------- */
