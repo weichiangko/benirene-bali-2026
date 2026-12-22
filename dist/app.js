@@ -473,7 +473,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
   const bar=S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn" data-addsub="${esc(c.id)}">${$t('＋ 子項目')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:'';
   return `<div class="checkw${k?' ckp':''}${lv?' ckc':''}${open?' open':''}">${k?`<div class="ckhead">${lab}${tog}</div>`:lab}${bar}${k?`<div class="cksub"${open?'':' hidden'}>${kids.map(x=>ckHtml(x,dayDate,lv+1)).join('')}</div>`:''}</div>`};
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
- const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">${$t('刪除')}</button></div>`:''}</div></details>`).join('');
+ const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}</div></details>${S.edit?`<div class="ebar nbar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">${$t('刪除')}</button></div>`:''}`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
  const dayOf=c=>{const m=plain((c._r||c).title).match(/(\d{1,2})\/(\d{1,2})/);if(!m)return null;return data.days.find(d=>plain(d.row.date).startsWith(`${+m[1]}/${+m[2]}`))||null};
  const byDay=new Map(),general=[];ckSort(C).forEach(c=>{const d=dayOf(c);if(d){if(!byDay.has(d.id))byDay.set(d.id,[]);byDay.get(d.id).push(c)}else general.push(c)});
@@ -520,9 +520,14 @@ const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8
 const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
 let SHEET=null;
 // 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、其他寬度是右側抽屜；點背景、Esc 或返回鍵關閉
+// 面板會蓋住頁面右上角的編輯按鈕，所以有可編輯內容的面板，標題列也放一顆（同一個狀態）
+const ED_KINDS=new Set(['prep','notes','budget']);
+// 切換後按鈕列會撐開或收起內容：記住正在看的那一列，切換後留在原來的高度
+async function sheetEdit(){const top=()=>$('#ps .psh').getBoundingClientRect().bottom,rows=()=>[...document.querySelectorAll('#ps [data-check]')].filter(x=>x.offsetParent);const a=rows().find(x=>x.getBoundingClientRect().top>=top()),y=a&&a.getBoundingClientRect().top;
+ await toggleEdit();const d=$('#ps');if(!d||!d.open)return;if(a){const b=rows().find(x=>x.dataset.check===a.dataset.check),pp=d.querySelector('#pp');if(b&&pp&&pp.scrollTop>0)pp.scrollTop+=b.getBoundingClientRect().top-y}const e=d.querySelector('.psed');if(e)e.focus({preventScroll:true})}
 function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(S.day||!SHEET){closeSheet(false,true);return}
  if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;d.dataset.kind=SHEET.kind;
- d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${SHEET.body}`;placeToast();if(SHEET.kind==='hist')loadHistory()}
+ d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;placeToast();if(SHEET.kind==='hist')loadHistory()}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
  d.showModal();renderPanel();const pp=$('#pp');if(pp)pp.scrollTop=0;
  if(push)history.pushState({...(history.state||{}),ps:1},'')}
@@ -1032,7 +1037,7 @@ async function restore(h){await writeApi({action:'undo',history_id:h.id});raw=aw
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
  const lb=e.target.closest('[data-lang]');if(lb){setLang(lb.dataset.lang);return}
- const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-lock],[data-psclose],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
+ const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-lock],[data-psclose],[data-psedit],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
  if(!e.target.closest('.search,.msearch,#msBtn'))$$('.results').forEach(r=>r.classList.remove('show'));
  if(!e.target.closest('.dpick'))setDayMenu(false);else if(e.target.closest('#dmenu a'))setDayMenu(false);
  if(!t)return;const ds=t.dataset;
@@ -1046,6 +1051,7 @@ document.addEventListener('click',e=>{
  if(ds.lock){lockAction(ds.lock);return}
  if(ds.psheet){S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
+ if(ds.psedit!==undefined){sheetEdit();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
  if(ds.scrollto==='prepList'){S.ptab=S.sheet='prep';openSheet();return}
  if(ds.scrollto){scrollInList(document.getElementById(ds.scrollto),'start');return}
@@ -1092,7 +1098,7 @@ $('#togglePanel').onclick=()=>{S.panel=!S.panel;renderChrome();if(map)setTimeout
 $('#mlabel').onclick=()=>setDayMenu($('#dmenu').hidden);
 $('#mprev').onclick=()=>{setDayMenu(false);if(S.day===0)return;location.hash=S.day===1?'prep':'d'+(S.day-1)};$('#mnext').onclick=()=>{setDayMenu(false);if(S.day===N())return;location.hash='d'+(S.day+1)};
 $('#mapbtn').onclick=()=>goSnap('peek');
-async function toggleEdit(){if(!S.edit){if(!guard())return;if(!(await unlock()))return}S.edit=!S.edit;lsSet('bali-edit',S.edit?'1':'0');renderChrome();renderPanel();drawMap();toast(S.edit?$t('編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動'):$t('已離開編輯模式'))}
+async function toggleEdit(){if(!S.edit){if(!guard())return;if(!(await unlock()))return}S.edit=!S.edit;lsSet('bali-edit',S.edit?'1':'0');renderChrome();renderPanel();drawMap();const d=$('#ps');if(!d||!d.open)toast(S.edit?$t('編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動'):$t('已離開編輯模式'))}
 $('#editT').onclick=toggleEdit;$('#editM').onclick=toggleEdit;
 // 相簿：當天所有照片，從點的那張開始；手機左右滑、電腦方向鍵或箭頭切換
 const LB={list:[],i:0};
@@ -1115,13 +1121,13 @@ addEventListener('hashchange',()=>{closeSheet(true,true);route()});
 addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
- d.addEventListener('click',e=>{if(e.target===d&&(!sideL()||e.clientX<d.getBoundingClientRect().left))closeSheet()});
+ d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(sideL()?e.clientX<b.left:e.clientY<b.top)closeSheet()});
  // 往下拖關閉：標題列隨時可拖；內容捲到最上面時往下拉也可以
  let y0=0,t0=0,dy=0,on=false,moved=false;
  const start=y=>{if(layout!=='phone')return;y0=y;t0=performance.now();dy=0;on=true;moved=false;d.style.transition='none'};
  const move=y=>{if(!on)return false;dy=Math.max(0,y-y0);if(dy>6)moved=true;d.style.transform=dy?`translateY(${dy}px)`:'';return dy>0};
  const stop=()=>{if(!on)return;on=false;const v=dy/Math.max(1,performance.now()-t0);if(dy>120||(dy>40&&v>.6)){closeSheet()}else{d.style.transition='transform .22s cubic-bezier(.2,.8,.2,1)';d.style.transform=''}};
- d.addEventListener('pointerdown',e=>{if(e.pointerType==='touch'&&!e.target.closest('.psh'))return;if(!e.target.closest('.psh'))return;if(layout!=='phone')return;start(e.clientY);d.setPointerCapture(e.pointerId)});
+ d.addEventListener('pointerdown',e=>{if(!e.target.closest('.psh')||e.target.closest('button'))return;if(layout!=='phone')return;start(e.clientY);d.setPointerCapture(e.pointerId)});
  d.addEventListener('pointermove',e=>{if(on&&e.target.closest&&d.hasPointerCapture(e.pointerId))move(e.clientY)});
  d.addEventListener('pointerup',stop);d.addEventListener('pointercancel',stop);
  d.addEventListener('click',e=>{if(moved){e.stopPropagation();e.preventDefault();moved=false}},true);

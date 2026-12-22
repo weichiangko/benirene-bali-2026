@@ -5,7 +5,7 @@
   var UI = { en: {
     // 共用
     '、': ', ', '；': '; ', '｜': ' | ', '約': 'around', '約 ': '≈ ', ' 的': '’s ', '{0}／{1}': '{0} / {1}',
-    '編輯': 'Edit', '✎ 編輯': '✎ Edit', '刪除': 'Delete', '取消': 'Cancel', '儲存': 'Save', '關閉': 'Close', '還原': 'Restore', '復原': 'Undo', '清除': 'Clear', '修改': 'edit', '確認': 'Confirm', '連結': 'Link', '圖片': 'Image', '憑證': 'Voucher', '載入中…': 'Loading…', '連不上行程資料，正在重試…': 'Can’t reach the trip data. Retrying…', '再試一次': 'Try again', '展開後載入…': 'Loads when opened…',
+    '編輯': 'Edit', '完成': 'Done', '✎ 編輯': '✎ Edit', '刪除': 'Delete', '取消': 'Cancel', '儲存': 'Save', '關閉': 'Close', '還原': 'Restore', '復原': 'Undo', '清除': 'Clear', '修改': 'edit', '確認': 'Confirm', '連結': 'Link', '圖片': 'Image', '憑證': 'Voucher', '載入中…': 'Loading…', '連不上行程資料，正在重試…': 'Can’t reach the trip data. Retrying…', '再試一次': 'Try again', '展開後載入…': 'Loads when opened…',
     '「{0}」的 {1} 個子項目': '{1} sub-items in “{0}”', '＋ 子項目': '＋ Sub-item', '新增子項目': 'Add a sub-item', '（連同 {0} 個子項目）': '(and its {0} sub-items)',
     '一行一項，開頭寫「- 」；前面多空兩格就是上一行的子項，網站會排成可收合的分組': 'One item per line, starting with “- ”. Add two spaces in front to make it a sub-item of the line above; the site shows it as a collapsible group.',
     // 骨架

@@ -907,7 +907,7 @@ svg{flex-shrink:0}
 .cktog:focus-visible{outline:2px solid var(--green);outline-offset:2px}
 .checkw.open>.ckhead>.cktog .ncaret{transform:rotate(90deg)}
 .ckpg.ok{color:var(--green)}
-.cksub{display:flex;flex-direction:column;padding:0 14px 8px 46px}
+.cksub{display:flex;flex-direction:column;padding:0 14px 8px 47px}
 .cksub[hidden]{display:none!important}
 .check.sub,.ppanel .check.sub{padding:9px 0;gap:10px;border:0;border-radius:0;background:none}
 .cksub>.checkw{border-top:1px solid var(--line)}
@@ -917,7 +917,6 @@ svg{flex-shrink:0}
 .ckc>.cksub{padding:0 0 4px 28px}
 html.editing .ppanel .checkw.ckc{background:none;border-radius:0}
 html.editing .ppanel .checkw.ckc .check{padding-bottom:6px}
-html.editing .ppanel .ckc>.ebar{padding:0 0 8px 28px}
 .check.done strong{text-decoration:line-through;color:var(--muted)}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
 .sec h2{margin:0;font-family:var(--serif);font-size:var(--fs-heading,22px);font-weight:500}
@@ -1361,6 +1360,14 @@ dialog#ps.closing::backdrop{opacity:0}
 .pshr h2{margin:0;font-family:var(--sans);font-size:17px;font-weight:600;line-height:1.3;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pshr h2 small{margin-left:10px;font-size:14px;font-weight:600;color:var(--brown);font-variant-numeric:tabular-nums}
 .psx{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:var(--bg);color:var(--ink);display:grid;place-items:center;cursor:pointer}
+.psed{flex:none;order:1;display:inline-flex;align-items:center;gap:6px;height:36px;padding:0 14px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer;white-space:nowrap}
+.psed.on{background:var(--green);border-color:var(--green);color:var(--paper)}
+.psed:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.pshr h2{flex:1}
+.pshr .psx{order:2}
+html:not(.phone) .pshr .psx{order:0}
+html:not(.phone) .pshr h2{flex:0 1 auto}
+html:not(.phone) .psed{order:-1;margin-left:auto;height:40px}
 .psx:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 dialog#ps .ppanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:16px 16px calc(28px + env(safe-area-inset-bottom))}
 .pent.act .pet b{color:var(--green)}
@@ -1547,9 +1554,11 @@ html.touch .ebtn{height:36px;font-size:var(--fs-button,13px)}html.touch .ebtn.ic
 .checkw .ebar{padding:6px 2px 4px}
 html.editing .ppanel .checkw{background:var(--bg);border-radius:16px}
 html.editing .ppanel .checkw .check{background:transparent;padding-bottom:8px}
-html.editing .ppanel .checkw .ebar{padding:0 14px 12px 46px}
+html.editing .ppanel .checkw>.ebar{padding:0 14px 12px 47px}
+html.editing .ppanel .checkw.ckc>.ebar{padding:0 0 8px 28px}
 html.tab .row.tr .ebar{padding:4px 0 6px}
 .dc .ebar{padding:8px 0 0}
+.ebar.nbar{padding:0 15px 8px}
 dialog#ed{border:0;padding:0;border-radius:20px;background:var(--paper);color:var(--ink);width:min(640px,calc(100vw - 32px));max-height:min(88vh,900px);box-shadow:0 20px 60px rgba(0,0,0,.35)}
 dialog#ed::backdrop{background:color-mix(in srgb,var(--green-d) 55%,transparent)}
 .edw{display:flex;flex-direction:column;max-height:min(88vh,900px);margin:0}
