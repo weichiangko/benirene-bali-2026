@@ -62,7 +62,7 @@ async function getItinerary({ day } = {}) {
   return {
     site: SITE,
     days: all.days.map(d => ({ day: d.number, date: d.date, title: d.title, area: d.area, summary: d.note, items: d.items.map(itemBrief) })),
-    checklist: all.checks.map(c => ({ id: c.id, title: c.title, detail: c.detail, done: c.done, ...((c.files || []).length ? { files: fileList(c.files) } : {}) })),
+    checklist: CK.tree(all.checks).map(function out(c) { return { id: c.id, title: c.title, detail: c.detail, done: c.done, ...(c.kids.length ? { progress: CK.progress(c), sub_items: c.kids.map(out) } : {}), ...((c.files || []).length ? { files: fileList(c.files) } : {}) }; }),
     note_sections: all.notes.map(n => ({ id: n.id, title: n.title })),
   };
 }
@@ -186,20 +186,62 @@ async function deleteDay({ day }) {
   await rest(`days?id=eq.${d.id}`, { method: 'DELETE' });
   return { deleted_day: day, title: d.title, removed_items: d.items.length, undo: '用 get_history 找到這天與各項目的刪除紀錄，用 undo_change 逐筆還原（先還原日程，再還原項目）' };
 }
-async function checklistAdd({ title, detail, translations }) {
+/* ---------- 階層式待辦：子待辦的 id 是「大項 id~自己的代號」，所以不用改資料表；可以再往下分層 ----------
+   有子待辦的大項：完成與否由子待辦決定（全部完成才算完成），網站與 get_itinerary 都照這個規則顯示。 */
+const CK = {
+  parent: id => { const s = String(id); const i = s.lastIndexOf('~'); return i > 0 ? s.slice(0, i) : null; },
+  // 依 id 排成樹；找不到大項的子待辦當成一般待辦
+  tree(rows) {
+    const by = new Map(rows.map(r => [String(r.id), { ...r, kids: [] }])), top = [];
+    for (const n of [...by.values()].sort((a, b) => a.position - b.position || String(a.id).localeCompare(String(b.id)))) { const p = by.get(CK.parent(n.id) || ''); (p ? p.kids : top).push(n); }
+    const fix = n => { n.kids.forEach(fix); if (n.kids.length) n.done = n.kids.every(k => k.done); return n; };
+    return top.map(fix);
+  },
+  leaves: n => n.kids.length ? n.kids.flatMap(CK.leaves) : [n],
+  progress: n => { const l = CK.leaves(n); return `${l.filter(x => x.done).length}/${l.length}`; },
+  under: (rows, id) => rows.filter(r => String(r.id).startsWith(String(id) + '~')),
+};
+// 勾選或取消：子待辦跟著改；往上重算每一層大項（子待辦全部完成才算完成）
+async function setDone(id, done) {
+  const { checks } = await loadAll(), map = new Map(checks.map(r => [String(r.id), { ...r }]));
+  // done 是 null：只重算 id 的上層（例如刪掉一個子待辦之後）
+  const want = new Map(done == null ? [] : [[String(id), done], ...CK.under(checks, id).map(r => [String(r.id), done])]);
+  for (const [k, v] of want) map.get(k).done = v;
+  for (let p = CK.parent(id); p && map.has(p); p = CK.parent(p)) { const kids = [...map.values()].filter(r => CK.parent(r.id) === p); const v = kids.every(r => r.done); if (map.get(p).done !== v) want.set(p, v); map.get(p).done = v; }
+  const changed = [...want].filter(([k, v]) => checks.find(r => String(r.id) === k).done !== v);
+  await Promise.all(changed.map(([k, v]) => rest(`checks?id=eq.${enc(k)}`, { method: 'PATCH', body: { done: v } })));
+  return changed.length;
+}
+async function checklistAdd({ title, detail, parent_id, translations }) {
   const { checks } = await loadAll();
-  const position = checks.length ? Math.max(...checks.map(c => c.position)) + 10 : 0;
-  const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { position, title: String(title).trim(), detail: String(detail || '').trim() }, null, translations), prefer: 'return=representation' }));
-  return { added: { id: r.id, title: r.title } };
+  let id;
+  if (parent_id) {
+    if (!checks.some(c => String(c.id) === String(parent_id))) throw new Error(`找不到大項待辦 ${parent_id}（用 get_itinerary 的 checklist 取得 id）`);
+    id = `${parent_id}~c-${require('crypto').randomBytes(5).toString('hex')}`;
+  }
+  const sibs = parent_id ? checks.filter(c => CK.parent(c.id) === String(parent_id)) : checks.filter(c => !CK.parent(c.id));
+  const position = sibs.length ? Math.max(...sibs.map(c => c.position)) + 10 : 0;
+  const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { ...(id ? { id } : {}), position, title: String(title).trim(), detail: String(detail || '').trim() }, null, translations), prefer: 'return=representation' }));
+  if (parent_id) await setDone(r.id, false); // 新的子待辦還沒完成：大項跟著變成未完成
+  return { added: { id: r.id, title: r.title, ...(parent_id ? { parent_id: String(parent_id) } : {}) } };
 }
 async function checklistUpdate(args) {
   const p = {};
   for (const k of ['title', 'detail']) if (args[k] !== undefined) p[k] = String(args[k]).trim();
-  if (args.done !== undefined) p.done = !!args.done;
   const cur = one(await rest(`checks?id=eq.${enc(args.check_id)}`));
   if (!cur) throw new Error(`找不到待辦 ${args.check_id}`);
-  const r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, args.translations), prefer: 'return=representation' }));
-  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done } };
+  let r = cur;
+  if (Object.keys(p).length || args.translations !== undefined) r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, args.translations), prefer: 'return=representation' }));
+  let cascaded = 0;
+  if (args.done !== undefined) { cascaded = await setDone(cur.id, !!args.done); r = { ...r, done: !!args.done }; }
+  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done }, ...(cascaded > 1 ? { also_updated: cascaded - 1, note: '子待辦與大項的完成狀態已一起更新' } : {}) };
+}
+async function checklistDelete({ check_id }) {
+  const { checks } = await loadAll(), kids = CK.under(checks, check_id);
+  const out = await deleteRow('checks', check_id, '待辦');
+  for (const k of kids.sort((a, b) => String(b.id).length - String(a.id).length)) await rest(`checks?id=eq.${enc(k.id)}`, { method: 'DELETE' });
+  const p = CK.parent(check_id); if (p && checks.some(c => String(c.id) === p)) { const left = checks.filter(c => CK.parent(c.id) === p && String(c.id) !== String(check_id)); if (left.length) await setDone(left[0].id, null); }
+  return kids.length ? { ...out, deleted_sub_items: kids.length, undo: '大項與子待辦是分開的紀錄：用 get_history 找到每一筆刪除，先還原大項再還原子待辦' } : out;
 }
 async function getNote({ note_id }) {
   const r = one(await rest(`notes?id=eq.${enc(note_id)}`));
@@ -324,7 +366,7 @@ async function undoChange({ history_id }) {
 module.exports = {
   rest, SITE, tripCenter, getItinerary, getItem, search, addPlace, updateItem, moveItem, updateDay, addDay, deleteDay,
   deleteItem: ({ item_id }) => deleteRow('items', item_id, '項目'),
-  checklistAdd, checklistUpdate, checklistDelete: ({ check_id }) => deleteRow('checks', check_id, '待辦'),
+  checklistAdd, checklistUpdate, checklistDelete,
   getNote, saveNote, deleteNote: ({ note_id }) => deleteRow('notes', note_id, '說明區塊'),
   getHistory, undoChange, addPhoto, updatePhoto, removePhoto, attachFile, updateFile, removeFile, fileList,
 };

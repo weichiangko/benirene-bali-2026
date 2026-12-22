@@ -897,6 +897,27 @@ svg{flex-shrink:0}
 .nsub[hidden]{display:none!important}
 .info.nnote{padding:0;border:0;background:none;box-shadow:none}
 @media (prefers-reduced-motion:reduce){.ncaret{transition:none}}
+/* 階層式待辦：有子待辦的大項整張是一張卡，右上角是進度＋收合按鈕；子待辦是卡片裡的一列列勾選框 */
+.ppanel .checkw.ckp:not(.ckc){background:var(--bg);border-radius:16px}
+.ppanel .ckp:not(.ckc)>.ckhead>.check,.ckp:not(.ckc)>.ckhead>.check{background:none;border-color:transparent}
+.ckhead{display:flex;align-items:flex-start}
+.ckhead>.check{flex:1;min-width:0}
+.cktog{flex-shrink:0;display:inline-flex;align-items:center;gap:4px;margin:12px 12px 0 4px;padding:3px 6px 3px 9px;min-height:28px;border:1px solid var(--line);border-radius:999px;background:var(--paper);color:var(--muted);font:inherit;font-size:var(--fs-label,12px);font-weight:600;font-variant-numeric:tabular-nums;cursor:pointer}
+.cktog:hover{color:var(--ink);border-color:var(--muted)}
+.cktog:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+.checkw.open>.ckhead>.cktog .ncaret{transform:rotate(90deg)}
+.ckpg.ok{color:var(--green)}
+.cksub{display:flex;flex-direction:column;padding:0 14px 8px 46px}
+.cksub[hidden]{display:none!important}
+.check.sub,.ppanel .check.sub{padding:9px 0;gap:10px;border:0;border-radius:0;background:none}
+.cksub>.checkw{border-top:1px solid var(--line)}
+.check.sub input{width:18px;height:18px}
+.check.sub strong{font-size:var(--fs-body,14px);font-weight:500}
+.ckc>.ckhead>.cktog{margin:6px 0 0 4px}
+.ckc>.cksub{padding:0 0 4px 28px}
+html.editing .ppanel .checkw.ckc{background:none;border-radius:0}
+html.editing .ppanel .checkw.ckc .check{padding-bottom:6px}
+html.editing .ppanel .ckc>.ebar{padding:0 0 8px 28px}
 .check.done strong{text-decoration:line-through;color:var(--muted)}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
 .sec h2{margin:0;font-family:var(--serif);font-size:var(--fs-heading,22px);font-weight:500}

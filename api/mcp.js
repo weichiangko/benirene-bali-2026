@@ -19,6 +19,7 @@ const THEMES = require('../dist/themes.js');
 const str = d => ({ type: 'string', description: d });
 const NEST_STYLE = '可以寫成巢狀清單：子項的「- 」前面多空兩格（每深一層再多兩格），網站會把有子項的那行排成可收合的分組（預設收合、旁邊顯示子項數量），適合隨身物品、採買清單這種很長的清單。例如「- 證件與錢\n  - 護照\n  - 信用卡\n- 藥品\n  - 暈船藥」。';
 const ARR_NEST = ' 巢狀清單：子項是單獨一個字串、前面多空兩格，例如 ["- 必點", "  - 髒鴨飯", "  - 烤乳豬"]，網站會把「必點」排成可收合的分組。';
+const SUB_CHECK = '階層式待辦：給 parent_id 就是那個待辦底下的子待辦（子待辦也可以再當大項往下分層）。每個子待辦都有自己的勾選框；有子待辦的大項在網站上可以收合、顯示進度（例如 3/7），子待辦全部完成大項就自動完成，取消任何一個大項就變回未完成。隨身物品、採買清單這種「要一項一項勾」的清單用子待辦；只是補充說明、不用勾的才寫在 detail 的巢狀條列。';
 const LINK_STYLE = '用 [名稱](https://…) 寫連結。句中連結與正文同字級、不撐行高；要顯示藥丸按鈕，就把連結放在沒有其他文字的獨立一行（陣列欄位可用單獨一個字串）。';
 const ITEM_PROPS = {
   time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序'),
@@ -135,9 +136,9 @@ const TOOLS = [
   ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ ...tr('days', ['map_note']), day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
   ['add_day', '在行程最後新增一天。', obj({ ...tr('days', ['map_note']), date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
   ['delete_day', '刪除整天與其所有項目。破壞性操作，執行前請先向使用者確認。', obj({ day: dayN }, ['day']), T.deleteDay],
-  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE) }, ['title']), T.checklistAdd],
-  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
-  ['delete_checklist_item', '刪除行前待辦。', obj({ check_id: str('待辦 id') }, ['check_id']), T.checklistDelete],
+  ['add_checklist_item', '新增行前待辦（或某個待辦底下的子待辦）。' + SUB_CHECK + ' 標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), parent_id: str('大項待辦的 id：給了就新增成它底下的子待辦（例如隨身物品清單的「護照」）。子待辦標題不用寫日期，會跟著大項歸到同一天。'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE) }, ['title']), T.checklistAdd],
+  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。勾選有子待辦的大項會把底下全部一起勾選或取消；勾選子待辦時網站會自動重算大項。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
+  ['delete_checklist_item', '刪除行前待辦；大項底下的子待辦會一起刪除。', obj({ check_id: str('待辦 id') }, ['check_id']), T.checklistDelete],
   ['get_note_section', '讀取行前說明區塊（例如簽證與入境）的內容。', obj({ note_id: str('區塊 id') }, ['note_id']), T.getNote, true],
   ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。以「- 」開頭的段落會排成清單（不會被當成步驟標題）；子項段落前面多空兩格，就是可收合的巢狀清單。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
@@ -199,7 +200,7 @@ const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' '
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
 **修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條、新增景點必須補上照片（附授權）、訂位、必點、雨備與旅費，完成前照手冊的檢查清單自我檢查。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
-網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
+網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item（要一項一項勾的清單用 add_checklist_item 的 parent_id 建子待辦，大項會自動收合並顯示進度），說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 **網站有多種語言（目前中文與英文），一定要一起更新**：任何含中文的文字，都要在同一次呼叫用 translations 附上譯文，例如 {"en": {"title": "…"}}；缺少時工具會拒絕儲存並列出要翻的欄位。讀取或修改的結果出現 translations_pending 時，用 get_translation_tasks 與 save_translations 補齊。使用者用哪種語言提問，中文內容仍寫在一般參數、英文寫在 translations。
 **找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 get_translation_tasks、save_translations，或修改工具沒有 translations 參數時，先不要改中文，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。
