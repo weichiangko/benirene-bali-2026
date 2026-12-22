@@ -879,6 +879,24 @@ svg{flex-shrink:0}
 .check small{display:block;white-space:pre-line;overflow-wrap:anywhere;font-size:var(--fs-body,13px);color:var(--muted);line-height:1.5;margin-top:2px}
 .checklist-bullets{display:block;padding-inline-start:1.2em}
 .checklist-bullets>[role="listitem"]{display:list-item;list-style:disc outside}
+/* 巢狀清單：有子項的那行把圓點換成可收合的箭頭，箭頭佔原本圓點的位置，文字跟同一層對齊 */
+.info ul{--nind:1.15em}.checklist-bullets{--nind:1.2em}.nul{--nind:18px}
+.checklist-bullets>[role="listitem"].nk,li.nk{list-style:none}
+.nrow{display:flex;align-items:baseline;gap:6px;margin-inline-start:calc(-1 * var(--nind));cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:normal}
+.ntog{flex:0 0 var(--nind);width:var(--nind);align-self:stretch;display:flex;align-items:flex-start;justify-content:center;padding:.38em 0 0;margin:0;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:6px}
+.ntog:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.ncaret{display:block;transition:transform .16s ease}
+.nk.open>.nrow .ncaret{transform:rotate(90deg)}
+.ntx{min-width:0;font-weight:600;color:var(--ink)}
+.nrow:hover .ntog,.nrow:hover .ntx{color:var(--green)}
+.ncnt{flex-shrink:0;align-self:center;min-width:1.7em;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:var(--fs-label,12px);font-weight:600;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums}
+.nk.open>.nrow .ncnt{opacity:.7}
+.nsub{margin:2px 0 4px;padding-inline-start:var(--nind)}
+.info ul.nsub{margin:2px 0 4px}
+.nul.nsub{margin-top:4px;padding-left:var(--nind)}
+.nsub[hidden]{display:none!important}
+.info.nnote{padding:0;border:0;background:none;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.ncaret{transition:none}}
 .check.done strong{text-decoration:line-through;color:var(--muted)}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
 .sec h2{margin:0;font-family:var(--serif);font-size:var(--fs-heading,22px);font-weight:500}
@@ -1381,36 +1399,6 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .ppanel .pgb .checkw{margin:0}
 .pgl{display:flex;flex-direction:column;gap:8px}
 .pgk{font-size:var(--fs-label,11.5px);font-weight:600;letter-spacing:.16em;color:var(--brown)}
-/* 桌機：長待辦在清單裡只留標題與一行摘要 */
-.ppanel .checkw.long{background:var(--bg);border-radius:16px}
-.ppanel .checkw.long .check{background:none;padding-bottom:0}
-.ckmore{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:16px;min-height:40px;margin:0 6px 6px 38px;padding:4px 8px;border-radius:10px;cursor:pointer;font-size:var(--fs-body,13px);line-height:1.5;color:var(--muted);transition:background .15s}
-.ckmore:hover{background:var(--soft)}
-.ckmore:focus-visible{outline:2px solid var(--gold);outline-offset:0}
-.cks{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cka{flex:none;font-size:var(--fs-button,14px);font-weight:600;color:var(--green)}
-.checkw.long>.files{margin:0 14px 14px 46px}
-/* 右側抽屜 */
-dialog#ckd{position:fixed;inset:0 0 0 auto;margin:0;width:min(480px,100vw);max-width:none;height:100vh;height:100dvh;max-height:none;border:0;padding:0;border-radius:24px 0 0 24px;background:var(--paper);color:var(--ink);box-shadow:-12px 0 40px rgba(0,0,0,.18);overflow:hidden}
-dialog#ckd[open]{display:flex;flex-direction:column;animation:ckIn .28s cubic-bezier(.2,.8,.2,1)}
-dialog#ckd::backdrop{background:color-mix(in srgb,var(--shade) 40%,transparent);animation:psFade .24s;transition:opacity .2s}
-dialog#ckd.closing{transform:translateX(100%);transition:transform .2s cubic-bezier(.4,0,1,1)}
-dialog#ckd.closing::backdrop{opacity:0}
-@keyframes ckIn{from{transform:translateX(100%)}}
-.ckdh{flex:none;display:flex;align-items:flex-start;justify-content:space-between;gap:16px;padding:24px 24px 16px 28px;border-bottom:1px solid var(--line)}
-.ckdh small{display:block;font-size:var(--fs-label,12px);font-weight:600;color:var(--brown)}
-.ckdh h2{margin:4px 0 0;font-family:var(--sans);font-size:20px;font-weight:600;line-height:1.4;text-wrap:pretty}
-.ckdb{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:12px 28px 28px;outline:none}
-.ckdb:focus-visible{box-shadow:inset 0 0 0 2px var(--gold)}
-.ckdt{white-space:pre-line;overflow-wrap:anywhere;font-size:max(15px,var(--fs-body,15px));line-height:1.6}
-.ckdt .checklist-bullets{padding:0;white-space:normal}
-.ckdt .checklist-bullets>[role="listitem"]{display:block;padding:9px 0;border-bottom:1px solid var(--line)}
-.ckdt .checklist-bullets>[role="listitem"]:last-child{border-bottom:0}
-.ckdb .files{margin-top:16px}
-.ckdf{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 24px 12px 28px;border-top:1px solid var(--line)}
-.ckdone{display:flex;align-items:center;gap:12px;min-height:44px;font-size:var(--fs-button,15px);font-weight:600;cursor:pointer}
-.ckdone input{width:20px;height:20px;margin:0;accent-color:var(--green)}
-@media (prefers-reduced-motion:reduce){dialog#ckd[open],dialog#ckd::backdrop{animation:none}}
 /* 日期跳轉列：黏在面板頂端，點了在面板內捲到那一天 */
 .pjump{position:sticky;top:-24px;z-index:3;flex:none;display:flex;gap:6px;margin:-8px -24px 0;padding:10px 24px;background:color-mix(in srgb,var(--paper) 92%,transparent);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-bottom:1px solid var(--line);overflow-x:auto;scrollbar-width:none}
 .pjump::-webkit-scrollbar{display:none}
@@ -1764,7 +1752,6 @@ svg [fill="#223c35"]{fill:var(--ink)}
 <div class="lbf"><div><small id="lbI"></small><h3 id="lbT"></h3><p id="lbC"></p></div><a id="lbS" class="chip" target="_blank" rel="noopener noreferrer">照片來源 ↗</a></div>
 </dialog>
 <dialog id="ps" class="psheet" aria-labelledby="psT"></dialog>
-<dialog id="ckd" aria-labelledby="ckdT"></dialog>
 <dialog id="ed" aria-labelledby="edT">
 <form method="dialog" class="edw" novalidate>
 <header class="edh"><h2 id="edT">編輯</h2><button type="button" class="lbx edx" id="edCancel" aria-label="關閉，不儲存">×</button></header>
