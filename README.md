@@ -29,6 +29,10 @@ https://benirene-bali-2026.vercel.app
 - 內容的翻譯存在各資料表的 `i18n` 欄位，用原文的指紋對應，所以不會顯示過期的翻譯。介面文字在 `dist/i18n-ui.js`，改完跑 `npm run check:i18n`。
 - 新增語言：在 `dist/i18n.js` 的 `LANGS`、`GLOSS` 與 `dist/i18n-ui.js` 各加一份，再用 `update_trip` 的 `languages` 打開。
 
+## 深色模式
+
+跟著手機或電腦的系統設定自動切換。深色配色由 `dist/themes.js` 的 `dark()` 從目前主題推算（保留色相、檢查對比），換主題不用另外設定；地圖沿用同一份圖磚，離線也能用。
+
 ## 部署
 
 ```bash

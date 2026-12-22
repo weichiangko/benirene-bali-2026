@@ -5,7 +5,7 @@
   var UI = { en: {
     // 共用
     '、': ', ', '；': '; ', '｜': ' | ', '約': 'around', '約 ': '≈ ', ' 的': '’s ', '{0}／{1}': '{0} / {1}',
-    '編輯': 'Edit', '✎ 編輯': '✎ Edit', '刪除': 'Delete', '取消': 'Cancel', '儲存': 'Save', '關閉': 'Close', '還原': 'Restore', '復原': 'Undo', '清除': 'Clear', '修改': 'edit', '確認': 'Confirm', '連結': 'Link', '圖片': 'Image', '憑證': 'Voucher', '載入中…': 'Loading…', '展開後載入…': 'Loads when opened…',
+    '編輯': 'Edit', '✎ 編輯': '✎ Edit', '刪除': 'Delete', '取消': 'Cancel', '儲存': 'Save', '關閉': 'Close', '還原': 'Restore', '復原': 'Undo', '清除': 'Clear', '修改': 'edit', '確認': 'Confirm', '連結': 'Link', '圖片': 'Image', '憑證': 'Voucher', '載入中…': 'Loading…', '連不上行程資料，正在重試…': 'Can’t reach the trip data. Retrying…', '再試一次': 'Try again', '展開後載入…': 'Loads when opened…',
     // 骨架
     '旅行行程': 'Travel itinerary', '往前捲動日期': 'Scroll days back', '往後捲動日期': 'Scroll days forward', '每日行程': 'Days', '搜尋行程': 'Search the itinerary', '搜尋餐廳、景點…': 'Search food, places…', '搜尋結果': 'Search results', '當日行程': 'Day plan', '行程地圖': 'Itinerary map', '收合行程清單': 'Collapse the list', '展開行程清單': 'Expand the list', '顯示行程清單': 'Show the list',
     '雨天': 'Rain plan', '雨天安排': 'Rain plan', '雨天安排 ☂': 'Rain plan ☂', '全程範圍': 'Fit route', '放大地圖': 'Zoom in', '縮小地圖': 'Zoom out', '前一天': 'Previous day', '後一天': 'Next day', '選擇日期': 'Choose a day', '編輯模式': 'Edit mode', '看地圖': 'Map', '照片': 'Photos', '相簿': 'Gallery', '關閉照片': 'Close photo', '上一張': 'Previous photo', '下一張': 'Next photo', '照片來源 ↗': 'Photo source ↗', '關閉，不儲存': 'Close without saving', '刪除這天': 'Delete this day', '點地圖上的位置來設定地點': 'Tap the map to set the location', '語言': 'Language',

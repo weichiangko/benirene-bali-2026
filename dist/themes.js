@@ -291,6 +291,47 @@
       .reduce(function (a, c, i) { return a + c * [0.2126, 0.7152, 0.0722][i]; }, 0);
   }
   function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  // 深色模式：從主題自己的顏色推算（保留色相，換成深底淺字），所以任何自訂主題都有深色版。
+  // 主題本來就是深色時不再轉換。
+  function hsl(hex) {
+    var h = hex.replace('#', ''); if (h.length === 3) h = h.replace(/./g, '$&$&');
+    var c = [0, 2, 4].map(function (i) { return parseInt(h.substr(i, 2), 16) / 255; }), mx = Math.max.apply(0, c), mn = Math.min.apply(0, c), d = mx - mn, l = (mx + mn) / 2, H = 0;
+    if (d) H = mx === c[0] ? ((c[1] - c[2]) / d + 6) % 6 : mx === c[1] ? (c[2] - c[0]) / d + 2 : (c[0] - c[1]) / d + 4;
+    return [H * 60, d ? d / (1 - Math.abs(2 * l - 1)) : 0, l];
+  }
+  function toHex(H, s, l) {
+    var a = s * Math.min(l, 1 - l);
+    return '#' + [0, 8, 4].map(function (n) { var k = (n + H / 30) % 12, v = l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return ('0' + Math.round(v * 255).toString(16)).slice(-2); }).join('');
+  }
+  function isDark(c) { return lum(c.background) < 0.18; }
+  function dark(c) {
+    if (isDark(c)) return c;
+    var p = hsl(c.primary), base = function (l, s) { return toHex(p[0], Math.min(p[1], s), l); };
+    var o = { background: base(0.07, 0.16), surface: base(0.115, 0.14), soft: base(0.175, 0.14), border: base(0.23, 0.12), map: base(0.09, 0.16), photo_bg: base(0.17, 0.12), dash: base(0.4, 0.1), handle: base(0.38, 0.08) };
+    // 前景色：從指定亮度開始往上調，直到在卡片與淡色底上都夠清楚
+    var fg = function (src, l, s, ratio, on) {
+      var x = hsl(src), hex; s = Math.min(x[1], s);
+      for (; l < 0.97; l += 0.01) { hex = toHex(x[0], s, l); if (on.every(function (b) { return contrast(hex, b) >= ratio; })) break; }
+      return hex;
+    };
+    var bgs = [o.background, o.surface, o.soft];
+    o.text = fg(c.background, 0.91, 0.18, 7, bgs);
+    o.muted = fg(c.muted, 0.66, 0.1, 4.5, bgs);
+    o.primary = fg(c.primary, 0.68, 0.36, 4.5, bgs);
+    o.primary_dark = fg(c.primary, 0.78, 0.36, 4.5, bgs);
+    o.accent = fg(c.accent, 0.62, 0.55, 4.5, bgs);
+    o.accent_dark = fg(c.accent_dark, 0.7, 0.5, 4.5, bgs);
+    o.selected = fg(c.selected, 0.62, 0.55, 3, bgs);
+    var w = hsl(c.warn); o.warn_bg = toHex(w[0], Math.min(w[1], 0.3), 0.17);
+    o.warn = fg(c.warn, 0.76, 0.55, 4.5, [o.warn_bg, o.surface]);
+    return o;
+  }
+  // 深色模式的地圖：沿用同一份圖磚（離線下載的也能用），街道圖反相成深色；衛星、海洋與深灰底圖只調暗
+  function darkMapFilter(m) {
+    var f = mapFilter(m); f = f === 'none' ? '' : f + ' ';
+    if (m.base === 'dark_gray') return f.trim() || 'none';
+    return f + (m.base === 'satellite' || m.base === 'ocean' ? 'brightness(72%)' : 'invert(1) hue-rotate(180deg) brightness(88%) contrast(86%)');
+  }
   function check(t) {
     var c = t.colors, w = [];
     [['text', 'background', 4.5], ['text', 'surface', 4.5], ['muted', 'surface', 4.5], ['surface', 'primary', 4.5, '按鈕文字（surface）在主色上'], ['accent_dark', 'surface', 4.5], ['accent', 'surface', 3], ['warn', 'warn_bg', 4.5]]
@@ -320,7 +361,7 @@
     var b = MAP_BASES[m.base] || MAP_BASES.street, u = function (l) { return ESRI + l + '/MapServer/tile/{z}/{y}/{x}'; };
     return { base: b.layers.map(u), labels: b.labels ? u(b.labels) : '', max: b.max };
   }
-  var api = { PRESETS: PRESETS, COLOR_KEYS: COLOR_KEYS, CSS_VAR: CSS_VAR, SIZE_KEYS: SIZE_KEYS, SIZE_VAR: SIZE_VAR, CJK_NOTE: CJK_NOTE, MAP_STYLES: MAP_STYLES, MAP_BASES: MAP_BASES, MAP_ADJUST: MAP_ADJUST, mapFilter: mapFilter, tileLayers: tileLayers, resolve: resolve, stack: stack, fontsUrl: fontsUrl, suggestFonts: suggestFonts, clean: clean, check: check, checkType: checkType, contrast: contrast };
+  var api = { PRESETS: PRESETS, COLOR_KEYS: COLOR_KEYS, CSS_VAR: CSS_VAR, SIZE_KEYS: SIZE_KEYS, SIZE_VAR: SIZE_VAR, CJK_NOTE: CJK_NOTE, MAP_STYLES: MAP_STYLES, MAP_BASES: MAP_BASES, MAP_ADJUST: MAP_ADJUST, mapFilter: mapFilter, darkMapFilter: darkMapFilter, dark: dark, isDark: isDark, tileLayers: tileLayers, resolve: resolve, stack: stack, fontsUrl: fontsUrl, suggestFonts: suggestFonts, clean: clean, check: check, checkType: checkType, contrast: contrast };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TRIP_THEMES = api;
 })(this);

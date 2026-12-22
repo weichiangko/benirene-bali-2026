@@ -52,7 +52,7 @@ const TABLES=['days','items','checks','notes','trip','expenses'];
 const OPTIONAL=new Set(['expenses']); // 舊資料庫還沒有這張表時當成空的
 let raw=null,data={days:[],extras:[],checks:[],expenses:[],trip:null},synced=null,online=navigator.onLine;
 // 沒有資料庫設定時的封面預設值（資料庫 trip 表為準）
-const DEFAULT_TRIP={id:'main',title:'峇里島跨年',subtitle:'8 天 7 夜 · 烏布森林、火山日出、佩尼達島與海邊跨年',travelers:'Ben & Irene',destination:'Bali, Indonesia',start_date:'2026-12-26',end_date:'2027-01-02',intro:'',cover_image:'img/87c7e2e1df829e99.webp',cover_caption:'Mount Batur 火山日出',cover_focus:'center 45%',prep_title:'行前資料與預訂清單',notes_enabled:true,notes_title:'入境與須知',prep_intro:'勾選和內容都會同步給所有看這個網站的人；店家是否接受預約，以實際確認信為準。',theme:{preset:'bali'}};
+const DEFAULT_TRIP={id:'main',title:'峇里島跨年',subtitle:'8 天 7 夜 · 烏布森林、火山日出、佩尼達島與海邊跨年',travelers:'Ben & Irene',destination:'Bali, Indonesia',start_date:'2026-12-26',end_date:'2027-01-02',intro:'',cover_image:CFG.url?'':'img/87c7e2e1df829e99.webp',cover_caption:CFG.url?'':'Mount Batur 火山日出',cover_focus:'center 45%',prep_title:'行前資料與預訂清單',notes_enabled:true,notes_title:'入境與須知',prep_intro:'勾選和內容都會同步給所有看這個網站的人；店家是否接受預約，以實際確認信為準。',theme:{preset:'bali'}};
 const lsGet=k=>{try{return localStorage.getItem(k)}catch(e){return null}},lsSet=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
 
 function splitTime(rawT){const t=plain(rawT).replace(/左 右/g,'左右').replace(/（\s+/g,'（').replace(/\s+（/g,'（');const m=t.match(/\d{1,2}:\d{2}/);if(!m)return{start:'',end:'',approx:false,ttext:t,range:t};let before=t.slice(0,m.index).trim(),after=t.slice(m.index+m[0].length).trim();const approx=/^(約|~)/.test(before);before=before.replace(/^(約|~)/,'').trim();after=after.replace(/^[-–→~]\s*/,'').trim();return{start:m[0],end:[before,after].filter(Boolean).join(' '),approx,ttext:'',range:t}}
@@ -84,14 +84,19 @@ const cv=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim(
 let themeKey='',curTheme=null;
 function applyTheme(th,redraw){const T=window.TRIP_THEMES;if(!T)return;const t=T.resolve(th),k=JSON.stringify(t);if(k===themeKey)return;themeKey=k;curTheme=t;
  const sizes=t.fonts.sizes||{},sizeCss=Object.entries(T.SIZE_VAR).filter(([key])=>sizes[key]!=null).map(([key,v])=>v+':'+sizes[key]+'px').join(';');
- const css='html:root{'+Object.entries(T.CSS_VAR).map(([c,v])=>v+':'+t.colors[c]).join(';')+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+(sizeCss?';'+sizeCss:'')+';--map-filter:'+T.mapFilter(t.map)+'}';
+ // 深色模式跟著系統：兩套顏色寫在同一份 CSS，下次打開也由 index.html 開頭先套用，不會先閃一下淺色
+ const dk=T.dark(t.colors),own=T.isDark(t.colors),vars=c=>Object.entries(T.CSS_VAR).map(([k,v])=>v+':'+c[k]).join(';');
+ const css='html:root{color-scheme:'+(own?'dark':'light')+';--hero-a:'+t.colors.primary+';--hero-b:'+t.colors.primary_dark+';--hero-c:'+t.colors.accent+';'+vars(t.colors)+';--serif:'+T.stack(t.fonts.display,t.fonts.display_kind)+';--sans:'+T.stack(t.fonts.body,t.fonts.body_kind)+(sizeCss?';'+sizeCss:'')+';--map-filter:'+T.mapFilter(t.map)+'}'+(own?'':'@media (prefers-color-scheme:dark){html:root{color-scheme:dark;'+vars(dk)+';--map-filter:'+T.darkMapFilter(t.map)+'}}');
  let st=document.getElementById('themeVars');if(!st){st=document.createElement('style');st.id='themeVars';document.head.appendChild(st)}st.textContent=css;
  const u=T.fontsUrl(t);let ln=document.getElementById('themeFonts');
  if(u){if(!ln){ln=document.createElement('link');ln.id='themeFonts';ln.rel='stylesheet';document.head.appendChild(ln)}if(ln.getAttribute('href')!==u)ln.setAttribute('href',u)}else if(ln)ln.remove();
- document.documentElement.dataset.map=t.map_style;const m=document.querySelector('meta[name=theme-color]');if(m)m.content=t.colors.map;
- if(!redraw)lsSet('trip-theme',JSON.stringify({css,u,map:t.map_style,tc:t.colors.map}));
+ document.documentElement.dataset.map=t.map_style;const m=$('#tcL'),md=$('#tcD');if(m)m.content=t.colors.map;if(md)md.content=dk.map;
+ if(!redraw)lsSet('trip-theme',JSON.stringify({css,u,map:t.map_style,tc:t.colors.map,td:dk.map}));
  setMapLayers();
  if(redraw&&map&&S._init)drawMap()}
+
+// 系統切換深淺色：版面由 CSS 直接換，地圖上的路線顏色要重畫
+matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>{if(map&&S._init)drawMap()});
 
 // 行程資料一律經過伺服器讀：網站打開「看網站也要密碼」時，沒輸入過密碼的裝置拿不到內容
 async function fetchRemote(){
@@ -99,10 +104,15 @@ async function fetchRemote(){
  if(r.status===401){const e=new Error($t('需要網站密碼'));e.locked=true;throw e}
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();TABLES.forEach(t=>{if(!Array.isArray(j[t]))j[t]=[]});return j}
-function cacheRaw(){lsSet(CACHE_KEY,JSON.stringify(raw))}
+// 存不下時（空間滿了）先拿掉可以重算的路線再存；還是不行就清掉，不要留著舊版，下次打開才不會先看到舊封面
+function cacheRaw(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(raw))}catch(e){try{localStorage.removeItem(CACHE_KEY);localStorage.setItem(CACHE_KEY,JSON.stringify({...raw,days:raw.days.map(d=>({...d,route_geometry:null,route_sig:''}))}))}catch(e2){}}}
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+// 先把封面照片載好再畫，畫面不會空一下（最多等 ms 毫秒）
+const coverOf=r=>((r&&r.trip&&r.trip[0])||{}).cover_image||'';
+function preCover(u,ms){if(!u)return;const i=new Image();i.src=u;return Promise.race([(i.decode?i.decode():Promise.resolve()).catch(()=>{}),wait(ms)])}
 let refT=null,refBusy=false;
 // quiet：定期檢查時用，內容沒變就不重畫（避免打斷正在看的畫面）
-function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,quiet);return}refBusy=true;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
+function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,quiet);return}refBusy=true;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
 // 有天的地點變了、路線還沒重算 → 請伺服器重算（結果會透過即時同步回來）
 let routeT=null,routeAt=0;
 function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
@@ -395,7 +405,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const cd=!ph?'':ph.k==='before'?`<div class="cd"><b>${ph.n}</b><small>${$t('天後出發')}</small></div>`:ph.k==='during'?`<a class="cd now" href="#d${Math.min(ph.n,N())}"><small>${$t('旅程進行中')}</small><b>DAY ${pad(ph.n)}</b></a>`:`<div class="cd"><small>${$t('旅程已結束')}</small><b>${$t('回憶')}</b></div>`;
  const pins=data.days.reduce((a,d)=>a+d.pins.length,0);
  const eats=data.days.reduce((a,d)=>a+d.items.filter(x=>/餐|咖啡|甜點/.test(plain(x.row.type))&&!/早餐|機上/.test(plain(x.row.type))).length,0);
- const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
+ const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" decoding="sync" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>${$t('✎ 編輯封面')}</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">${$t('早餐｜{0}',esc(d.breakfast))}</span>`:''}</span></a>`}).join('');
  const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:''}</div>`;
@@ -476,7 +486,10 @@ function pgSpy(){document.querySelectorAll('#pp').forEach(pp=>{const nav=pp.quer
  const upd=()=>{raf=0;const lim=pp.getBoundingClientRect().top+nav.offsetHeight+24;let cur=null;pp.querySelectorAll('.pg[data-pg]').forEach(g=>{if(g.getBoundingClientRect().top<=lim)cur=g.dataset.pg});if(pp.scrollTop+pp.clientHeight>=pp.scrollHeight-4){const all=pp.querySelectorAll('.pg[data-pg]');if(all.length)cur=all[all.length-1].dataset.pg}
   nav.querySelectorAll('button').forEach(b=>{const on=b.dataset.pgjump===cur;b.classList.toggle('cur',on);if(on)b.setAttribute('aria-current','true');else b.removeAttribute('aria-current')});const a=nav.querySelector('.cur');if(a&&(a.offsetLeft<nav.scrollLeft||a.offsetLeft+a.offsetWidth>nav.scrollLeft+nav.clientWidth))nav.scrollTo({left:a.offsetLeft-12})};
  pp.addEventListener('scroll',()=>{if(!raf)raf=requestAnimationFrame(upd)},{passive:true});upd()})}
-function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
+// 封面照片沒換就沿用原本的節點，只更新文字：重建會讓照片重新解碼，那一瞬間按鈕的毛玻璃會透出底色
+function keepHero(a){const b=$('#panel .hero');if(!a||!b)return;const ia=a.querySelector('.hero-img'),ib=b.querySelector('.hero-img');if(!ia||!ib||ia.getAttribute('src')!==ib.getAttribute('src')||a.getAttribute('style')!==b.getAttribute('style'))return;
+ const keep=n=>n.classList.contains('hero-img')||n.classList.contains('hero-shade');[...a.children].forEach(n=>{if(!keep(n))n.remove()});ia.alt=ib.alt;[...b.children].forEach(n=>{if(!keep(n))a.append(n)});a.classList.remove('anim');b.replaceWith(a)}
+function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
 function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d);if(sheetToTop()&&S.snap==='peek'&&!drag)applySnap(false)}
 function dayMenuHtml(){const days=data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dmn">${pad(d.idx)}</span><span class="dmt"><b>${esc(d.date)}</b><small>${esc(d.title)}</small></span></a>`).join('');return `<a href="#prep" ${S.day===0?'aria-current="page"':''}><span class="dmn">✦</span><span class="dmt"><b>${$t('封面・行前資料')}</b><small>${$t('{0} · 待辦與預訂',esc((data.trip||{}).title||$t('旅程總覽')))}</small></span></a><div class="dsep"></div>`+days}
 function setDayMenu(open){const menu=$('#dmenu'),btn=$('#mlabel');if(!menu||!btn)return;menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)closeSearch()}
@@ -576,8 +589,8 @@ function drawRoute(g){const feats=g.type==='FeatureCollection'?g.features:[{type
  feats.forEach(f=>{const m=(f.properties&&f.properties.mode)||'car',st=m in MODE_STYLE?MODE_STYLE[m]:MODE_STYLE.straight;
   // 路線要跟底圖道路分得開：白色光暈 → 深色描邊 → 強調色主線
   const R={lineJoin:'round',lineCap:'round',interactive:false};
-  if(!st){add(f,{...R,color:'#fff',weight:12},.9);add(f,{...R,color:cv('--brown'),weight:7.5},1);add(f,{...R,color:cv('--gold'),weight:4.5},1)}
-  else{add(f,{...R,color:'#fff',weight:st.weight+7},.85);add(f,{color:cv('--gold'),...st,weight:st.weight+1.5,lineCap:st.lineCap||'butt'},1,$t(MODE_NAME[m]))}})}
+  if(!st){add(f,{...R,color:cv('--paper'),weight:12},.9);add(f,{...R,color:cv('--brown'),weight:7.5},1);add(f,{...R,color:cv('--gold'),weight:4.5},1)}
+  else{add(f,{...R,color:cv('--paper'),weight:st.weight+7},.85);add(f,{color:cv('--gold'),...st,weight:st.weight+1.5,lineCap:st.lineCap||'butt'},1,$t(MODE_NAME[m]))}})}
 // 選到某站：亮它到下一站那段（最後一站亮抵達那段）；選到交通等沒有位置的項目：亮它所在的那段；沒選：整條都亮
 function activeLeg(d){if(!d||!S.sel||d.pins.length<2)return -1;const n=d.pins.length,p=d.pins.findIndex(x=>x.id===S.sel);
  if(p>=0)return p<n-1?p:p-1;
@@ -1113,20 +1126,31 @@ function startRealtime(){if(rtOn)return;rtOn=true;
  document.addEventListener('visibilitychange',poll);addEventListener('online',poll);setInterval(poll,60000)}
 function migrateLocalChecks(){const old=lsGet('bali-prep-v1');if(!old||lsGet('bali-prep-migrated'))return;let saved={};try{saved=JSON.parse(old)}catch(e){}
  const todo=raw.checks.filter(c=>saved[c.id]&&!c.done);lsSet('bali-prep-migrated','1');if(todo.length&&sb)Promise.all(todo.map(c=>writeApi({action:'update',table:'checks',id:c.id,patch:{done:true}},{quiet:true}))).then(()=>refresh(0)).catch(()=>{})}
+// 第一次打開（或快取被系統清掉）又連不上：留在開啟畫面，自動重試，也可以自己按
+let retryOn=false;
+function bootRetry(){const sp=$('#splash');if(!sp||retryOn)return;retryOn=true;
+ const box=document.createElement('div');box.className='spmsg';box.setAttribute('role','status');box.innerHTML=`<p>${$t('連不上行程資料，正在重試…')}</p><button type="button" class="pill">${$t('再試一次')}</button>`;sp.append(box);
+ let busy=false;const go=async()=>{if(busy)return;busy=true;try{const nr=await Promise.race([fetchRemote(),wait(12000).then(()=>{throw new Error('timeout')})]);clearInterval(iv);removeEventListener('online',go);raw=nr;cacheRaw();box.remove();retryOn=false;await boot()}catch(e){if(e.locked){clearInterval(iv);removeEventListener('online',go);lockout()}}finally{busy=false}};
+ const iv=setInterval(go,5000);addEventListener('online',go);box.querySelector('button').onclick=go}
 async function boot(){
- paintStatic();
+ clearTimeout(window._bt);paintStatic();
  try{const c=lsGet(CACHE_KEY);if(c)raw=JSON.parse(c)}catch(e){}
  // 沒有快取（第一次打開）時先等正式資料，不要先畫範本 seed.json 的舊封面再跳成真的；讀不到才用範本
- let fresh=false;
+ let fresh=false,late=null;const cached=!!raw;
  if(!raw&&navigator.onLine){try{raw=await Promise.race([fetchRemote(),new Promise((_,no)=>setTimeout(()=>no(new Error('timeout')),6000))]);cacheRaw();synced=new Date();online=true;fresh=true}catch(e){raw=null;if(e.locked){lockout();return}}}
+ // 有快取：開啟畫面還在時先等一下最新資料，等得到就直接畫新的，不會先閃出上次的封面；網路慢才先畫快取
+ else if(raw&&navigator.onLine){late=fetchRemote();late.catch(()=>{});try{const nr=await Promise.race([late,wait(1500).then(()=>null)]);if(nr){raw=nr;cacheRaw();synced=new Date();online=true;fresh=true}}catch(e){if(e.locked){lockout();return}}}
  // 這個網站需要密碼、這台裝置又沒有資料：不顯示範本，直接請輸入密碼
  if(!raw&&LK.vlocked){lockout();return}
+ // 有資料庫的網站連不上時請使用者重試，不要拿範本（舊封面、舊行程）充數
+ if(!raw&&CFG.url){bootRetry();return}
  if(!raw){try{raw=await (await fetch('seed.json')).json()}catch(e){raw={days:[],items:[],checks:[],notes:[]}}}
- raw.trip=raw.trip||[];build(raw);relayout();initMap();route();if(navigator.onLine)authStatus();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
+ raw.trip=raw.trip||[];if(!/^#d\d/.test(location.hash))await preCover(coverOf(raw),1200);
+ build(raw);relayout();initMap();route();if(navigator.onLine)authStatus();document.documentElement.classList.remove('booting');setTimeout(()=>{const sp=$('#splash');if(sp)sp.remove()},400);initOffline();
  if(fresh){reroute();migrateLocalChecks();startRealtime();updateStatus();needRoutes()}
- else if(navigator.onLine){try{raw=await fetchRemote();cacheRaw();synced=new Date();online=true;rebuild();reroute();migrateLocalChecks()}catch(e){if(e.locked){lockout();return}online=false;updateStatus()}startRealtime()}
+ else if(navigator.onLine){try{const nr=await(late||fetchRemote()),same=cached&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same){updateStatus();needRoutes()}else{cacheRaw();rebuild();reroute()}migrateLocalChecks()}catch(e){if(e.locked){lockout();return}online=false;updateStatus()}startRealtime()}
  else{online=false;if(S.edit){S.edit=false;renderChrome();renderPanel()}updateStatus()}}
-boot();
+boot().catch(e=>{document.documentElement.classList.remove('booting');console.error(e)});
 
 /* ---------- WebMCP：瀏覽器內的 AI 助理可直接呼叫（實驗性標準，不支援時略過） ---------- */
 (async()=>{const mc=document.modelContext||navigator.modelContext;if(!mc||!mc.registerTool)return;
