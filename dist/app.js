@@ -25,14 +25,14 @@ function collectStatic(){const w=document.createTreeWalker(document.body,NodeFil
 function paintStatic(){document.documentElement.lang=LANG;STATIC.forEach(o=>{const cur=o.a?o.n.getAttribute(o.a):o.n.nodeValue;if(cur!==o.v)return;o.v=$t(o.s);if(o.a)o.n.setAttribute(o.a,o.v);else o.n.nodeValue=o.v});paintLang()}
 // 語言切換：並排的小膠囊，兩種語言都看得到，色塊滑到目前的語言
 function paintLang(){document.querySelectorAll('.langsw').forEach(b=>{const key=LANGS_ON.join();b.hidden=LANGS_ON.length<2;
- if(b.dataset.k!==key){b.dataset.k=key;b.style.setProperty('--n',LANGS_ON.length);b.innerHTML='<i class="lthumb" aria-hidden="true"></i>'+LANGS_ON.map(l=>`<button type="button" data-lang="${l}" lang="${l}" aria-label="${I18.LANGS[l].label}" title="${I18.LANGS[l].label}">${I18.LANGS[l].label}</button>`).join('')}
- b.style.setProperty('--i',Math.max(0,LANGS_ON.indexOf(LANG)));b.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.lang===LANG))})}
-const langFoot=(cls='')=>`<div class="lfoot ${cls}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><div class="langsw" role="group" aria-label="${$t('語言')}"></div></div>`;
+ if(b.dataset.k!==key){b.dataset.k=key;b.innerHTML=LANGS_ON.map(l=>`<button type="button" data-lang="${l}" lang="${l}" aria-label="${I18.LANGS[l].label}" title="${I18.LANGS[l].label}">${I18.LANGS[l].label}</button>`).join('')}
+ b.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x.dataset.lang===LANG))})}
+const langFoot=(cls='')=>`<div class="lfoot ${cls}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/></svg><div class="langsw" role="group" aria-label="${$t('語言')}"></div></div>`;
 function setLang(l){if(!I18.LANGS[l]||l===LANG)return;LANG=LANG_PREF.v=l;try{localStorage.setItem(LANG_KEY,l)}catch(e){}
  paintStatic();if($('#gate')){lockout(true);return}
  if(!raw)return;
  // 換語言後整頁文字長度會變：讓切換鈕留在手指底下，鍵盤焦點也留著
- const at=()=>$('.lfoot .langsw'),y=at()&&at().getBoundingClientRect().top;rebuild();const b=at(),sc=$('#scroll');if(b&&sc&&y!=null){sc.scrollTop+=b.getBoundingClientRect().top-y;const f=b.querySelector(`[data-lang="${l}"]`);if(f)f.focus({preventScroll:true})}
+ const at=()=>$('#scroll .langsw'),y=at()&&at().getBoundingClientRect().top;rebuild();const b=at(),sc=$('#scroll');if(b&&sc&&y!=null){sc.scrollTop+=b.getBoundingClientRect().top-y;const f=b.querySelector(`[data-lang="${l}"]`);if(f)f.focus({preventScroll:true})}
  const h=$('#histList');if(h&&($('#hist')?$('#hist').open:true))loadHistory();
  const o=document.querySelector('.offctl');if(o&&o._check)o._check()}
 collectStatic();
@@ -227,7 +227,10 @@ function curSheet(d){
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?$t('收合行程清單'):$t('展開行程清單')}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
 const fmtTime=s=>{if(!s)return'';const d=new Date(s);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const footTime=s=>{if(!s)return'—';const d=new Date(s);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
-const foot=d=>`<p class="foot"><span class="fi">${$t('最後更新 {0}',footTime(data.updated))} ·</span> <span class="fi">${d?`<a href="#prep">${$t('行前預訂清單')}</a>`:`<a href="#d1">${$t('回到 DAY 01')}</a>`} ·</span> <span class="fi"><button type="button" class="linkbtn" data-copyai>${$t('複製「用 AI 編輯」指令')}</button> ·</span> <span class="fi"><button type="button" class="linkbtn" data-dup>${$t('做一份自己的網站')}</button></span><span class="sync" id="sync"></span></p>`;
+// 頁尾（參考 Airbnb、Apple）：上面是分組連結，最底一列放更新時間與語言。手機首頁的工具就在正上方，不重複列一次
+const ftDays=()=>`<nav class="ftg ftdays" aria-label="${$t('每日行程')}"><h3>${$t('每日行程')}</h3><ul>${data.days.map(d=>`<li><a href="#d${d.idx}"><span>DAY ${pad(d.idx)}</span>${esc(d.title)}</a></li>`).join('')}</ul></nav>`;
+const ftTools=d=>`<nav class="ftg" aria-label="${$t('更多')}">${d?'':`<h3>${$t('工具與分享')}</h3>`}<ul>${d?`<li><a href="#prep">${$t('行前預訂清單')}</a></li>`:''}<li><button type="button" data-copyai>${$t('複製「用 AI 編輯」指令')}</button></li><li><button type="button" data-dup>${$t('做一份自己的網站')}</button></li>${d?'':`<li><button type="button" data-share>${$t('分享給旅伴')}</button></li>`}</ul></nav>`;
+const foot=(d,cls='')=>`<footer class="ft ${d?'inday':''} ${cls}">${d?ftTools(d):layout==='phone'?'':`<div class="ftgs">${ftDays()}${ftTools(null)}</div>`}<div class="ftb"><p><span>${$t('最後更新 {0}',footTime(data.updated))}</span><span class="sync" id="sync"></span></p>${langFoot()}</div></footer>`;
 const N=()=>data.days.length;
 const SHORT=()=>plain((data.trip||{}).title)||$t('旅行行程');
 const LABEL=()=>[plain((data.trip||{}).travelers),SHORT()].filter(Boolean).join($t(' 的'));
@@ -445,7 +448,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
   :{kind:K,title:{prep:$t('待辦與預訂'),notes:esc(t.notes_title||$t('入境與須知')),budget:$t('旅費')}[tab],meta:{prep:`${done}/${C.length}`,notes:`${$t('{0} 項',noteSteps())}`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
  // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">${$t('工具與紀錄')}</h3><div class="pentries">${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div><p class="foot pfoot"><span class="sync" id="sync"></span></p></section>`;
+ const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">${$t('工具與紀錄')}</h3><div class="pentries">${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div></section>`;
  const prepTop=phoneL?entries:`<div class="pcard">
 ${ptabsH}${pp}
  </div>`;
@@ -461,8 +464,8 @@ ${ptabsH}${pp}
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>${$t('旅程一覽')}</h2><p>${$t('{0} · 點選任一天看路線地圖與每站細節',len)}</p></div><div class="dgrid">${cards}</div>${S.edit?`<button type="button" class="addbtn" data-addday>${$t('＋ 新增一天')}</button>`:''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||$t('行前資料與預訂清單'))}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  ${prepTop}</section>
-${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div><div class="tgrid">${aiBox()}<div class="tstack">${lockBox()}${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>${$t('修改紀錄（可還原）')}</summary><div class="dc" id="histList"><p class="simple">${$t('展開後載入…')}</p></div></details>${foot(null)}</section>`}
-${langFoot('cv-in')}</div>`}
+${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div><div class="tgrid">${aiBox()}<div class="tstack">${lockBox()}${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>${$t('修改紀錄（可還原）')}</summary><div class="dc" id="histList"><p class="simple">${$t('展開後載入…')}</p></div></details></section>`}
+${foot(null,'cv-in')}</div>`}
 
 /* ---------- render ---------- */
 const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
@@ -512,7 +515,7 @@ function renderChrome(){
  ['#rainMap','#rainM'].forEach(s=>$(s).setAttribute('aria-pressed',S.rain));
  $('#rainMap').hidden=S.panel||!S.day;$('#rainM').hidden=!S.day;
  $('#panel').hidden=layout==='desk'&&!S.panel&&S.day!==0;
- const tp=$('#togglePanel');tp.setAttribute('aria-expanded',S.panel);tp.setAttribute('aria-label',S.panel?$t('收合行程清單'):$t('顯示行程清單'));$('#tpFill').setAttribute('fill',S.panel?cv('--soft'):'none');
+ const tp=$('#togglePanel');tp.setAttribute('aria-expanded',S.panel);tp.setAttribute('aria-label',S.panel?$t('收合行程清單'):$t('顯示行程清單'));$('#tpFill').setAttribute('fill',S.panel?'var(--soft)':'none');
  ['#editT','#editM'].forEach(s=>{const b=$(s);if(b)b.setAttribute('aria-pressed',S.edit)});
  document.documentElement.classList.toggle('editing',S.edit);
  const tt=data.trip||{};document.title=d?`${$t('D{0} {1}｜{2}',d.idx,plain(d.title),plain(tt.title))}`:[plain(tt.travelers),plain(tt.title)].filter(Boolean).join($t('｜'))||$t('旅行行程');

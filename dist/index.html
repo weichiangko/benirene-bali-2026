@@ -1342,7 +1342,6 @@ dialog#ps .ppanel{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contai
 .pent.act .pet b{color:var(--green)}
 .pglabel{margin:0 0 -12px 18px;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--muted);letter-spacing:.02em}
 html.phone .pmore{padding-top:44px}
-.pfoot{padding:0 18px;text-align:center}
 /* 面板裡的 AI／複製網站說明：標題已在面板頂端，拿掉卡片外框 */
 dialog#ps .aibox{border:0;padding:0;background:none;border-radius:0;gap:12px}
 dialog#ps .aibox>h2{display:none}
@@ -1548,9 +1547,6 @@ html.picking #map{cursor:crosshair}
 .hist li [data-restore]{flex:none;white-space:nowrap}
 .hm{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-body,13px);min-width:0}.hm b{font-size:var(--fs-label,12px);color:var(--brown);font-weight:600}.hm small{color:var(--muted);font-size:var(--fs-label,12px)}
 .sync{color:var(--muted)}
-.foot .fi{white-space:nowrap}
-.foot:not(.pfoot) .sync:not(:empty)::before{content:' · '}
-.pfoot:has(.sync:empty){display:none}
 .addpill{background:var(--fill);color:var(--on);border-color:var(--fill);cursor:pointer;font-weight:600}
 .touchtools{margin:0 4px}
 .linkfl input{border:1.5px solid var(--green)!important;background:#fff}
@@ -1624,24 +1620,34 @@ html.phone .aitab .sh{display:block}
 html,body{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
 .toast[hidden],.pickbar[hidden],.ebtn[hidden]{display:none}
 /* 語言切換：小膠囊，色塊滑到目前的語言。跟旁邊的按鈕同高、同底色 */
-/* 頁尾的語言切換：首頁最底下，密碼頁在表單下方 */
-.lfoot{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:56px;padding-top:28px;padding-bottom:12px;color:var(--muted)}
-.lfoot::before{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:var(--line)}
-.lfoot{position:relative}
+/* 頁尾：細分隔線、分組連結、最底一列放更新時間與語言（首頁與每日頁共用；密碼頁只有語言） */
+.ft{color:var(--muted);font-size:14px;line-height:1.5}
+.ft.cv-in{margin-top:72px}
+.ft.inday{margin-top:28px}
+.ft h3{margin:0 0 8px;font:600 14px/1.5 var(--sans);color:var(--ink)}
+.ft ul{list-style:none;margin:0;padding:0}
+.ftgs{display:grid;grid-template-columns:2fr 1fr;gap:48px;padding:32px 0 28px;border-top:1px solid var(--line)}
+.ftdays ul{columns:2;column-gap:48px}
+.ftg li{break-inside:avoid}
+.ftg a,.ftg button{display:flex;align-items:center;gap:12px;width:100%;min-height:36px;padding:6px 0;border:0;background:none;font:inherit;text-align:left;color:var(--muted);text-decoration:none;cursor:pointer;transition:color .15s}
+.ftg a span{flex:none;min-width:52px;font-size:12px;letter-spacing:.04em;font-variant-numeric:tabular-nums;opacity:.85}
+.ftg a:hover,.ftg button:hover,.ftg a:active,.ftg button:active{color:var(--ink);text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:1px}
+.ft.inday .ftg{padding:12px 0;border-top:1px solid var(--line)}
+html.touch .ftg a,html.touch .ftg button{min-height:44px}
+.ftb{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 20px;min-height:52px;padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.ftb p{margin:0;display:flex;flex-wrap:wrap;gap:0 10px}
+.lfoot{display:flex;align-items:center;gap:8px;color:var(--muted)}
 .lfoot>svg{flex:none}
 .lfoot:has(.langsw[hidden]){display:none}
 #gate{flex-direction:column}
-#gate .lfoot{margin-top:20px;padding:0}
-#gate .lfoot::before{display:none}
-.langsw{--n:2;--i:0;position:relative;flex-shrink:0;display:inline-grid;grid-template-columns:repeat(var(--n),1fr);height:44px;padding:3px;border-radius:999px;background:var(--paper);border:1px solid var(--line);isolation:isolate}
+#gate .lfoot{margin-top:16px}
+.langsw{display:flex;align-items:center}
 .langsw[hidden]{display:none}
-.langsw .lthumb{position:absolute;z-index:-1;top:3px;bottom:3px;left:3px;width:calc((100% - 6px)/var(--n));border-radius:999px;background:var(--fill);transform:translateX(calc(var(--i)*100%));transition:transform .26s cubic-bezier(.3,.8,.3,1)}
-.langsw button{position:relative;min-width:96px;padding:0 16px;border:0;border-radius:999px;background:transparent;color:var(--muted);font:600 var(--fs-button,13px)/1 var(--sans);letter-spacing:.02em;cursor:pointer;transition:color .2s}
-.langsw button::after{content:"";position:absolute;inset:-7px 0}
-.langsw button[aria-pressed=true]{color:var(--on);cursor:default}
-@media (hover:hover){.langsw button[aria-pressed=false]:hover{color:var(--ink)}}
-.langsw button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
-/* 手機上方一排放不下：固定貼在右上按鈕下方 */
+.langsw button{min-height:44px;padding:0 10px;border:0;background:none;color:var(--muted);font:500 13px/1 var(--sans);cursor:pointer;transition:color .15s}
+.langsw button:last-child{margin-right:-10px}
+.langsw button+button{background:linear-gradient(var(--line),var(--line)) left center/1px 14px no-repeat}
+.langsw button[aria-pressed=true]{color:var(--ink);font-weight:600;cursor:default}
+.langsw button[aria-pressed=false]:hover{color:var(--ink);text-decoration:underline;text-underline-offset:4px}
 #splash{flex-direction:column;gap:20px}
 .spmsg{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:0 24px}
 .spmsg p{margin:0;color:var(--muted)}
@@ -1668,7 +1674,6 @@ svg [fill="#223c35"]{fill:var(--ink)}
 .cbtn.pri,.cbtn.pri:hover{background:var(--ink);color:var(--paper)}
 .leaflet-container{background:var(--map)}
 }
-@media (prefers-reduced-motion:reduce){.langsw .lthumb,.langsw button{transition:none}}
 .dpill .dlabel b{white-space:nowrap}
 </style>
 </head>
@@ -1689,7 +1694,7 @@ svg [fill="#223c35"]{fill:var(--ink)}
 <div class="sr" id="brief-status" role="status" aria-atomic="true"></div>
 <div class="mapwrap">
 <div id="map" role="region" aria-label="行程地圖"></div>
-<button class="mbtn ov ov-tl" id="togglePanel" aria-expanded="true" aria-label="收合行程清單"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#223c35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect id="tpFill" x="3" y="4" width="18" height="16" rx="3" fill="#e8eee5"></rect><path d="M9 4v16"></path></svg></button>
+<button class="mbtn ov ov-tl" id="togglePanel" aria-expanded="true" aria-label="收合行程清單"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#223c35" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect id="tpFill" x="3" y="4" width="18" height="16" rx="3" fill="var(--soft)"></rect><path d="M9 4v16"></path></svg></button>
 <div class="ov ov-tr">
 <button class="pill rainbtn" id="rainMap" aria-pressed="false" hidden><svg class="pic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 0 1 18 0z"/><path d="M12 12v6.5a2 2 0 0 1-4 0"/><path d="M12 3v0"/></svg>雨天</button>
 <button class="pill" id="fit" aria-label="全程範圍"><svg class="pic" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 4h5v5M9 20H4v-5M20 4l-6 6M4 20l6-6"/></svg>全程範圍</button>
