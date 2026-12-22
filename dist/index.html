@@ -879,6 +879,24 @@ svg{flex-shrink:0}
 .check small{display:block;white-space:pre-line;overflow-wrap:anywhere;font-size:var(--fs-body,13px);color:var(--muted);line-height:1.5;margin-top:2px}
 .checklist-bullets{display:block;padding-inline-start:1.2em}
 .checklist-bullets>[role="listitem"]{display:list-item;list-style:disc outside}
+/* 巢狀清單：有子項的那行把圓點換成可收合的箭頭，箭頭佔原本圓點的位置，文字跟同一層對齊 */
+.info ul{--nind:1.15em}.checklist-bullets{--nind:1.2em}.nul{--nind:18px}
+.checklist-bullets>[role="listitem"].nk,li.nk{list-style:none}
+.nrow{display:flex;align-items:baseline;gap:6px;margin-inline-start:calc(-1 * var(--nind));cursor:pointer;-webkit-tap-highlight-color:transparent;white-space:normal}
+.ntog{flex:0 0 var(--nind);width:var(--nind);align-self:stretch;display:flex;align-items:flex-start;justify-content:center;padding:.38em 0 0;margin:0;border:0;background:none;color:var(--muted);cursor:pointer;border-radius:6px}
+.ntog:focus-visible{outline:2px solid var(--green);outline-offset:1px}
+.ncaret{display:block;transition:transform .16s ease}
+.nk.open>.nrow .ncaret{transform:rotate(90deg)}
+.ntx{min-width:0;font-weight:600;color:var(--ink)}
+.nrow:hover .ntog,.nrow:hover .ntx{color:var(--green)}
+.ncnt{flex-shrink:0;align-self:center;min-width:1.7em;padding:1px 7px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:var(--fs-label,12px);font-weight:600;line-height:1.5;text-align:center;font-variant-numeric:tabular-nums}
+.nk.open>.nrow .ncnt{opacity:.7}
+.nsub{margin:2px 0 4px;padding-inline-start:var(--nind)}
+.info ul.nsub{margin:2px 0 4px}
+.nul.nsub{margin-top:4px;padding-left:var(--nind)}
+.nsub[hidden]{display:none!important}
+.info.nnote{padding:0;border:0;background:none;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.ncaret{transition:none}}
 .check.done strong{text-decoration:line-through;color:var(--muted)}
 .sec{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:6px}
 .sec h2{margin:0;font-family:var(--serif);font-size:var(--fs-heading,22px);font-weight:500}

@@ -17,18 +17,20 @@ const L = require('./_lib/i18n');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
+const NEST_STYLE = '可以寫成巢狀清單：子項的「- 」前面多空兩格（每深一層再多兩格），網站會把有子項的那行排成可收合的分組（預設收合、旁邊顯示子項數量），適合隨身物品、採買清單這種很長的清單。例如「- 證件與錢\n  - 護照\n  - 信用卡\n- 藥品\n  - 暈船藥」。';
+const ARR_NEST = ' 巢狀清單：子項是單獨一個字串、前面多空兩格，例如 ["- 必點", "  - 髒鴨飯", "  - 烤乳豬"]，網站會把「必點」排成可收合的分組。';
 const LINK_STYLE = '用 [名稱](https://…) 寫連結。句中連結與正文同字級、不撐行高；要顯示藥丸按鈕，就把連結放在沒有其他文字的獨立一行（陣列欄位可用單獨一個字串）。';
 const ITEM_PROPS = {
   time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序'),
   type: str('類型，例如 景點、餐廳、咖啡、行程、交通、住宿、按摩、購物'),
-  note: str('標題下方的一句簡短說明 ' + LINK_STYLE),
+  note: str('標題下方的一句簡短說明 ' + LINK_STYLE + ' 需要分項時也可以寫成巢狀清單（子項前面多空兩格）。'),
   reserve: str('預訂狀態，例如 "需訂位"、"待購買"、"已訂"。訂好後改成「已訂」或「已購買」。需要訂位／購票的事項請另外用 add_checklist_item 建一則待辦，把連結寫在說明裡'),
   booking_url: str('預訂連結'),
   travel_mode: { type: 'string', enum: ['car', 'boat', 'plane'], description: '從前一個地點到這裡的交通方式：car 開車（預設，地圖沿道路畫實線）、boat 搭船、plane 搭飛機（地圖畫直線虛線）。例如到佩尼達島的快艇碼頭→島上第一站用 boat' },
-  food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串 ' + LINK_STYLE },
-  booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段 ' + LINK_STYLE },
-  notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE },
-  rain_plan: { type: 'array', items: { type: 'string' }, description: '雨天／延誤的替代方案，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE },
+  food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串 ' + LINK_STYLE + ARR_NEST },
+  booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段 ' + LINK_STYLE + ARR_NEST },
+  notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },
+  rain_plan: { type: 'array', items: { type: 'string' }, description: '雨天／延誤的替代方案，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },
 };
 const LOC_PROPS = {
   google_maps_url: str('Google 地圖連結（含 maps.app.goo.gl 短網址）。會自動帶入名稱與座標，最推薦'),
@@ -42,7 +44,7 @@ const dayN = { type: 'integer', minimum: 1, description: '第幾天（1 起算�
 const LIST_FIELDS = new Set(['food', 'booking', 'notes_for_day', 'rain_plan', 'paragraphs']);
 const tr = (table, skip = []) => ({ translations: {
   type: 'object', additionalProperties: false,
-  description: '其他語言的譯文，跟這次的中文一起存。只要這次傳的文字有中文，就要附上每個欄位的譯文（少了會拒絕儲存）；店名、地名用當地或官方拼法，數字、價格、日期、連結、**粗體**、"- " 照留，陣列行數要跟原文一樣。純日期（12/27 日）、純時間與常用分類（交通、晚餐、已訂…）會自動翻，可以不附。例如 {"en": {"title": "Tirta Empul Temple", "note": "Short visit; quieter in the morning."}}',
+  description: '其他語言的譯文，跟這次的中文一起存。只要這次傳的文字有中文，就要附上每個欄位的譯文（少了會拒絕儲存）；店名、地名用當地或官方拼法，數字、價格、日期、連結、**粗體**、"- " 與巢狀清單前面的縮排照留（層次要跟原文一樣），陣列行數要跟原文一樣。純日期（12/27 日）、純時間與常用分類（交通、晚餐、已訂…）會自動翻，可以不附。例如 {"en": {"title": "Tirta Empul Temple", "note": "Short visit; quieter in the morning."}}',
   properties: Object.fromEntries(L.TARGET_LANGS.map(l => [l, { type: 'object', additionalProperties: false, description: L.I.LANGS[l].label, properties: Object.fromEntries(Object.values(L.I.FIELDS[table].cols).filter(n => !skip.includes(n)).map(n => [n, LIST_FIELDS.has(n) ? { type: 'array', items: { type: 'string' } } : { type: 'string' }])) }])),
 } });
 
@@ -133,11 +135,11 @@ const TOOLS = [
   ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ ...tr('days', ['map_note']), day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
   ['add_day', '在行程最後新增一天。', obj({ ...tr('days', ['map_note']), date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
   ['delete_day', '刪除整天與其所有項目。破壞性操作，執行前請先向使用者確認。', obj({ day: dayN }, ['day']), T.deleteDay],
-  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE) }, ['title']), T.checklistAdd],
-  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
+  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE) }, ['title']), T.checklistAdd],
+  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
   ['delete_checklist_item', '刪除行前待辦。', obj({ check_id: str('待辦 id') }, ['check_id']), T.checklistDelete],
   ['get_note_section', '讀取行前說明區塊（例如簽證與入境）的內容。', obj({ note_id: str('區塊 id') }, ['note_id']), T.getNote, true],
-  ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
+  ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。以「- 」開頭的段落會排成清單（不會被當成步驟標題）；子項段落前面多空兩格，就是可收合的巢狀清單。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
   ['get_budget', '查看旅費總覽：總計與每人新台幣、已付／待付／預估、各類別小計、未報價與缺匯率的項目，以及每筆費用（含 expense_id）。金額都是依網站設定的匯率約略換算。', obj({}), B.getBudget, true],
   ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。', obj({ ...tr('expenses'),
@@ -202,7 +204,7 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 **網站有多種語言（目前中文與英文），一定要一起更新**：任何含中文的文字，都要在同一次呼叫用 translations 附上譯文，例如 {"en": {"title": "…"}}；缺少時工具會拒絕儲存並列出要翻的欄位。讀取或修改的結果出現 translations_pending 時，用 get_translation_tasks 與 save_translations 補齊。使用者用哪種語言提問，中文內容仍寫在一般參數、英文寫在 translations。
 **找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 get_translation_tasks、save_translations，或修改工具沒有 translations 參數時，先不要改中文，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。
 Missing translation tools: New connector tools do not appear in a conversation that is already open. If you cannot find get_translation_tasks or save_translations, or the edit tools have no translations parameter, do not edit the Chinese text yet: ask the user to disconnect and reconnect this site in their connector settings. If the tools are still missing after that, start a new conversation.
-文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
+文字欄位用純文字；連結寫成 [文字](https://網址)。長清單（例如隨身物品）可以寫成可收合的巢狀清單：子項的「- 」前面多空兩格，例如「- 藥品\n  - 暈船藥\n  - B群」；待辦說明、行程各欄與須知段落都支援，譯文要保留一樣的縮排。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
 使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。
 網站密碼：網站主人可以設定密碼（set_edit_password）。有密碼時修改工具會要求解鎖；打開「看網站也要密碼」（view_lock）時連讀取也要先解鎖：AI 用戶端會跳出這個網站的密碼頁，使用者輸入一次就記住；被擋下時照錯誤訊息請使用者在連接器設定按「連線」或「登入」，不要請使用者把密碼貼在對話裡。

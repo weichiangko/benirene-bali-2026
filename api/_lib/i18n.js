@@ -24,6 +24,8 @@ function problem(part, col, src, out) {
   const s = Array.isArray(out) ? out.map(X.toText).join('') : X.toText(out);
   if (!s) return '是空的';
   if ((s.match(/[\u3400-\u9fff]/g) || []).length > s.length * 0.25) return '看起來還是中文';
+  const ds = X.listDepths(src), dt = X.listDepths(out);
+  if (ds.some(d => d > 0) && ds.join() !== dt.join()) return `巢狀清單的層次要跟原文一樣：原文每個「- 」行的層級是 ${ds.join(',')}（0 是最外層，每深一層前面多空兩格），譯文是 ${dt.join(',') || '沒有條列'}`;
   const have = new Set(urls(out)), lost = (noLink(part, col) ? [] : urls(src)).filter(u => !have.has(u));
   return lost.length ? `漏了連結 ${lost[0]}` : '';
 }
@@ -59,7 +61,7 @@ function merge({ row, part, changed, translations, langs, base }) {
   }
   if (bad.length) throw new Error(`翻譯有問題，沒有儲存：${bad.join('；')}`);
   if (Object.keys(missing).length) {
-    const e = new Error(`沒有儲存：這個網站有 ${langs.map(l => I.LANGS[l].label).join('、')}，改中文時要同時附上翻譯，兩種語言才會一起更新。請用同樣的參數再呼叫一次，並加上 translations，把下面每個欄位翻好（陣列要維持一樣的行數，連結、**粗體**、"- " 照留）：\n${JSON.stringify({ translations: missing }, null, 1)}\n（工具參數裡沒有 translations 的話，表示 AI 用的是舊的工具清單：請重新整理或重新連線這個連接器。）`);
+    const e = new Error(`沒有儲存：這個網站有 ${langs.map(l => I.LANGS[l].label).join('、')}，改中文時要同時附上翻譯，兩種語言才會一起更新。請用同樣的參數再呼叫一次，並加上 translations，把下面每個欄位翻好（陣列要維持一樣的行數，連結、**粗體**、"- " 與巢狀清單前面的縮排照留）：\n${JSON.stringify({ translations: missing }, null, 1)}\n（工具參數裡沒有 translations 的話，表示 AI 用的是舊的工具清單：請重新整理或重新連線這個連接器。）`);
     e.code = 400; throw e;
   }
   return store;

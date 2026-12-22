@@ -158,19 +158,37 @@ function settleSheet(h,from,dy){const order=['peek','half','full'];let to=order.
 const defSnap=()=>S.day===0?'full':layout==='phone'?'peek':'half';
 const canEdit=()=>!!sb&&online;
 
+/* ---------- 巢狀清單：「- 」行前面多空兩格就是上一行的子項；有子項的那行可以收合（預設收合，同一次瀏覽內記住展開了哪些） ---------- */
+const LI_LEAD=/^[ \t\u3000]*/,HAS_LI=v=>/(^|\n)[ \t\u3000]*[-•・*+][ \t]+\S/.test(String(v||'')),indW=s=>[...s].reduce((n,c)=>n+(c==='\t'||c==='\u3000'?2:1),0);
+// 每行 {ind:縮排寬度, html} → 樹：比上一行縮得多就是它的子項
+function nestTree(items){const root=[],st=[];for(const it of items){const node={html:it.html,kids:[]};while(st.length&&st[st.length-1].ind>=it.ind)st.pop();(st.length?st[st.length-1].node.kids:root).push(node);st.push({ind:it.ind,node})}return root}
+const NEST_KEY='trip-nest-open';let NEST_ST={};try{NEST_ST=JSON.parse(sessionStorage.getItem(NEST_KEY)||'{}')||{}}catch(e){}
+const NCARET='<svg class="ncaret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// span：行前待辦的整張卡是 label，裡面只能放行內元素，所以用 span 加 role 排成清單；bare：只要 <li>（外層 <ul> 由呼叫端給）
+function nestHtml(nodes,key,{span=false,cls='',bare=false,hidden=false}={}){
+ const [o,c,li,lc]=span?[`<span class="${cls}" role="list"${hidden?' hidden':''}>`,'</span>','<span role="listitem"','</span>']:[`<ul class="${cls}"${hidden?' hidden':''}>`,'</ul>','<li','</li>'];
+ const items=nodes.map((n,i)=>{const k=key+'.'+i;if(!n.kids.length)return `${li}>${n.html}${lc}`;const open=!!NEST_ST[k];
+  return `${li} class="nk${open?' open':''}" data-nk="${esc(k)}"><span class="nrow" data-ntog><button type="button" class="ntog" aria-expanded="${open}" aria-label="${esc(plain(n.html))}">${NCARET}</button><span class="ntx">${n.html}</span><span class="ncnt" aria-hidden="true">${n.kids.length}</span></span>${nestHtml(n.kids,k,{span,cls:(cls.replace(/\bnsub\b/g,'').trim()+' nsub').trim(),hidden:!open})}${lc}`}).join('');
+ return bare?items:o+items+c}
+document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('[data-ntog]');if(!r||e.target.closest('a'))return;
+ e.preventDefault(); // 在行前待辦裡：只收合，不要勾選待辦
+ const li=r.parentElement,open=!li.classList.contains('open');li.classList.toggle('open',open);r.querySelector('.ntog').setAttribute('aria-expanded',open);
+ const sub=li.querySelector(':scope>.nsub');if(sub)sub.hidden=!open;NEST_ST[li.dataset.nk]=open;try{sessionStorage.setItem(NEST_KEY,JSON.stringify(NEST_ST))}catch(err){}});
 /* ---------- markup ---------- */
 function tagsHtml(x){const t=[];if(x.reserve)t.push(`<span class="tag ${/^需|^建議|^提前|^先/.test(x.row.reserve)?'warn':''}">${esc(x.reserve)}</span>`);if(x.food.length)t.push(`<span class="tag">${$t('餐點')}</span>`);if(x.hasRain)t.push(`<span class="tag">${$t('雨備')}</span>`);return t.length?`<span class="tags">${t.join('')}</span>`:''}
 // 卡片內文：每行一段；「- 」開頭的行排成條列、「**小標**」或只有「集合：」的行當小標、行首「集合：」的短標籤加粗、**粗體**
 const bold=h=>String(h).replace(/\*\*([^*]+?)\*\*/g,'<strong>$1</strong>');
 const LEAD=(h,n)=>h.replace(isSrc()?new RegExp('^([^：<>（(]{1,'+n+'})：'):/^([^：:<>（(]{1,28})(?:：|:(?=\s))/,(m,a)=>'<b>'+a+m.slice(a.length)+'</b>');
-function fmtLines(ps){let out='',ul=[];const flush=()=>{if(ul.length)out+=`<ul>${ul.map(l=>`<li>${l}</li>`).join('')}</ul>`;ul=[]};
- for(const p of ps){const t=String(p).trim();let m;
-  if((m=t.match(/^(?:[-•・*]|\d+[.、])\s+(.*)$/s))){ul.push(contextualLinkLines(LEAD(bold(m[1]),8)));continue}
+function fmtLines(ps,key='fl'){let out='',ul=[],blk=0;const flush=()=>{if(ul.length)out+=nestHtml(nestTree(ul),key+':'+(blk++));ul=[]};
+ // 一個欄位裡寫了好幾行「- 」（例如說明）就拆成一行一行，才排得出巢狀清單
+ const lines=[];for(const p of ps){const v=String(p);if(/\n/.test(v)&&/(^|\n)[ \t\u3000]*[-•・*+][ \t]+\S/.test(v))lines.push(...v.split(/\r?\n/).filter(l=>l.trim()));else lines.push(v)}
+ for(const p of lines){const t=p.trim();let m;
+  if((m=t.match(/^(?:[-•・*+]|\d+[.、])\s+(.*)$/s))){ul.push({ind:indW(p.match(LI_LEAD)[0]),html:contextualLinkLines(LEAD(bold(m[1]),8))});continue}
   flush();
   if((m=t.match(/^\*\*([^*]+)\*\*[：:]?\s*([（(][^）)]*[）)])?$/))||(m=t.match(isSrc()?/^([^：<>]{1,10})[：:]$/:/^([^：<>]{1,40})[：:]$/)))out+=`<h4>${m[1]}${m[2]?` <small>${m[2]}</small>`:''}</h4>`;
   else out+=`<p>${contextualLinkLines(LEAD(bold(t),6))}</p>`}
  flush();return out}
-const block=(title,ps,k='')=>ps.length?`<section class="info ${k}"><h3>${title}</h3>${fmtLines(ps)}</section>`:'';
+const block=(title,ps,k='',key)=>ps.length?`<section class="info ${k}"><h3>${title}</h3>${fmtLines(ps,key)}</section>`:'';
 const ext=(u,t)=>`<a class="chip" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t} ↗</a>`;
 // 憑證與文件（PDF／截圖）：可點開；看過一次之後離線也打得開
 const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
@@ -184,7 +202,7 @@ document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest
 const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^(https:\/\/|\/file\/)/.test(fileHref(f.url))).map(f=>`<a class="chip fchip" href="${esc(fileHref(f.url))}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||$t('憑證'))}</span><small>${f.type==='application/pdf'?'PDF':$t('圖片')}</small></a>`).join('')}</span></div>`:'';
 // 憑證收合時也看得到、點了直接打開（不必先展開卡片）
 const cardFiles=x=>(x.files||[]).length?`<div class="cfiles">${fileChips(x.files)}</div>`:'';
-function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="${$t('放大照片：{0}',esc(p.title))}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">${$t('在地圖上看')}</button>`:''}${x.map?ext(x.map,$t('Google 地圖')):''}${x.dir?ext(x.dir,$t('導航')):''}${x.bookUrl?ext(x.bookUrl,$t('預訂方式')):''}</div>${block($t('吃什麼／必點'),x.food)}${block($t('預訂方式')+(x.reserve?' · '+esc(x.reserve):''),x.booking)}${block($t('當天注意事項'),x.extra)}${block($t('雨天／延誤怎麼換'),x.rain,'rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?`<p class="simple">${contextualLinkLines(x.note)}</p>`:''}</div>`}
+function bodyHtml(x){const ph=x.photos;return `<div class="body">${ph.length?`<div class="ph ${ph.length>1?'multi':''}">${ph.map((p,i)=>`<button class="phb" data-photo="${x.id}|${i}" aria-label="${$t('放大照片：{0}',esc(p.title))}"><img src="${esc(p.image)}" alt="${esc(p.title)}" loading="lazy" decoding="async"></button>`).join('')}</div>`:''}<div class="chips">${x.pt?`<button class="chip pri only-touch" data-showmap="${x.id}">${$t('在地圖上看')}</button>`:''}${x.map?ext(x.map,$t('Google 地圖')):''}${x.dir?ext(x.dir,$t('導航')):''}${x.bookUrl?ext(x.bookUrl,$t('預訂方式')):''}</div>${block($t('吃什麼／必點'),x.food,'',x.id+':food')}${block($t('預訂方式')+(x.reserve?' · '+esc(x.reserve):''),x.booking,'',x.id+':booking')}${block($t('當天注意事項'),x.extra,'',x.id+':extra')}${block($t('雨天／延誤怎麼換'),x.rain,'rain',x.id+':rain')}${!x.food.length&&!x.booking.length&&!x.extra.length&&!x.rain.length&&x.note?(HAS_LI(x.note)?`<div class="info nnote">${fmtLines([x.note],x.id+':note')}</div>`:`<p class="simple">${contextualLinkLines(x.note)}</p>`):''}</div>`}
 function editBar(x,d){const i=d.items.indexOf(x);return `<div class="ebar"><button type="button" class="ebtn" data-edit="${x.id}">${$t('✎ 編輯')}</button><button type="button" class="ebtn ic" data-move="${x.id}|-1" aria-label="${$t('上移「{0}」',esc(x.ttl))}" ${i===0?'disabled':''}>↑</button><button type="button" class="ebtn ic" data-move="${x.id}|1" aria-label="${$t('下移「{0}」',esc(x.ttl))}" ${i===d.items.length-1?'disabled':''}>↓</button><button type="button" class="ebtn del" data-del="${x.id}">${$t('刪除')}</button></div>`}
 // 「入境與須知」展開了哪些區塊：切分頁、重新整理畫面、資料更新後都保持原樣（同一次瀏覽內記住）
 const NOTE_KEY='trip-note-open';let NOTE_ST={};try{NOTE_ST=JSON.parse(sessionStorage.getItem(NOTE_KEY)||'{}')||{}}catch(e){}
@@ -314,34 +332,33 @@ function contextualLinks(html){
 }
 const contextualLinkLines=html=>String(html??'').split(/\r?\n|<br\s*\/?\s*>/i).map(contextualLinks).join('\n');
 // Checklist details accept Markdown bullet lines and retain existing plain text and links.
-function checkDetailHtml(value){
- const lines=String(value??'').split(/\r?\n/);
- let out='', open=false;
- for(const line of lines){
-  const bullet=line.match(/^\s*[-*+•][ \t]+(\S.*)$/);
-  if(bullet){
-   if(!open){out+='<span class="checklist-bullets" role="list">';open=true}
-   out+='<span role="listitem">'+contextualLinks(linkify(bullet[1]))+'</span>';
-  }else{
-   if(open){out+='</span>';open=false}
-   out+=contextualLinks(linkify(line))+'\n';
-  }
+function checkDetailHtml(value,key='ck'){
+ let out='',run=[],blk=0;
+ const flush=()=>{if(run.length){out+=nestHtml(nestTree(run),key+':'+(blk++),{span:true,cls:'checklist-bullets'});run=[]}};
+ for(const line of String(value??'').split(/\r?\n/)){
+  const m=line.match(/^([ \t\u3000]*)[-*+•][ \t]+(\S.*)$/);
+  if(m){run.push({ind:indW(m[1]),html:contextualLinks(linkify(m[2]))});continue}
+  flush();out+=contextualLinks(linkify(line))+'\n';
  }
- return open?out+'</span>':out.replace(/\n$/,'');
+ flush();return out.replace(/\n$/,'');
 }
 // 須知：「時間：標題」這種短行當成步驟，下一段拆成條列；整段只有連結的收成按鈕；第一段若是說明就當前言
 const lkify=h=>String(h).replace(/<a ([^>]*)>(.*?)<\/a>/g,(_,attr,t)=>`<a class="lk" ${attr}>${t}<span aria-hidden="true">↗</span></a>`);
-function noteHtml(n){const src=((n._r||n).paragraphs||[]).map(p=>String(p).trim()),tx=(n.paragraphs||[]).map(p=>String(p).trim()),same=src.length===tx.length;
+function noteHtml(n){const te=p=>String(p).replace(/\s+$/,''),src=((n._r||n).paragraphs||[]).map(te),tx=(n.paragraphs||[]).map(te),same=src.length===tx.length;
  // 結構（哪幾段是步驟標題）看原文，換語言時版面才會一樣
- const heads=same?src.filter((_,i)=>tx[i]):tx.filter(Boolean),ps=tx.filter(Boolean);
- const isHead=h=>{const t=plain(h);return t.length<=28&&!/[。.]$/.test(t)&&!/<a /.test(h)};
+ const heads=same?src.filter((_,i)=>tx[i]):tx.filter(p=>p.trim()),ps=tx.filter(p=>p.trim());
+ const isHead=h=>{const t=plain(h);return t.length<=28&&!/[。.]$/.test(t)&&!/<a /.test(h)&&!HAS_LI(h)};
  const onlyLinks=h=>/<a /.test(h)&&!plain(h.replace(/<a [^>]*>.*?<\/a>/g,'')).replace(/[｜|、,，\s]/g,'');
  const bullets=h=>h.split(I18.hasCJK(plain(h))?/(?<=。)/:/(?<=[^\s.][.!?]\)?)(?<!\b(?:Jl|No|Mt|St|Mr|Ms|Dr|Rp|vs|approx|incl|excl|e\.g|i\.e|a\.m|p\.m)\.)\s+(?=[A-Z0-9<“])/).map(x=>x.trim()).filter(x=>plain(x)).map(x=>`<li>${lkify(x)}</li>`).join('');
+ // 「- 」開頭的段落排成巢狀清單（前面空兩格是上一行的子項，可收合），其他段落照舊一句一點
+ const bl=(arr,key)=>{let o='',run=[],b=0;const fl=()=>{if(run.length){o+=nestHtml(nestTree(run),key+':'+(b++),{bare:true,cls:'nul'});run=[]}};
+  for(const p of arr)for(const l of (HAS_LI(p)?String(p).split(/\r?\n/).filter(x=>x.trim()):[p])){const m=l.match(/^([ \t\u3000]*)[-•・*+][ \t]+(\S[\s\S]*)$/);if(m){run.push({ind:indW(m[1]),html:lkify(m[2])});continue}fl();o+=bullets(l.trim())}
+  fl();return o};
  let intro='',steps=[],refs=[],cur=null,rest=[];
  ps.forEach((p,i)=>{if(onlyLinks(p)){refs.push(p);return}if(isHead(heads[i])){const t=plain(p),m=t.match(isSrc()?/^(.+?)[：:]\s*(.+)$/:/^(.+?)(?:：|:\s)\s*(.+)$/),d=!m&&t.match(/^(\d{1,2}\/\d{1,2}(?:[-–]\d{1,2})?)\s*(.+)$/);cur={when:m?m[1]:d?d[1]:'',title:m?m[2]:d?d[2]:t,body:[]};steps.push(cur);return}
-  if(cur)cur.body.push(p);else if(!steps.length&&i===0)intro=p;else rest.push(p)});
- if(!steps.length)return `<div class="nbody">${intro?`<ul class="nul">${bullets(intro)}</ul>`:''}${rest.length?`<ul class="nul">${rest.map(bullets).join('')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">${$t('參考連結')}</span><span>${refs.map(lkify).join(' ')}</span></div>`:''}</div>`;
- return `<div class="nbody">${intro?`<p class="nintro">${lkify(intro)}</p>`:''}<ol class="nsteps">${steps.map(st=>`<li><div class="nsh">${st.when?`<span class="nwhen">${esc(st.when)}</span>`:''}<b>${esc(st.title)}</b></div>${st.body.length?`<ul class="nul">${st.body.map(bullets).join('')}</ul>`:''}</li>`).join('')}</ol>${rest.length?`<ul class="nul">${rest.map(bullets).join('')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">${$t('參考連結')}</span><span class="nrl">${refs.map(lkify).join('')}</span></div>`:''}</div>`}
+  if(cur)cur.body.push(p);else if(!steps.length&&i===0&&!HAS_LI(p))intro=p;else rest.push(p)});
+ if(!steps.length)return `<div class="nbody">${intro?`<ul class="nul">${bullets(intro.trim())}</ul>`:''}${rest.length?`<ul class="nul">${bl(rest,n.id+':r')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">${$t('參考連結')}</span><span>${refs.map(lkify).join(' ')}</span></div>`:''}</div>`;
+ return `<div class="nbody">${intro?`<p class="nintro">${lkify(intro.trim())}</p>`:''}<ol class="nsteps">${steps.map((st,si)=>`<li><div class="nsh">${st.when?`<span class="nwhen">${esc(st.when)}</span>`:''}<b>${esc(st.title)}</b></div>${st.body.length?`<ul class="nul">${bl(st.body,n.id+':s'+si)}</ul>`:''}</li>`).join('')}</ol>${rest.length?`<ul class="nul">${bl(rest,n.id+':r')}</ul>`:''}${refs.length?`<div class="nrefs"><span class="pgk">${$t('參考連結')}</span><span class="nrl">${refs.map(lkify).join('')}</span></div>`:''}</div>`}
 // 須知的步驟數（分頁與摘要上的數字）：沒有步驟格式的區塊算 1
 const noteSteps=()=>data.extras.length; // one row per note section, matching what the tab shows
 // 待辦依標題裡的日期排序（1 月排在 12 月之後），沒日期的照原順序放後面，已完成的沉到最下面
@@ -414,7 +431,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" decoding="sync" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>${$t('✎ 編輯封面')}</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">${$t('早餐｜{0}',esc(d.breakfast))}</span>`:''}</span></a>`}).join('');
- const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:''}</div>`;
+ const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail,'ck:'+c.id)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:''}</div>`;
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">${$t('刪除')}</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
@@ -693,12 +710,12 @@ $('#q').oninput=()=>doSearch($('#q'),$('#qr'));$('#mq').oninput=()=>doSearch($('
 $('#msBtn').onclick=()=>{S.search=!S.search;$('#msearch').classList.toggle('show',S.search);$('#msBtn').setAttribute('aria-expanded',S.search);if(S.search)$('#mq').focus();else closeSearch()};
 
 /* ---------- 文字轉換：編輯框用 [文字](網址)，儲存為安全的 HTML ---------- */
-function toEditText(html){const d=document.createElement('div');d.innerHTML=String(html??'');d.querySelectorAll('a').forEach(a=>{const t=a.textContent.trim(),u=a.getAttribute('href')||'';a.replaceWith(u?(t&&t!==u?`[${t}](${u})`:u):t)});return d.textContent.replace(/[ \t]+/g,' ').trim()}
+function toEditText(html){const d=document.createElement('div');d.innerHTML=String(html??'');d.querySelectorAll('a').forEach(a=>{const t=a.textContent.trim(),u=a.getAttribute('href')||'';a.replaceWith(u?(t&&t!==u?`[${t}](${u})`:u):t)});return d.textContent.split('\n').map(l=>(HAS_LI(l)?' '.repeat(indW(l.match(LI_LEAD)[0])):'')+l.replace(/[ \t]+/g,' ').trim()).join('\n').trim()}
 function fromEditText(text){const links=[];let s=String(text??'').trim().replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g,(_,t,u)=>{links.push([t,u]);return `\u0000${links.length-1}\u0000`});
  s=esc(s).replace(/https?:\/\/[^\s<>"'（）)]+/g,u=>{const raw=u.replace(/&amp;/g,'&');return `<a href="${esc(raw)}" target="_blank" rel="noopener noreferrer">${u}</a>`});
  return s.replace(/\u0000(\d+)\u0000/g,(_,i)=>{const[t,u]=links[+i];return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`})}
 const linesOut=arr=>(arr||[]).map(toEditText).join('\n');
-const linesIn=t=>String(t||'').split('\n').map(s=>s.trim()).filter(Boolean).map(fromEditText);
+const linesIn=t=>String(t||'').split('\n').filter(s=>s.trim()).map(s=>(HAS_LI(s)?' '.repeat(indW(s.match(LI_LEAD)[0])):'')+fromEditText(s));
 const plainIn=t=>esc(String(t||'').trim());
 
 /* ---------- 解析座標 ---------- */
@@ -839,7 +856,7 @@ const FORMS={
   {k:'date',label:'日期',ph:'例：12/26 六'},{k:'title',label:'標題',ph:'例：抵達 Payangan'},{k:'area',label:'區域',ph:'例：Payangan / Ubud'},
   {k:'note',label:'當天摘要',type:'area',rows:2},{k:'breakfast',label:'早餐',ph:'例：民宿加購'},{k:'map_note',label:'地圖備註',type:'area',rows:2}],
   toForm:r=>({...r}),fromForm:(f,r)=>({...r,date:f.date.trim(),title:f.title.trim(),area:f.area.trim(),note:f.note.trim(),breakfast:f.breakfast.trim(),map_note:f.map_note.trim()}),check:f=>f.title.trim()?'':$t('請填標題')},
- check:{title:r=>r.id?$t('編輯待辦'):$t('新增待辦'),fields:[{k:'title',label:'待辦事項',ph:'例：12/31 Bambu 晚餐'},{k:'detail',label:'說明',type:'area',rows:2}],
+ check:{title:r=>r.id?$t('編輯待辦'):$t('新增待辦'),fields:[{k:'title',label:'待辦事項',ph:'例：12/31 Bambu 晚餐'},{k:'detail',label:'說明',type:'area',rows:3,hint:'一行一項，開頭寫「- 」；前面多空兩格就是上一行的子項，網站會排成可收合的分組'}],
   toForm:r=>({...r}),fromForm:(f,r)=>({...r,title:f.title.trim(),detail:f.detail.trim()}),check:f=>f.title.trim()?'':$t('請填待辦事項')},
  trip:{title:()=>$t('編輯封面'),fields:[
   {k:'title',label:'旅程標題',ph:'例：峇里島跨年'},{k:'subtitle',label:'副標',ph:'一句話介紹這趟旅程'},
