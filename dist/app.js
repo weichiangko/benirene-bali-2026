@@ -33,7 +33,7 @@ function setLang(l){if(!I18.LANGS[l]||l===LANG)return;LANG=LANG_PREF.v=l;try{loc
  if(!raw)return;
  // 換語言後整頁文字長度會變：讓切換鈕留在手指底下，鍵盤焦點也留著
  const at=()=>$('#scroll .langsw'),y=at()&&at().getBoundingClientRect().top;rebuild();const b=at(),sc=$('#scroll');if(b&&sc&&y!=null){sc.scrollTop+=b.getBoundingClientRect().top-y;const f=b.querySelector(`[data-lang="${l}"]`);if(f)f.focus({preventScroll:true})}
- const h=$('#histList');if(h&&($('#hist')?$('#hist').open:true))loadHistory();
+ const h=$('#histList');if(h)loadHistory();
  const o=document.querySelector('.offctl');if(o&&o._check)o._check()}
 collectStatic();
 
@@ -138,8 +138,8 @@ const findItem=id=>allItems().find(x=>x.id===id);
 function safeBottom(){const el=document.getElementById('sab')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'sab'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-bottom:calc(var(--sab) + var(--tb,0px))';return parseFloat(getComputedStyle(el).paddingBottom)||0}
 function safeTop(){const el=document.getElementById('satp')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'satp'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat)';return parseFloat(getComputedStyle(el).paddingTop)||0}
 // 手機版的每日行程：面板像 Google 地圖一樣可以拉到狀態列下方，只留一小條地圖；上方控件會跟著淡出（見 topFade）
-// 行前資料的類別（待辦、須知、旅費）用同一片面板打開：手機從底部、桌機從右側滑出；平板維持分頁
-const sheetL=()=>layout!=='tab';
+// 行前資料的類別（待辦、須知、旅費）用同一片面板打開：手機從底部，其他寬度從右側滑出。工具與紀錄也一樣
+const sideL=()=>layout!=='phone';
 const sheetToTop=()=>layout==='phone'&&!!S.day;
 function sheetLimit(){const stage=document.querySelector('.stage')||document.documentElement,stageBottom=stage.getBoundingClientRect().bottom;if(sheetToTop())return Math.max(200,Math.round(stageBottom-Math.max(20,safeTop()+10)));const bar=document.querySelector('.mtop'),br=bar&&bar.getBoundingClientRect(),fallback=layout==='tab'?96:78,topEdge=(br&&br.height>0)?Math.max(fallback,br.bottom+12):fallback;return Math.max(200,Math.round(stageBottom-topEdge))}
 // 面板頂端接近上方控件時，控件的不透明度：面板頂端在控件下緣 40px 以下為 1，碰到控件下緣就是 0（控件疊在面板上，不能留殘影）
@@ -297,7 +297,7 @@ async function pushOff(){PUSH.busy=true;PUSH.err='';renderPush();
 const dupBox=()=>`<section class="aibox dupbox" id="dupBox"><h2>${$t('做一份自己的行程網站')}</h2><p>${$t('自己的網址與資料庫，部署到你的 Vercel 帳號，不會改到這個網站。複製下面這句，依你用的 AI 結果不同：')}</p><pre>${esc(DUP_PROMPT())}</pre><button type="button" class="chip pri" data-copy="${esc(DUP_PROMPT())}" data-copymsg="${$t('已複製，貼給你的 AI 即可')}">${$t('複製這句')}</button>
 <ul class="duprows"><li>${aiIc('grok','claude','codex')}<span><b>${$t('Grok Bot、Claude Code、Codex 等能執行指令的 AI')}</b>${$t('全自動完成：會先問你幾個問題，你只需要登入 Vercel（第一次用要在瀏覽器按一次同意）。')}</span></li>
 <li>${aiIc('claude','openai')}<span><b>${$t('Claude 聊天、ChatGPT 等只能聊天的 AI')}</b>${$t('不會自動部署：它會給你一個 Vercel 一鍵部署連結，你自己點開按 Deploy，完成後把新網址貼回給它，再請它幫你改內容。')}</span></li></ul></section>`;
-function goDup(){if(layout==='phone'){const o=()=>{S.sheet='dup';openSheet()};if(S.day){location.hash='#prep';setTimeout(o,450)}else o();return}const show=()=>scrollInList($('#dupBox'),'start');if($('#dupBox'))return show();location.hash='#prep';setTimeout(show,450)}
+function goDup(){const o=()=>{S.sheet='dup';openSheet()};if(S.day){location.hash='#prep';setTimeout(o,450)}else o()}
 async function copyText(v,msg){try{await navigator.clipboard.writeText(v)}catch(e){const t=document.createElement('textarea');t.value=v;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}toast(msg)}
 // 分享：手機用系統分享，其他複製到剪貼簿。朋友把這句貼給自己的 AI，就會接好 MCP 並打開網站
 async function shareSite(){const text=AI_PROMPT();
@@ -443,34 +443,25 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const groups=[general.length||S.edit?grp($t('出發前'),`<b>${$t('整趟旅程')}</b><small>${$t('住宿、網卡、交通等')}</small>`,general,'','pre',''):'',...data.days.map(d=>{const its=byDay.get(d.id)||[];const md=(plain(d.row.date).match(/\d{1,2}\/\d{1,2}/)||[''])[0];return its.length||S.edit?grp(`D${d.idx}`,`<b>${esc(d.title)}</b><small>${esc(d.date)}</small>`,its,'',d.idx,md):''})].join('');
  const jg=[general.length?['pre',$t('出發前'),general]:null,...data.days.map(d=>{const its=byDay.get(d.id)||[];return its.length?[d.idx,`D${d.idx}`,its]:null})].filter(Boolean);
  const jumpH=jg.length>2?`<nav class="pjump" aria-label="${$t('跳到某一天')}">${jg.map(([k,l,its])=>{const n=its.filter(c=>c.done).length;return `<button type="button" data-pgjump="${k}" class="${n===its.length?'ok':''}"><b>${l}</b><small>${n===its.length?'✓':`${n}/${its.length}`}</small></button>`}).join('')}</nav>`:'';
- const ptabsH=`  <div class="ptabs" role="tablist" aria-label="${$t('行前資料')}">
-   <button type="button" role="tab" id="pt-prep" aria-controls="pp" aria-selected="${tab==='prep'}" data-ptab="prep">${$t('待辦與預訂')}<span class="pn">${done}/${C.length}</span></button>
-   ${notesOn?`<button type="button" role="tab" id="pt-notes" aria-controls="pp" aria-selected="${tab==='notes'}" data-ptab="notes"><span>${esc(t.notes_title||$t('入境與須知'))}</span><span class="pn">${noteSteps()}</span></button>`:''}
-   <button type="button" role="tab" id="pt-budget" aria-controls="pp" aria-selected="${tab==='budget'}" data-ptab="budget">${$t('旅費{0}',bud.total?`<span class="pn pl">${ntS(bud.total)}</span>`:'')}</button>
-  </div>`;
  const pbodyH=`  ${tab==='prep'?`<div class="prog"><span id="progT">${$t('已確認 {0} / {1} 項 · 依日期排列，完成的排在每組最後',done,C.length)}</span><div class="bar"><i id="progB" style="width:${pct}%"></i></div></div>${S.edit?`<button type="button" class="addbtn" data-addcheck="">${$t('＋ 新增待辦')}</button>`:''}${jumpH}<div class="pgs">${groups||`<p class="simple">${$t('還沒有待辦或預訂。')}</p>`}</div><p class="foot">${$t('預訂入口會開啟店家或票券的官方頁面；出發前請再核對最新規定。')}</p>`
   :tab==='budget'?budgetHtml(bud)
   :`<div class="notes">${notes||`<p class="simple">${$t('還沒有說明區塊。')}</p>`}</div>${S.edit?`<button type="button" class="addbtn" data-addnote>${$t('＋ 新增說明區塊')}</button>`:''}`}`;
- const pp=`<div class="ppanel" id="pp" role="tabpanel" aria-labelledby="pt-${tab}">${pbodyH}</div>`;
  // 手機：卡片換成三行摘要，點了從底部滑出面板（面板內只有一層捲動）
  const nextCk=ckSort(C).find(c=>!c.done),noteN=data.extras.length;
  let acc=0;const mini=bud.total?`conic-gradient(${bud.cats.map(([k,v],i)=>{const a=acc;acc+=v/bud.total*100;return `${BPAL[i%BPAL.length]} ${a}% ${acc}%`}).join(',')})`:'var(--line)';
  const DOC='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
  const ent=(k,ic,title,sub,val)=>`<button type="button" class="pent" data-psheet="${k}" aria-haspopup="dialog">${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pev">${val}</span><span class="pech" aria-hidden="true">›</span></button>`;
  const entries=`<div class="pentries">${ent('prep',`<span class="pei pring" style="--p:${pct}" aria-hidden="true">${pct}%</span>`,$t('待辦與預訂'),nextCk?$t('下一項：')+esc(plain(nextCk.title)):$t('全部確認完成'),`${done}/${C.length}`)}${notesOn?ent('notes',`<span class="pei pdoc">${DOC}</span>`,esc(t.notes_title||$t('入境與須知')),noteN?esc(data.extras.map(n=>plain(n.title)).join($t('、'))):$t('還沒有說明'),`${$t('{0} 項',noteSteps())}`):''}${ent('budget',`<span class="pei pmini" style="--mini:${mini}" aria-hidden="true"></span>`,$t('旅費'),bud.total?`${bud.people>1?`${$t('每人 {0}',nt(Math.round(bud.total)/bud.people))}`:`${$t('{0} 筆費用',data.expenses.length)}`}`:$t('還沒有記錄'),bud.total?ntS(bud.total):'—')}</div>`;
- const phoneL=layout==='phone',K=S.sheet||tab,wrap=b=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${K}">${b}</div>`;
+ const K=S.sheet||tab,wrap=b=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${K}">${b}</div>`;
  SHEET=K==='ai'?{kind:K,title:$t('用 AI 編輯行程'),body:wrap(aiBox())}
   :K==='dup'?{kind:K,title:$t('做一份自己的行程網站'),body:wrap(dupBox())}
   :K==='push'?{kind:K,title:$t('更新通知'),body:wrap(pushBox())}
   :K==='lock'?{kind:K,title:$t('網站密碼'),body:wrap(lockBox())}
   :K==='hist'?{kind:K,title:$t('修改紀錄'),meta:$t('可還原'),body:wrap(`<div class="hlist" id="histList"><p class="simple">${$t('載入中…')}</p></div>`)}
   :{kind:K,title:{prep:$t('待辦與預訂'),notes:esc(t.notes_title||$t('入境與須知')),budget:$t('旅費')}[tab],meta:{prep:`${done}/${C.length}`,notes:`${$t('{0} 項',noteSteps())}`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
- // 手機：工具與紀錄也用同樣的列＋底部面板；分享是動作，不開面板
+ // 工具與紀錄也用同樣的入口＋面板；分享是動作，不開面板
  const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore"><h3 class="pglabel">${$t('工具與紀錄')}</h3><div class="pentries">${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div></section>`;
- const prepTop=sheetL()?entries:`<div class="pcard">
-${ptabsH}${pp}
- </div>`;
+ const moreH=`<section class="cv-sec cv-in pmore" id="tools">${sideL()?`<div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div>`:`<h3 class="pglabel">${$t('工具與紀錄')}</h3>`}<div class="pentries">${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div></section>`;
  return `<div class="scroll cover" id="scroll">
 <section class="hero${img?'':' noimg'}${S.heroAnim?' anim':''}"${img?` style="background-image:url(${esc(JSON.stringify(t.cover_image))});background-position:${esc(t.cover_focus||'center')}"`:''}>${img}<div class="hero-shade"></div>
  <div class="hero-in cv-in">
@@ -482,18 +473,18 @@ ${ptabsH}${pp}
 <section class="cv-intro cv-in">${t.intro?`<p class="lede">${esc(t.intro)}</p>`:''}<dl class="stats"><div><dt>${$t('天數')}</dt><dd>${len}</dd></div><div><dt>${$t('地點')}</dt><dd>${pins}<small> ${$t('站')}</small></dd></div><div><dt>${$t('美食')}</dt><dd>${eats}<small> ${$t('家')}</small></dd></div><div><dt>${$t('行前準備')}</dt><dd>${done}<small> / ${C.length}</small></dd></div></dl></section>
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>${$t('旅程一覽')}</h2><p>${$t('{0} · 點選任一天看路線地圖與每站細節',len)}</p></div><div class="dgrid">${cards}</div>${S.edit?`<button type="button" class="addbtn" data-addday>${$t('＋ 新增一天')}</button>`:''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||$t('行前資料與預訂清單'))}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
- ${prepTop}</section>
-${phoneL?moreH:`<section class="cv-sec cv-in" id="tools"><div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div><div class="tgrid">${aiBox()}<div class="tstack">${lockBox()}${pushBox()}${dupBox()}</div></div><details class="det" id="hist"><summary>${$t('修改紀錄（可還原）')}</summary><div class="dc" id="histList"><p class="simple">${$t('展開後載入…')}</p></div></details></section>`}
+ ${entries}</section>
+${moreH}
 ${foot(null,'cv-in')}</div>`}
 
 /* ---------- render ---------- */
 const MIC={lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
 const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
 let SHEET=null;
-// 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、桌機是右側抽屜；點背景、Esc 或返回鍵關閉
-function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(!sheetL()||S.day||!SHEET||(layout==='desk'&&!['prep','notes','budget'].includes(SHEET.kind))){closeSheet(false,true);return}
+// 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、其他寬度是右側抽屜；點背景、Esc 或返回鍵關閉
+function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(S.day||!SHEET){closeSheet(false,true);return}
  if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;d.dataset.kind=SHEET.kind;
- d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${SHEET.body}`;if(SHEET.kind==='hist')loadHistory()}
+ d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div></div>${SHEET.body}`;placeToast();if(SHEET.kind==='hist')loadHistory()}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
  d.showModal();renderPanel();const pp=$('#pp');if(pp)pp.scrollTop=0;
  if(push)history.pushState({...(history.state||{}),ps:1},'')}
@@ -501,9 +492,9 @@ function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d.
 let psSkip=false;
 function closeSheet(fromPop=false,instant=false){const d=$('#ps');if(!d||!d.open)return;if(d.classList.contains('closing')){if(instant&&d._end)d._end();return}
  if(!fromPop&&history.state&&history.state.ps){psSkip=true;history.back()}
- const kind=d.dataset.kind;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';if(sheetL()&&!S.day)renderPanel();if(layout==='desk'&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
+ const kind=d.dataset.kind;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';placeToast();if(!S.day)renderPanel();if(sideL()&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){end();return}
- d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform=layout==='desk'?'translateX(100%)':'translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
+ d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform=sideL()?'translateX(100%)':'translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
 // 待辦的日期跳轉列：在面板內捲到那一組；捲動時標示目前所在的日期
 function pgJump(k){const pp=$('#ps[open] #pp')||$('#pp'),g=pp&&pp.querySelector(`.pg[data-pg="${k}"]`);if(!g)return;const nav=pp.querySelector('.pjump'),off=(nav?nav.offsetHeight:0)+8;const gy=g.getBoundingClientRect().top-pp.getBoundingClientRect().top+pp.scrollTop;
  if(pp.scrollHeight>pp.clientHeight+4)pp.scrollTo({top:gy-off,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});else g.scrollIntoView({behavior:'smooth',block:'start'})}
@@ -514,7 +505,10 @@ function pgSpy(){document.querySelectorAll('#pp').forEach(pp=>{const nav=pp.quer
 // 封面照片沒換就沿用原本的節點，只更新文字：重建會讓照片重新解碼，那一瞬間按鈕的毛玻璃會透出底色
 function keepHero(a){const b=$('#panel .hero');if(!a||!b)return;const ia=a.querySelector('.hero-img'),ib=b.querySelector('.hero-img');if(!ia||!ib||ia.getAttribute('src')!==ib.getAttribute('src')||a.getAttribute('style')!==b.getAttribute('style'))return;
  const keep=n=>n.classList.contains('hero-img')||n.classList.contains('hero-shade');[...a.children].forEach(n=>{if(!keep(n))n.remove()});ia.alt=ib.alt;[...b.children].forEach(n=>{if(!keep(n))a.append(n)});a.classList.remove('anim');b.replaceWith(a)}
-function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);paintLang();syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
+// 平板寬度的封面頁：捲過封面照片後，上方浮動按鈕後面墊一條底色，內容才不會跟按鈕疊在一起
+function underBar(){const sc=$('#scroll'),h=sc&&sc.querySelector('.hero');document.documentElement.classList.toggle('underbar',layout==='tab'&&!!h&&h.getBoundingClientRect().bottom<90)}
+document.addEventListener('scroll',e=>{if(e.target&&e.target.id==='scroll')underBar()},{capture:true,passive:true});
+function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);paintLang();syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;bindGrab();renderCur();updateStatus();pgSpy();underBar()}
 function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d);if(sheetToTop()&&S.snap==='peek'&&!drag)applySnap(false)}
 function dayMenuHtml(){const days=data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dmn">${pad(d.idx)}</span><span class="dmt"><b>${esc(d.date)}</b><small>${esc(d.title)}</small></span></a>`).join('');return `<a href="#prep" ${S.day===0?'aria-current="page"':''}><span class="dmn">✦</span><span class="dmt"><b>${$t('封面・行前資料')}</b><small>${$t('{0} · 待辦與預訂',esc((data.trip||{}).title||$t('旅程總覽')))}</small></span></a><div class="dsep"></div>`+days}
 function setDayMenu(open){const menu=$('#dmenu'),btn=$('#mlabel');if(!menu||!btn)return;menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)closeSearch()}
@@ -665,7 +659,7 @@ function route(){const h=decodeURIComponent(location.hash.slice(1));let n,itemId
  if(itemId){S.sel=itemId;S.open.add(itemId)}
  renderChrome();renderPanel(false);applySnap(false);if(changed)drawMap();else{updatePins();focusMap(false)}
  if(itemId)setTimeout(()=>select(S.sel,{scroll:true}),50);closeSearch();setDayMenu(false);
- if(PSH[h]){S.ptab=S.sheet=PSH[h];if(sheetL())setTimeout(()=>openSheet(false),60);else{renderPanel(false);const el=document.getElementById('prepList');if(el)setTimeout(()=>scrollInList(el,'start'),60)}}}
+ if(PSH[h]){S.ptab=S.sheet=PSH[h];setTimeout(()=>openSheet(false),60)}}
 // 快取裡還沒有的項目／天數（例如 AI 剛新增的連結），同步後重新導向
 function reroute(){const h=decodeURIComponent(location.hash.slice(1));if(!h){const n=landingDay();if(n!==S.day)route();return}if(['prep','todo','notes','budget'].includes(h))return;const it=findItem(h);if(it){if(it.day.idx!==S.day||S.sel!==it.id)route();return}const n=Number((h.match(/^d(\d+)$/)||[])[1]);if(n>=1&&n<=N()&&n!==S.day)route()}
 function rain(){S.rain=!S.rain;renderChrome();renderPanel();updatePins()}
@@ -732,7 +726,10 @@ async function resolveMapLink(u){const ll=parseLatLng(u),name=nameFromLink(u);if
 
 /* ---------- toast ---------- */
 let toastT;
-function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc($t(String(msg)))}</span>${undo?`<button type="button" id="toastUndo">${$t('復原')}</button>`:''}`;t.hidden=false;clearTimeout(toastT);
+// 面板（modal dialog）開著時，提示要放進面板裡才看得到、按得到「復原」；面板重畫或關閉前後都要重新放好
+const TOAST=$('#toast');
+function placeToast(){const d=$('#ps'),to=d&&d.open?d:document.body;if(TOAST.parentNode!==to)to.appendChild(TOAST)}
+function toast(msg,undo){const t=TOAST;placeToast();t.innerHTML=`<span>${esc($t(String(msg)))}</span>${undo?`<button type="button" id="toastUndo">${$t('復原')}</button>`:''}`;t.hidden=false;clearTimeout(toastT);
  if(undo)$('#toastUndo').onclick=async()=>{t.hidden=true;try{await undo();toast($t('已復原'))}catch(e){toast($t('復原失敗：')+(e.message||e))}};
  toastT=setTimeout(()=>{t.hidden=true},undo?8000:3500)}
 
@@ -990,7 +987,6 @@ async function loadHistory(){const box=$('#histList');if(!box)return;
 const FN={time:'時間',title:'標題',type:'類型',note:'說明',reserve:'預訂狀態',book_url:'預訂連結',map_url:'地圖連結',food:'餐點',booking:'預訂方式',extra:'注意事項',rain:'雨備',lat:'位置',lng:'位置',position:'順序',day_id:'日期',done:'勾選',detail:'說明',paragraphs:'內容',date:'日期',area:'區域',breakfast:'早餐',map_note:'地圖備註',point_name:'地圖名稱',photos:'照片',subtitle:'副標',travelers:'同行',destination:'目的地',start_date:'出發日',end_date:'回程日',intro:'介紹',cover_image:'封面照片',cover_caption:'照片說明',cover_focus:'照片對齊',prep_title:'行前標題',prep_intro:'行前說明',amount:'金額',currency:'幣別',category:'類別',status:'狀態',tax:'稅服',paid_by:'付款人',budget:'匯率與人數',theme:'主題',travel_mode:'交通方式',i18n:'翻譯',languages:'語言',files:'附件'};
 function diffText(h){const o=h.old||{},n=h.new||{};const ks=[...new Set(Object.keys(n).filter(k=>k!=='updated_at'&&JSON.stringify(o[k])!==JSON.stringify(n[k])).map(k=>$t(FN[k]||k)))];return ks.join($t('、'))||'—'}
 async function restore(h){await writeApi({action:'undo',history_id:h.id});raw=await fetchRemote();cacheRaw();rebuild()}
-document.addEventListener('toggle',e=>{if(e.target.id==='hist'&&e.target.open)loadHistory()},true);
 
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
@@ -1010,8 +1006,7 @@ document.addEventListener('click',e=>{
  if(ds.psheet){S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
- if(ds.ptab){S.ptab=ds.ptab;lsSet('bali-ptab',ds.ptab);renderPanel();const b=document.getElementById('pt-'+ds.ptab);if(b)b.focus({preventScroll:true});return}
- if(ds.scrollto==='prepList'&&sheetL()){S.ptab=S.sheet='prep';openSheet();return}
+ if(ds.scrollto==='prepList'){S.ptab=S.sheet='prep';openSheet();return}
  if(ds.scrollto){scrollInList(document.getElementById(ds.scrollto),'start');return}
  if(ds.edittrip!==undefined){openEditor('trip',{...DEFAULT_TRIP,...((raw.trip&&raw.trip[0])||{})});return}
  if(ds.pick)select(ds.pick,{toggle:true,pan:true});
@@ -1040,7 +1035,6 @@ document.addEventListener('click',e=>{
  else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;unlock().then(ok=>{if(!ok){t.disabled=false;return}return restore(h).then(()=>{toast($t('已還原'));loadHistory()})}).catch(err=>{t.disabled=false;toast(err.cancel?$t('沒有還原：修改需要密碼'):$t('還原失敗：')+(err.message||err))})}}});
 document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}const want=c.checked;unlock().then(ok=>{if(!ok){c.checked=!want;return}run(()=>save('checks',{...r,done:want}))})});
 document.addEventListener('keydown',e=>{
- const tb=e.target.closest&&e.target.closest('.ptabs [role=tab]');if(tb&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();const all=[...document.querySelectorAll('.ptabs [role=tab]')],i=all.indexOf(tb),n=all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];n.click();return}
  const menu=$('#dmenu'),open=menu&&!menu.hidden;
  if(e.key==='Escape'&&S.picking){$('#pickX').click();return}
  if(e.key==='Escape'&&!$('#lb').open&&!$('#ed').open){const sOpen=S.search||document.querySelector('.results.show')!==null||!!$('#q').value||!!$('#mq').value;closeSearch();if(open){setDayMenu(false);$('#mlabel').focus()}else if(!sOpen&&!e.target.closest('input,textarea,select'))deselect()}
@@ -1080,7 +1074,7 @@ addEventListener('hashchange',()=>{closeSheet(true,true);route()});
 addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
- d.addEventListener('click',e=>{if(e.target===d&&(layout!=='desk'||e.clientX<d.getBoundingClientRect().left))closeSheet()});
+ d.addEventListener('click',e=>{if(e.target===d&&(!sideL()||e.clientX<d.getBoundingClientRect().left))closeSheet()});
  // 往下拖關閉：標題列隨時可拖；內容捲到最上面時往下拉也可以
  let y0=0,t0=0,dy=0,on=false,moved=false;
  const start=y=>{if(layout!=='phone')return;y0=y;t0=performance.now();dy=0;on=true;moved=false;d.style.transition='none'};

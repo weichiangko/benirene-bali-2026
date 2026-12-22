@@ -1247,11 +1247,6 @@ html.touch .pgrid{grid-template-columns:1fr;gap:40px}
 .bkt b{font-size:var(--fs-title,14px);font-weight:600}
 .cv-sec .aibox{padding:24px}
 /* 網頁版「工具與紀錄」：AI 與複製網站並排，修改紀錄在下 */
-.tgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;align-items:start}
-.tgrid .dupbox{margin-top:0}
-.tgrid .aibox{height:100%;box-sizing:border-box}
-html.tab .tgrid{grid-template-columns:1fr}
-#tools > #hist summary{font-weight:600}
 
 
 /* ===== 照片相簿（全螢幕，左右滑動／方向鍵） ===== */
@@ -1279,20 +1274,10 @@ dialog#lb #lbS{flex-shrink:0;background:transparent;color:#fff;border-color:rgba
 dialog#lb #lbS[hidden]{display:none}
 
 /* 行前資料：三個分頁收在一張卡片 */
-html.touch .pcard,html.touch #prepList{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
-.pcard{background:var(--paper);border:1px solid var(--line);border-radius:24px;overflow:hidden}
-.ptabs{display:flex;gap:4px;padding:8px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--soft) 55%,var(--paper));overflow-x:auto;scrollbar-width:none}
-.ptabs::-webkit-scrollbar{display:none}
-.ptabs [role=tab]{flex:1;min-width:max-content;white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:46px;padding:0 18px;border:0;border-radius:16px;background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-button,14.5px);font-weight:600;cursor:pointer;transition:background .2s,color .2s}
-.ptabs [role=tab]:hover{color:var(--ink)}
-.ptabs [role=tab][aria-selected=true]{background:var(--paper);color:var(--ink);box-shadow:0 1px 3px color-mix(in srgb,var(--shade) 14%,transparent)}
-.ptabs [role=tab]:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+html.touch #prepList{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
 .pn{min-width:22px;height:22px;padding:0 7px;border-radius:999px;background:var(--soft);color:var(--brown);font-size:var(--fs-label,12px);font-weight:600;display:inline-flex;align-items:center;justify-content:center;font-variant-numeric:tabular-nums}
-[aria-selected=true] .pn{background:color-mix(in srgb,var(--gold) 16%,var(--paper))}
 .ppanel{padding:24px;display:flex;flex-direction:column;gap:16px}
 html.phone .ppanel{padding:16px}
-html.phone .ptabs{padding:6px;gap:2px}
-html.phone .ptabs .pl{display:none}
 /* 手機：行前資料改成三行摘要入口 */
 .pentries{display:flex;flex-direction:column;background:var(--paper);border:1px solid var(--line);border-radius:24px;overflow:hidden}
 .pent{all:unset;box-sizing:border-box;display:grid;grid-template-columns:44px minmax(0,1fr) auto 10px;gap:14px;align-items:center;min-height:76px;padding:14px 16px;cursor:pointer;border-top:1px solid var(--line);-webkit-tap-highlight-color:transparent;transition:background .15s}
@@ -1365,12 +1350,9 @@ dialog#ps .aibox{border:0;padding:0;background:none;border-radius:0;gap:12px}
 dialog#ps .aibox>h2{display:none}
 dialog#ps .dupbox{margin:0}
 dialog#ps .hlist .hist li{padding:12px 0}
-/* 網頁版：修改紀錄這種長列表有最大高度、在區塊內捲動，底部淡出提示還有內容；須知等主要內容不限高 */
-html:not(.phone) #hist[open] .dc{max-height:min(60vh,520px);overflow-y:auto;overscroll-behavior:contain;-webkit-mask-image:linear-gradient(#000 calc(100% - 28px),transparent);mask-image:linear-gradient(#000 calc(100% - 28px),transparent);padding-bottom:28px}
 /* 襯線字的數字一律用等高數字（Cormorant 預設是舊式數字，會比 $ 和 NT 小） */
 .brand b,.days a .dn,.dh h1,.sec h2,.sheethead h1,.dmenu .dmn,.hero h1,.cd b,.lede,.stats dd,.cv-head h2,.dno,.dtx b,.bkd,.pgd,.edh h2{font-variant-numeric:lining-nums}
 @media (prefers-reduced-motion:reduce){dialog#ps[open],dialog#ps::backdrop{animation:none!important}}
-html.phone .ptabs [role=tab]{padding:0 8px;font-size:var(--fs-button,13.5px);gap:6px;height:42px}
 .ppanel .prog{display:flex;flex-direction:column;gap:8px}
 .ppanel .checks{display:block;columns:2;column-gap:12px}
 .ppanel .checkw{break-inside:avoid;margin-bottom:10px}
@@ -1412,28 +1394,25 @@ html.touch .pgh{flex-direction:row;align-items:baseline;gap:12px}
 .pjump button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 .pg[data-pg]{scroll-margin-top:64px}
 dialog#ps .pjump{top:-16px;margin:-4px -16px 0;padding:8px 16px}
-/* 桌機：三個類別並排成入口，點了整片從右側滑出（和手機的底部面板是同一個元件） */
+/* 桌機：入口並排成卡片；手機以外的寬度，點了整片從右側滑出（和手機的底部面板是同一個元件） */
 html:not(.touch) .pentries{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));grid-auto-flow:column;gap:20px;background:none;border:0;border-radius:0;overflow:visible}
+html:not(.touch) .pmore .pentries{grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-flow:row}
+html.underbar .mtop::before{content:"";position:absolute;z-index:-1;left:-20px;right:-20px;top:calc(-20px - env(safe-area-inset-top));bottom:-12px;background:var(--bg);border-bottom:1px solid var(--line)}
 html:not(.touch) .pent{min-height:104px;padding:20px 24px;border:1px solid var(--line);border-radius:24px;background:var(--paper);transition:border-color .15s,background .15s}
 html:not(.touch) .pent:hover{border-color:var(--gold)}
 html:not(.touch) .pent:focus-visible{outline-offset:2px}
-html:not(.touch) dialog#ps{inset:0 0 0 auto;width:min(960px,calc(100vw - 160px));height:100vh;height:100dvh;border-radius:0;box-shadow:-12px 0 40px rgba(0,0,0,.18)}
-html:not(.touch) dialog#ps[open]{animation-name:psInR}
-html:not(.touch) dialog#ps::backdrop{background:color-mix(in srgb,var(--shade) 40%,transparent)}
+html:not(.phone) dialog#ps{inset:0 0 0 auto;width:min(960px,calc(100vw - 160px));height:100vh;height:100dvh;border-radius:0;box-shadow:-12px 0 40px rgba(0,0,0,.18)}
+html:not(.phone) dialog#ps[open]{animation-name:psInR}
+html:not(.phone) dialog#ps::backdrop{background:color-mix(in srgb,var(--shade) 40%,transparent)}
 @keyframes psInR{from{transform:translateX(100%)}}
-html:not(.touch) .psh{padding:12px 32px 12px 20px;touch-action:auto;cursor:default;user-select:auto;-webkit-user-select:auto}
-html:not(.touch) .psbar{display:none}
-html:not(.touch) .pshr{flex-direction:row-reverse;justify-content:flex-end}
-html:not(.touch) .pshr h2{font-size:20px}
-html:not(.touch) .psx{width:44px;height:44px;background:none}
-html:not(.touch) .psx:hover{background:var(--bg)}
-html:not(.touch) dialog#ps .ppanel{padding:24px 32px 40px}
-html:not(.touch) dialog#ps .pjump{top:-24px;margin:-8px -32px 0;padding:10px 32px}
-/* 平板：卡片固定在一個視窗高度內，分頁籤留在上方，內容在卡片內捲動 */
-html:not(.phone) .pcard{display:flex;flex-direction:column;max-height:max(480px,calc(100vh - 116px));max-height:max(480px,calc(100dvh - 116px))}
-html:not(.phone) .pcard>.ptabs{flex:none}
-html:not(.phone) .pcard>.ppanel{flex:1;min-height:0;overflow-y:auto;-webkit-mask-image:linear-gradient(#000 calc(100% - 32px),transparent);mask-image:linear-gradient(#000 calc(100% - 32px),transparent);padding-bottom:40px}
-
+html:not(.phone) .psh{padding:calc(12px + var(--sat,0px)) 32px 12px 20px;touch-action:auto;cursor:default;user-select:auto;-webkit-user-select:auto}
+html:not(.phone) .psbar{display:none}
+html:not(.phone) .pshr{flex-direction:row-reverse;justify-content:flex-end}
+html:not(.phone) .pshr h2{font-size:20px}
+html:not(.phone) .psx{width:44px;height:44px;background:none}
+html:not(.phone) .psx:hover{background:var(--bg)}
+html:not(.phone) dialog#ps .ppanel{padding:24px 32px calc(40px + var(--sab,0px))}
+html:not(.phone) dialog#ps .pjump{top:-24px;margin:-8px -32px 0;padding:10px 32px}
 /* 旅費：總計、類別、依天分組的費用 */
 .bsum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:16px 24px;align-items:center;padding:20px 22px;border-radius:20px;background:var(--bg)}
 html.touch .bsum{grid-template-columns:1fr;padding:18px}
@@ -1529,8 +1508,7 @@ html:not(.touch) .topbar{height:calc(68px + var(--sat));padding-top:var(--sat)}
 html:not(.touch) .scroll{padding-bottom:calc(32px + var(--sab))}
 html:not(.touch) .scroll.cover{padding-bottom:var(--sab)!important}
 html:not(.touch) .leaflet-bottom{bottom:var(--sab)}
-html:not(.touch) .curf{bottom:calc(24px + var(--sab))}
-html:not(.touch) .pcard{max-height:max(480px,calc(100dvh - 116px - var(--sat) - var(--sab)))}</style>
+html:not(.touch) .curf{bottom:calc(24px + var(--sab))}</style>
 <style>
 .editbtn{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;cursor:pointer}
 .editbtn[aria-pressed="true"],.editm[aria-pressed="true"]{background:var(--fill);color:var(--on);border-color:var(--fill)}
@@ -1607,7 +1585,6 @@ details.more summary small{font-weight:400;color:var(--muted);font-size:var(--fs
 .aibox .chip{cursor:pointer}
 .aibox .aisub{font-size:var(--fs-label,12px)}
 .dupbox{margin-top:12px}
-.tstack{display:flex;flex-direction:column;gap:20px}
 /* 憑證與文件 */
 .files{display:flex;flex-direction:column;gap:6px;margin-top:8px}
 .fchip{display:inline-flex;align-items:center;gap:6px;text-decoration:none;max-width:100%}
@@ -1621,7 +1598,6 @@ details.more summary small{font-weight:400;color:var(--muted);font-size:var(--fs
 html.touch .row.tr .cfiles{padding:0 12px 10px}
 html.tab .tleg .cfiles{padding:0 0 10px}
 .fchip small{margin-left:2px}
-.tstack .dupbox{margin-top:0}
 /* 更新通知與名字 */
 .prow{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 .pst{font-size:var(--fs-label,12.5px);color:var(--muted)}
