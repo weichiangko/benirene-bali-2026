@@ -1,0 +1,113 @@
+/* 多國語言：網頁與伺服器（api/_lib/i18n.js）共用。原文是繁體中文。
+   - 內容的翻譯存在每一列的 i18n 欄位：{ en: { <原文指紋>: 譯文 } }。原文一改，指紋就不同，舊譯文自動失效。
+   - 日期、時間、分類、預訂狀態這類固定用語由 auto() 直接翻，不必存。
+   - 介面文字的翻譯在 i18n-ui.js（原文當鍵）。
+   新增語言：在 LANGS 加一筆、GLOSS 與 i18n-ui.js 各加一份字典，再用 update_trip 的 languages 打開。 */
+(function (root) {
+  'use strict';
+  var SOURCE = 'zh-Hant';
+  var LANGS = {
+    'zh-Hant': { short: '中', label: '繁體中文' },
+    en: { short: 'EN', label: 'English' }
+  };
+  // 每張表要翻譯的欄位：資料庫欄位 → 工具參數名稱。h＝存成 HTML 的欄位，p＝純文字
+  var FIELDS = {
+    items: { kind: 'h', cols: { time: 'time', title: 'title', type: 'type', note: 'note', reserve: 'reserve', point_name: 'point_name', food: 'food', booking: 'booking', extra: 'notes_for_day', rain: 'rain_plan' } },
+    days: { kind: 'p', cols: { date: 'date', title: 'title', area: 'area', note: 'summary', breakfast: 'breakfast', map_note: 'map_note' } },
+    checks: { kind: 'p', cols: { title: 'title', detail: 'detail' } },
+    notes: { kind: 'p', cols: { title: 'title', paragraphs: 'paragraphs' }, html: { paragraphs: 1 } },
+    trip: { kind: 'p', cols: { title: 'title', subtitle: 'subtitle', travelers: 'travelers', destination: 'destination', intro: 'intro', cover_caption: 'cover_caption', prep_title: 'prep_title', prep_intro: 'prep_intro', notes_title: 'notes_title' } },
+    expenses: { kind: 'p', cols: { title: 'title', category: 'category', note: 'note', paid_by: 'paid_by' } },
+    photo: { kind: 'p', cols: { title: 'title', caption: 'caption', credit: 'credit' } },
+    file: { kind: 'p', cols: { title: 'title', note: 'note' } }
+  };
+  var CJK = /[\u3400-\u9fff]/;
+  var hasCJK = function (v) { return Array.isArray(v) ? v.some(function (x) { return CJK.test(x); }) : CJK.test(String(v == null ? '' : v)); };
+  function hash(s) { // FNV-1a ×2，夠短也不會在一趟行程的文字裡撞到
+    var a = 0x811c9dc5, b = 0x1000193;
+    for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); a = Math.imul(a ^ c, 16777619); b = Math.imul(b ^ c, 2246822519) + i | 0; }
+    return (a >>> 0).toString(36) + (b >>> 0).toString(36);
+  }
+  var kindOf = function (table, col) { var f = FIELDS[table]; return f.html && f.html[col] ? 'h' : f.kind; };
+  var keyOf = function (kind, v) { return kind + hash(Array.isArray(v) ? v.join('\u0001') : String(v)); };
+
+  /* ---------- 固定用語 ---------- */
+  var GLOSS = {
+    en: {
+      // 分類
+      '景點': 'Sight', '寺廟': 'Temple', '海灘': 'Beach', '市集': 'Market', '梯田': 'Rice terrace', '瀑布': 'Waterfall', '觀景台': 'Viewpoint', '行程': 'Activity', '導覽': 'Tour', '體驗': 'Experience', '音療': 'Sound healing', '瑜伽': 'Yoga', '課程': 'Class', '跨年': "New Year's Eve", '跨年倒數': 'NYE countdown', '跨年晚餐': 'NYE dinner', '套票': 'Package', '提醒': 'Reminder', '活動': 'Activities',
+      '早餐': 'Breakfast', '午餐': 'Lunch', '晚餐': 'Dinner', '早餐午餐': 'Breakfast & lunch', '咖啡': 'Coffee', '甜點': 'Dessert', '宵夜': 'Late-night snack', '餐廳': 'Restaurant', '餐飲': 'Food & drink', '機上餐': 'In-flight meal', '機上晚餐': 'In-flight dinner',
+      '按摩': 'Massage', '美甲': 'Manicure', '民宿美甲': 'In-villa manicure', '休息': 'Rest', '住宿': 'Stay', '入住': 'Check-in', '退房': 'Check-out', '購物': 'Shopping', '商店': 'Shop', '超市': 'Supermarket', '伴手禮': 'Souvenirs', '其他': 'Other',
+      '交通': 'Transport', '包車': 'Private car', '步行': 'Walk', '快艇': 'Speedboat', '渡輪': 'Ferry', '航班': 'Flight', '機場': 'Airport', '火車': 'Train', '計程車': 'Taxi', '返台': 'Return to Taiwan',
+      // 預訂狀態
+      '已訂': 'Booked', '已訂位': 'Reserved', '已購買': 'Purchased', '✅ 已購買': '✅ Purchased', '已預約': 'Booked', '需訂位': 'Needs reservation', '需預約': 'Needs booking', '需預訂': 'Needs booking', '待購買': 'To buy', '待確認': 'To confirm', '建議訂位': 'Reservation advised', '建議提前': 'Book ahead', '現場候位': 'Walk-in queue', '現場入店': 'Walk in', '現場購買': 'Buy on site', '現場用餐': 'Walk in', '暫定，尚未預約': 'Tentative, not booked', '隨套票安排': 'Included in package', '套票含午餐': 'Lunch included',
+      // 預設標題
+      '行前資料與預訂清單': 'Before you go', '入境與須知': 'Entry & essentials', '出發須知': 'Essentials', '第一天': 'Day one', '憑證': 'Voucher',
+      // 時間附註
+      '交通預留': 'travel buffer', '跨年交通預留': 'NYE travel buffer', '含交通與報到緩衝': 'incl. travel & check-in buffer', '含上下車緩衝': 'incl. buffer', '暫定': 'tentative', '隨團': 'with the group', '建議班次': 'suggested train', '晚餐後': 'after dinner', '午後': 'Afternoon', '傍晚': 'Early evening', '早上': 'Morning', '上午': 'Morning', '下午': 'Afternoon', '中午': 'Midday', '晚上': 'Evening', '全天': 'All day', '待確認': 'to be confirmed'
+    }
+  };
+  var WEEK = { '日': 'Sun', '天': 'Sun', '一': 'Mon', '二': 'Tue', '三': 'Wed', '四': 'Thu', '五': 'Fri', '六': 'Sat' };
+  // 固定用語 → 譯文；認不得就回傳 null
+  function auto(v, lang) {
+    if (Array.isArray(v) || lang !== 'en') return null;
+    var s = String(v).trim(), G = GLOSS.en, own = function (k) { return Object.prototype.hasOwnProperty.call(G, k); };
+    if (own(s)) return G[s];
+    var m = s.match(/^(\d{1,2}\/\d{1,2})\s*[（(]?(?:週|星期)?([日天一二三四五六])[)）]?$/);
+    if (m) return m[1] + ' ' + WEEK[m[2]];
+    if (/[／/、]/.test(s)) { var ps = s.split(/\s*[／/、]\s*/); if (ps.every(own)) return ps.map(function (p) { return G[p]; }).join(' / '); }
+    if (/\d{1,2}:\d{2}/.test(s)) {
+      var r = s.replace(/（([^（）]*)）/g, function (_, x) { return ' (' + (own(x) ? G[x] : x) + ')'; })
+        .replace(/約\s*(?=\d)/g, '~').replace(/(\d{1,2}:\d{2})\s*左右/g, '~$1').replace(/(\d{1,2}:\d{2})\s*起/g, '$1 onwards').replace(/(\d{1,2}:\d{2})\s*前/g, 'before $1')
+        .replace(/\s*｜\s*/g, ' | ').replace(/；\s*/g, '; ').replace(/，\s*/g, ', ').replace(/\s{2,}/g, ' ').trim();
+      if (!CJK.test(r)) return r;
+    }
+    return null;
+  }
+  // 在英文介面改了日期或時間：換回原文的寫法存進原文欄位（排序與天數都看原文）
+  function toSource(s) {
+    s = String(s);
+    var m = s.match(/^(\d{1,2}\/\d{1,2})\s+(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\w*$/i);
+    if (m) return m[1] + ' ' + '日一二三四五六'['sunmontuewedthufrisat'.indexOf(m[2].toLowerCase()) / 3];
+    return s.replace(/(?:~|\babout\s+)\s*(?=\d)/gi, '約 ').replace(/(\d{1,2}:\d{2})\s*onwards/gi, '$1 起').replace(/\bbefore\s+(\d{1,2}:\d{2})/gi, '$1 前').replace(/\s*\(travel buffer\)/gi, '（交通預留）');
+  }
+
+  /* ---------- 查翻譯 ---------- */
+  // row 是放 i18n 的那一列；回傳譯文，沒有就 null
+  function find(row, kind, v, lang) {
+    if (lang === SOURCE) return v;
+    if (!hasCJK(v)) return typeof v === 'string' ? v.replace(/\s*；\s*/g, '; ').replace(/\s*、\s*/g, ', ') : v; // 店名之間的全形標點
+    var d = row && row.i18n && row.i18n[lang], k = keyOf(kind, v);
+    if (d && Object.prototype.hasOwnProperty.call(d, k)) return d[k];
+    return auto(v, lang);
+  }
+  // 沒有翻譯時顯示原文：寧可看到中文，也不要看到過期的英文
+  function pick(row, kind, v, lang) { var t = find(row, kind, v, lang); return t == null ? v : t; }
+  // 整列換成某個語言；_r 是原始資料（判斷日期、分類時用原文）
+  function localize(table, row, lang) {
+    var o = Object.assign({}, row, { _r: row });
+    if (lang === SOURCE) return o;
+    Object.keys(FIELDS[table].cols).forEach(function (c) { if (row[c] != null) o[c] = pick(row, kindOf(table, c), row[c], lang); });
+    var sub = function (list, t) { return list.map(function (x) { var y = Object.assign({}, x); Object.keys(FIELDS[t].cols).forEach(function (c) { if (x[c]) y[c] = pick(row, 'p', x[c], lang); }); return y; }); };
+    if (Array.isArray(row.photos)) o.photos = sub(row.photos, 'photo');
+    if (Array.isArray(row.files)) o.files = sub(row.files, 'file');
+    return o;
+  }
+  // 這一列所有要翻譯的文字
+  function texts(table, row) {
+    var out = [], add = function (t, src, index) { Object.keys(FIELDS[t].cols).forEach(function (c) { var v = src[c]; if (v != null && hasCJK(v)) { var k = kindOf(t, c); out.push({ part: t, index: index, col: c, name: FIELDS[t].cols[c], kind: k, value: v, key: keyOf(k, v) }); } }); };
+    add(table, row);
+    (row.photos || []).forEach(function (p, i) { add('photo', p, i + 1); });
+    (row.files || []).forEach(function (f, i) { add('file', f, i + 1); });
+    return out;
+  }
+  // 網站開放的語言（第一個一定是原文）
+  function active(trip) {
+    var l = trip && Array.isArray(trip.languages) ? trip.languages : Object.keys(LANGS);
+    return [SOURCE].concat(l.filter(function (x) { return x !== SOURCE && LANGS[x]; }));
+  }
+
+  var api = { SOURCE: SOURCE, LANGS: LANGS, FIELDS: FIELDS, GLOSS: GLOSS, hasCJK: hasCJK, kindOf: kindOf, keyOf: keyOf, auto: auto, toSource: toSource, find: find, pick: pick, localize: localize, texts: texts, active: active };
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.TRIP_I18N = api;
+})(this);

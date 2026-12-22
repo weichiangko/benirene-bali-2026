@@ -2,6 +2,8 @@
 const { resolveLink, geocode } = require('./places');
 const { storeImage, fetchImage, decodeBase64 } = require('./photos');
 const F = require('./files');
+const { toHtml, toText, toMultilineText, plainIn, listIn } = require('./text');
+const L = require('./i18n');
 
 const A = require('./actor');
 const { SITE, SB_URL: URL_, SB_WRITE: KEY } = require('./env');
@@ -19,27 +21,10 @@ async function rest(path, { method = 'GET', body, prefer } = {}) {
 const one = rows => (Array.isArray(rows) ? rows[0] : rows);
 const enc = encodeURIComponent;
 
-/* ---------- 文字：AI 用純文字與 [文字](網址)，存成安全 HTML ---------- */
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-function toHtml(text) {
-  const links = [];
-  let s = String(text ?? '').trim().replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => { links.push([t, u]); return `\u0000${links.length - 1}\u0000`; });
-  s = esc(s).replace(/https?:\/\/[^\s<>"'（）)]+/g, u => `<a href="${esc(u.replace(/&amp;/g, '&'))}" target="_blank" rel="noopener noreferrer">${u}</a>`);
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => { const [t, u] = links[+i]; return `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(t)}</a>`; });
-}
-function toText(html) {
-  return String(html ?? '')
-    .replace(/<a [^>]*href="([^"]*)"[^>]*>(.*?)<\/a>/g, (_, u, t) => { u = u.replace(/&amp;/g, '&'); t = t.replace(/<[^>]+>/g, ''); return t && t !== u ? `[${t}](${u})` : u; })
-    .replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-}
-const toMultilineText = html => String(html ?? '').split(/\r?\n|<br\s*\/?\s*>/i).map(toText).join('\n').trim();
-const plainIn = t => esc(String(t ?? '').trim());
-const listIn = v => (Array.isArray(v) ? v : String(v ?? '').split('\n')).map(s => String(s).trim()).filter(Boolean).map(toHtml);
-
 /* ---------- 讀取 ---------- */
 async function loadAll() {
   const [days, items, checks, notes] = await Promise.all([
-    rest('days?select=id,position,date,title,area,note,breakfast,map_note&order=position,id'),
+    rest('days?select=*&order=position,id'),
     rest('items?select=*&order=position,id'),
     rest('checks?select=*&order=position,id'),
     rest('notes?select=*&order=position,id'),
@@ -63,7 +48,7 @@ function itemFull(x, days) {
     id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note),
     location: x.lat != null ? { lat: x.lat, lng: x.lng } : null, travel_mode: x.travel_mode || 'car', google_maps_url: x.map_url || (x.lat != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : ''),
     reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toMultilineText), booking: x.booking.map(toMultilineText), notes_for_day: x.extra.map(toMultilineText), rain_plan: x.rain.map(toMultilineText),
-    photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), link: `${SITE}/#${x.id}`,
+    photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), translations: L.current('items', x), link: `${SITE}/#${x.id}`,
   };
 }
 
@@ -72,7 +57,7 @@ async function getItinerary({ day } = {}) {
   if (day) {
     const d = all.days[Number(day) - 1];
     if (!d) throw new Error(`沒有第 ${day} 天`);
-    return { day: d.number, date: d.date, title: d.title, area: d.area, summary: d.note, breakfast: d.breakfast, items: d.items.map(x => itemFull(x, all.days)), link: `${SITE}/#d${d.number}` };
+    return { day: d.number, date: d.date, title: d.title, area: d.area, summary: d.note, breakfast: d.breakfast, translations: L.current('days', d), items: d.items.map(x => itemFull(x, all.days)), link: `${SITE}/#d${d.number}` };
   }
   return {
     site: SITE,
@@ -144,7 +129,7 @@ async function addPlace(args) {
   if (loc && loc.latlng) { row.lat = loc.latlng[0]; row.lng = loc.latlng[1]; }
   row.map_url = (loc && loc.url) || '';
   row.position = posForTime(d.items, row.time || '', null);
-  const saved = one(await rest('items', { method: 'POST', body: row, prefer: 'return=representation' }));
+  const saved = one(await rest('items', { method: 'POST', body: await L.withTr('items', row, null, args.translations), prefer: 'return=representation' }));
   return { added: itemBrief(saved), day: d.number, location: loc && loc.latlng ? { lat: saved.lat, lng: saved.lng, approximate: !!loc.approx } : null, link: `${SITE}/#${saved.id}`, ...(loc && loc.approx ? { warning: '位置是依名稱搜尋的結果，請確認是否正確' } : {}), ...(!loc || !loc.latlng ? { warning: '沒有找到位置，這個項目不會出現在地圖上；可再用 update_item 提供 google_maps_url 或 lat/lng' } : {}) };
 }
 async function updateItem(args) {
@@ -161,8 +146,8 @@ async function updateItem(args) {
   let dayItems = all.days.find(d => d.id === x.day_id).items;
   if (args.day !== undefined) { const d = all.days[Number(args.day) - 1]; if (!d) throw new Error(`沒有第 ${args.day} 天`); p.day_id = d.id; dayItems = d.items; }
   if (p.day_id !== undefined || p.time !== undefined) p.position = posForTime(dayItems, p.time ?? x.time, x.id);
-  if (!Object.keys(p).length) throw new Error('沒有要修改的欄位');
-  const saved = one(await rest(`items?id=eq.${enc(x.id)}`, { method: 'PATCH', body: p, prefer: 'return=representation' }));
+  if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');
+  const saved = one(await rest(`items?id=eq.${enc(x.id)}`, { method: 'PATCH', body: await L.withTr('items', p, x, args.translations), prefer: 'return=representation' }));
   return { updated: itemFull(saved, all.days) };
 }
 async function moveItem({ item_id, direction }) {
@@ -186,14 +171,14 @@ async function updateDay(args) {
   const p = {};
   for (const k of ['date', 'title', 'area', 'note', 'breakfast']) if (args[k] !== undefined) p[k] = String(args[k]).trim();
   if (args.summary !== undefined) p.note = String(args.summary).trim();
-  if (!Object.keys(p).length) throw new Error('沒有要修改的欄位');
-  const saved = one(await rest(`days?id=eq.${d.id}`, { method: 'PATCH', body: p, prefer: 'return=representation' }));
+  if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');
+  const saved = one(await rest(`days?id=eq.${d.id}`, { method: 'PATCH', body: await L.withTr('days', p, d, args.translations), prefer: 'return=representation' }));
   return { updated_day: args.day, ...p, title: saved.title };
 }
 async function addDay(args) {
   const { days } = await loadAll();
   const position = days.length ? Math.max(...days.map(d => d.position)) + 10 : 0;
-  await rest('days', { method: 'POST', body: { position, date: String(args.date || '').trim(), title: String(args.title || '').trim(), area: String(args.area || '').trim(), note: String(args.summary || '').trim(), breakfast: String(args.breakfast || '').trim() } });
+  await rest('days', { method: 'POST', body: await L.withTr('days', { position, date: String(args.date || '').trim(), title: String(args.title || '').trim(), area: String(args.area || '').trim(), note: String(args.summary || '').trim(), breakfast: String(args.breakfast || '').trim() }, null, args.translations) });
   return { added_day: days.length + 1 };
 }
 async function deleteDay({ day }) {
@@ -201,47 +186,60 @@ async function deleteDay({ day }) {
   await rest(`days?id=eq.${d.id}`, { method: 'DELETE' });
   return { deleted_day: day, title: d.title, removed_items: d.items.length, undo: '用 get_history 找到這天與各項目的刪除紀錄，用 undo_change 逐筆還原（先還原日程，再還原項目）' };
 }
-async function checklistAdd({ title, detail }) {
+async function checklistAdd({ title, detail, translations }) {
   const { checks } = await loadAll();
   const position = checks.length ? Math.max(...checks.map(c => c.position)) + 10 : 0;
-  const r = one(await rest('checks', { method: 'POST', body: { position, title: String(title).trim(), detail: String(detail || '').trim() }, prefer: 'return=representation' }));
+  const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { position, title: String(title).trim(), detail: String(detail || '').trim() }, null, translations), prefer: 'return=representation' }));
   return { added: { id: r.id, title: r.title } };
 }
 async function checklistUpdate(args) {
   const p = {};
   for (const k of ['title', 'detail']) if (args[k] !== undefined) p[k] = String(args[k]).trim();
   if (args.done !== undefined) p.done = !!args.done;
-  const r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: p, prefer: 'return=representation' }));
-  if (!r) throw new Error(`找不到待辦 ${args.check_id}`);
+  const cur = one(await rest(`checks?id=eq.${enc(args.check_id)}`));
+  if (!cur) throw new Error(`找不到待辦 ${args.check_id}`);
+  const r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, args.translations), prefer: 'return=representation' }));
   return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done } };
 }
 async function getNote({ note_id }) {
   const r = one(await rest(`notes?id=eq.${enc(note_id)}`));
   if (!r) throw new Error(`找不到說明區塊 ${note_id}`);
-  return { id: r.id, title: r.title, paragraphs: r.paragraphs.map(toText) };
+  return { id: r.id, title: r.title, paragraphs: r.paragraphs.map(toText), translations: L.current('notes', r) };
 }
 async function saveNote(args) {
   const body = {};
   if (args.title !== undefined) body.title = String(args.title).trim();
   if (args.paragraphs !== undefined) body.paragraphs = listIn(args.paragraphs);
-  if (args.note_id) { const r = one(await rest(`notes?id=eq.${enc(args.note_id)}`, { method: 'PATCH', body, prefer: 'return=representation' })); if (!r) throw new Error('找不到說明區塊'); return { updated: r.id }; }
+  if (args.note_id) { const cur = one(await rest(`notes?id=eq.${enc(args.note_id)}`)); if (!cur) throw new Error('找不到說明區塊'); const r = one(await rest(`notes?id=eq.${enc(args.note_id)}`, { method: 'PATCH', body: await L.withTr('notes', body, cur, args.translations), prefer: 'return=representation' })); return { updated: r.id }; }
   const { notes } = await loadAll();
   body.position = notes.length ? Math.max(...notes.map(n => n.position)) + 10 : 0;
-  const r = one(await rest('notes', { method: 'POST', body, prefer: 'return=representation' }));
+  const r = one(await rest('notes', { method: 'POST', body: await L.withTr('notes', body, null, args.translations), prefer: 'return=representation' }));
   return { added: r.id };
 }
 /* ---------- 照片 ---------- */
 async function itemRow(id) {
-  const x = one(await rest(`items?id=eq.${enc(id)}&select=id,title,photos`));
+  const x = one(await rest(`items?id=eq.${enc(id)}&select=*`));
   if (!x) throw new Error(`找不到項目 ${id}`);
   return x;
 }
-async function savePhotos(id, photos) {
-  await rest(`items?id=eq.${enc(id)}`, { method: 'PATCH', body: { photos } });
+async function savePhotos(id, photos, body = { photos }) {
+  await rest(`items?id=eq.${enc(id)}`, { method: 'PATCH', body });
   return photos.map((p, i) => ({ index: i + 1, title: p.title, url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` }));
+}
+function withDefaultTitle(translations, item) {
+  const out = { ...(translations || {}) };
+  for (const [l, t] of Object.entries(item)) if (t.title && !(out[l] && out[l].title)) out[l] = { ...(out[l] || {}), title: t.title };
+  return out;
 }
 async function addPhoto(args) {
   const x = await itemRow(args.item_id);
+  const photo = { title: String(args.title || toText(x.title)).trim(), image: '', caption: String(args.caption || '').trim(), source: String(args.source || '').trim(), credit: String(args.credit || '').trim(), tag: '' };
+  // 沒給標題就沿用項目名稱，譯名也一起沿用
+  const translations = args.title ? args.translations : withDefaultTitle(args.translations, L.current('items', x));
+  const photos = [...(x.photos || [])];
+  const at = args.position ? Math.max(0, Math.min(photos.length, Number(args.position) - 1)) : photos.length;
+  photos.splice(at, 0, photo);
+  const body = await L.subTr('items', x, 'photo', 'photos', photos, at, translations); // 先確認翻譯齊了，再下載與存圖
   let buf;
   if (args.image_base64) buf = decodeBase64(args.image_base64);
   else if (args.image_url) {
@@ -249,11 +247,9 @@ async function addPhoto(args) {
     else buf = await fetchImage(args.image_url);
   } else throw new Error('請提供 image_url（網路上的圖片或 /api/upload 回傳的網址）或 image_base64');
   const url = buf ? (await storeImage(buf)).url : String(args.image_url);
-  const photo = { title: String(args.title || toText(x.title)).trim(), image: url, caption: String(args.caption || '').trim(), source: String(args.source || (args.image_url && buf ? args.image_url : '')).trim(), credit: String(args.credit || '').trim(), tag: '' };
-  const photos = [...(x.photos || [])];
-  const at = args.position ? Math.max(0, Math.min(photos.length, Number(args.position) - 1)) : photos.length;
-  photos.splice(at, 0, photo);
-  return { added_photo: url, item: args.item_id, photos: await savePhotos(x.id, photos), link: `${SITE}/#${x.id}`, note: '第 1 張照片會顯示在地圖卡片上' };
+  photo.image = url;
+  if (!photo.source && args.image_url && buf) photo.source = String(args.image_url).trim();
+  return { added_photo: url, item: args.item_id, photos: await savePhotos(x.id, photos, body), link: `${SITE}/#${x.id}`, note: '第 1 張照片會顯示在地圖卡片上' };
 }
 async function updatePhoto(args) {
   const x = await itemRow(args.item_id);
@@ -264,7 +260,7 @@ async function updatePhoto(args) {
   photos.splice(i, 1);
   const to = args.move_to ? Math.max(0, Math.min(photos.length, Number(args.move_to) - 1)) : i;
   photos.splice(to, 0, p);
-  return { updated_photo: to + 1, photos: await savePhotos(x.id, photos) };
+  return { updated_photo: to + 1, photos: await savePhotos(x.id, photos, await L.subTr('items', x, 'photo', 'photos', photos, to, args.translations)) };
 }
 async function removePhoto(args) {
   const x = await itemRow(args.item_id);
@@ -281,26 +277,29 @@ async function fileTarget(args) {
   const keys = Object.keys(FT).filter(k => args[k] !== undefined && args[k] !== '');
   if (keys.length !== 1) throw new Error('請給 item_id、check_id 或 expense_id 其中一個（要附在哪裡）');
   const k = keys[0], [tbl, label] = FT[k];
-  const row = one(await rest(`${tbl}?id=eq.${enc(args[k])}&select=id,title,files`));
+  const row = one(await rest(`${tbl}?id=eq.${enc(args[k])}&select=*`));
   if (!row) throw new Error(`找不到${label} ${args[k]}`);
   return { tbl, label, row, files: [...(row.files || [])] };
 }
-async function saveFiles(t, files) {
-  await rest(`${t.tbl}?id=eq.${enc(t.row.id)}`, { method: 'PATCH', body: { files } });
+async function saveFiles(t, files, body = { files }) {
+  await rest(`${t.tbl}?id=eq.${enc(t.row.id)}`, { method: 'PATCH', body });
   return fileList(files);
 }
 async function attachFile(args) {
   const t = await fileTarget(args);
-  const up = await F.fromArgs(args);
-  const f = { title: String(args.title || '').trim() || `${toText(t.row.title)} 憑證`, url: up.url, type: up.type, bytes: up.bytes, note: String(args.note || '').trim() };
+  const f = { title: String(args.title || '').trim() || `${toText(t.row.title)} 憑證`, url: '', type: '', bytes: null, note: String(args.note || '').trim() };
   t.files.push(f);
-  return { attached: F.viewUrl(f.url), to: `${t.label}「${toText(t.row.title)}」`, files: await saveFiles(t, t.files), note: '網站上會顯示成可點開的憑證連結。網站打開「看網站也要密碼」時，只有輸入過密碼的人打得開' };
+  const own = L.current(t.tbl, t.row), names = Object.fromEntries(Object.entries(own).filter(([, x]) => x.title).map(([l, x]) => [l, { title: `${x.title} voucher` }]));
+  if (!args.title) for (const l of L.TARGET_LANGS) if (!names[l] && !L.I.hasCJK(t.row.title)) names[l] = { title: `${toText(t.row.title)} voucher` };
+  const body = await L.subTr(t.tbl, t.row, 'file', 'files', t.files, t.files.length - 1, args.title ? args.translations : withDefaultTitle(args.translations, names));
+  Object.assign(f, await F.fromArgs(args).then(up => ({ url: up.url, type: up.type, bytes: up.bytes })));
+  return { attached: F.viewUrl(f.url), to: `${t.label}「${toText(t.row.title)}」`, files: await saveFiles(t, t.files, body), note: '網站上會顯示成可點開的憑證連結。網站打開「看網站也要密碼」時，只有輸入過密碼的人打得開' };
 }
 async function updateFile(args) {
   const t = await fileTarget(args), i = Number(args.index) - 1;
   if (!t.files[i]) throw new Error(`這裡沒有第 ${args.index} 個檔案（共 ${t.files.length} 個）`);
   for (const k of ['title', 'note']) if (args[k] !== undefined) t.files[i] = { ...t.files[i], [k]: String(args[k]).trim() };
-  return { updated_file: i + 1, files: await saveFiles(t, t.files) };
+  return { updated_file: i + 1, files: await saveFiles(t, t.files, await L.subTr(t.tbl, t.row, 'file', 'files', t.files, i, args.translations)) };
 }
 async function removeFile(args) {
   const t = await fileTarget(args), i = Number(args.index) - 1;

@@ -13,6 +13,7 @@ const AUTH = require('./_lib/auth');
 const F = require('./_lib/files');
 const OA = require('./_lib/oauth');
 const UPD = require('./_lib/update');
+const L = require('./_lib/i18n');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
@@ -37,9 +38,18 @@ const LOC_PROPS = {
 const obj = (properties, required = []) => ({ type: 'object', properties, required, additionalProperties: false });
 const dayN = { type: 'integer', minimum: 1, description: '第幾天（1 起算）' };
 
+// 翻譯參數：每個寫入文字的工具都有，欄位名稱與原文參數相同
+const LIST_FIELDS = new Set(['food', 'booking', 'notes_for_day', 'rain_plan', 'paragraphs']);
+const tr = (table, skip = []) => ({ translations: {
+  type: 'object', additionalProperties: false,
+  description: '其他語言的譯文，跟這次的中文一起存。只要這次傳的文字有中文，就要附上每個欄位的譯文（少了會拒絕儲存）；店名、地名用當地或官方拼法，數字、價格、日期、連結、**粗體**、"- " 照留，陣列行數要跟原文一樣。純日期（12/27 日）、純時間與常用分類（交通、晚餐、已訂…）會自動翻，可以不附。例如 {"en": {"title": "Tirta Empul Temple", "note": "Short visit; quieter in the morning."}}',
+  properties: Object.fromEntries(L.TARGET_LANGS.map(l => [l, { type: 'object', additionalProperties: false, description: L.I.LANGS[l].label, properties: Object.fromEntries(Object.values(L.I.FIELDS[table].cols).filter(n => !skip.includes(n)).map(n => [n, LIST_FIELDS.has(n) ? { type: 'array', items: { type: 'string' } } : { type: 'string' }])) }])),
+} });
+
 async function itinerary(a = {}) {
   const r = await T.getItinerary(a);
   r.guide = '修改前先讀使用手冊：get_guide（或 ' + T.SITE + '/skill.md）';
+  try { const n = await L.pendingCount(); if (n) { r.translations_pending = n; r.translations_next = '有內容還沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上'; } } catch (e) { /* 讀不到不影響行程 */ }
   if (!a.day) { try { const t = await ST.tripBrief(); r.trip = { title: t.title, travelers: t.travelers, start_date: t.start_date, end_date: t.end_date, theme: t.theme.preset_name, cover: t.link }; } catch (e) { /* 封面設定讀不到不影響行程 */ } }
   return r;
 }
@@ -75,7 +85,7 @@ const TOOLS = [
   ['get_guide', '使用手冊（第一次修改前必讀）：卡片怎麼形成（有位置＝地圖上的一站，沒位置＝過場列）、交通的寫法與地圖線條、新增景點必備的資訊（位置、照片、訂位、必點、雨備、旅費）、分類用語、照片授權、金額格式與完成前的檢查清單。topic 可只讀一節，例如「交通」「4」「照片」。', obj({ topic: str('只讀某一節：節號或關鍵字，例如 3、交通、景點、照片、檢查；不給回傳整份') }), D.getGuide, true],
   ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。', obj({ day: dayN }), itinerary, true],
   ['get_trip', '讀取封面（旅程標題、日期、介紹、封面照片）、行前區塊的標題與說明、目前主題（配色、字體字族與字級、地圖風格），以及可用的主題、顏色欄位、字級欄位。typography_for_destination 是依目前目的地建議的字體，還沒寫進主題。', obj({}), ST.getTrip, true],
-  ['update_trip', '修改封面與行前區塊：旅程標題、副標、同行的人、目的地、出發／結束日期（封面倒數用）、介紹文字、封面照片、行前區塊標題與說明、須知分頁開關（國內行程關掉、國外行程打開）。只傳要改的欄位。封面照片可用 cover_from_item（行程中某項目的照片）、cover_image_url（網路圖片或 /api/upload 回傳網址）、cover_image_base64。', obj({
+  ['update_trip', '修改封面與行前區塊：旅程標題、副標、同行的人、目的地、出發／結束日期（封面倒數用）、介紹文字、封面照片、行前區塊標題與說明、須知分頁開關（國內行程關掉、國外行程打開）。只傳要改的欄位。封面照片可用 cover_from_item（行程中某項目的照片）、cover_image_url（網路圖片或 /api/upload 回傳網址）、cover_image_base64。', obj({ ...tr('trip'),
     title: str('封面大標題，例如「峇里島跨年」'), subtitle: str('封面副標，一句話'), travelers: str('同行的人，例如「Ben & Irene」'), destination: str('目的地英文，例如「Bali, Indonesia」，顯示在封面小字'),
     start_date: str('出發日期 YYYY-MM-DD'), end_date: str('回程日期 YYYY-MM-DD'), intro: str('封面介紹文字（2–3 句）'),
     cover_from_item: str('用這個項目 id 的照片當封面'), cover_photo_index: { type: 'integer', minimum: 1, description: '搭配 cover_from_item：第幾張照片，預設 1' },
@@ -83,6 +93,7 @@ const TOOLS = [
     cover_focus: str('照片對齊位置（CSS object-position），例如 center、center 30%、left top；主體被裁到時調整'),
     prep_title: str('行前區塊標題'), prep_intro: str('行前區塊說明文字'),
     notes_enabled: { type: 'boolean', description: '行前區塊要不要顯示「須知」分頁。出國行程用 true（簽證、入境申報、旅遊稅、海關等）；國內行程通常不需要，用 false，只留「待辦與預訂」' },
+    languages: { type: 'array', items: { type: 'string', enum: Object.keys(L.I.LANGS) }, description: '網站提供的語言。預設 ["zh-Hant","en"]；只給 ["zh-Hant"] 會隱藏語言切換，之後修改也不用附翻譯' },
     notes_title: str('須知分頁的名稱，預設「入境與須知」；例如日本可用「入境與須知」，國內長途可用「出發須知」'),
   }), ST.updateTrip],
   ['set_theme', '設計整個網站的主題（配色、字體字族與字級、地圖底圖與色調），所有人立即看到。規劃新目的地時，字體要跟配色一樣依目的地的文化來挑，不要只改顏色：fonts 要有標題與內文（Google Fonts 英文名稱，中文會自動用蘋方／Noto／微軟正黑體），以及 sizes（body 約 15、label 與 button 至少 14）。可先看 get_trip 的 typography_for_destination。傳完整的 colors、fonts、map_style 與 map 細調，並取個 name。preset 只是起點。回傳 contrast_warnings 或 readability_warnings 時請修正再呼叫一次。', obj({
@@ -112,21 +123,21 @@ const TOOLS = [
   }), ST.setIcon],
   ['get_item', '讀取單一項目的完整內容。', obj({ item_id: str('項目 id') }, ['item_id']), T.getItem, true],
   ['search_itinerary', '用關鍵字搜尋所有項目（名稱、說明、餐點、預訂、雨備）。', obj({ query: str('關鍵字') }, ['query']), T.search, true],
-  ['add_place', '在某一天新增景點／餐廳／行程，或新增交通過場列（交通不要給位置）。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。新增景點時照 get_guide 第 4 節補齊照片、訂位、必點、雨備與前後交通。', obj({ day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
-  ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）。', obj({ item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
+  ['add_place', '在某一天新增景點／餐廳／行程，或新增交通過場列（交通不要給位置）。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。新增景點時照 get_guide 第 4 節補齊照片、訂位、必點、雨備與前後交通。', obj({ ...tr('items', ['point_name']), day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
+  ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）。', obj({ ...tr('items', ['point_name']), item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
   ['move_item', '把項目在當天的順序往前或往後移一格。', obj({ item_id: str('項目 id'), direction: { type: 'string', enum: ['up', 'down'] } }, ['item_id', 'direction']), T.moveItem],
   ['delete_item', '刪除項目（可用 undo_change 還原）。', obj({ item_id: str('項目 id') }, ['item_id']), T.deleteItem],
-  ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
-  ['add_day', '在行程最後新增一天。', obj({ date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
+  ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ ...tr('days', ['map_note']), day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
+  ['add_day', '在行程最後新增一天。', obj({ ...tr('days', ['map_note']), date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
   ['delete_day', '刪除整天與其所有項目。破壞性操作，執行前請先向使用者確認。', obj({ day: dayN }, ['day']), T.deleteDay],
-  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE) }, ['title']), T.checklistAdd],
-  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
+  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE) }, ['title']), T.checklistAdd],
+  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
   ['delete_checklist_item', '刪除行前待辦。', obj({ check_id: str('待辦 id') }, ['check_id']), T.checklistDelete],
   ['get_note_section', '讀取行前說明區塊（例如簽證與入境）的內容。', obj({ note_id: str('區塊 id') }, ['note_id']), T.getNote, true],
-  ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
+  ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
   ['get_budget', '查看旅費總覽：總計與每人新台幣、已付／待付／預估、各類別小計、未報價與缺匯率的項目，以及每筆費用（含 expense_id）。金額都是依網站設定的匯率約略換算。', obj({}), B.getBudget, true],
-  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。', obj({
+  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。', obj({ ...tr('expenses'),
     expense_id: str('要修改的費用 id；新增時不給'), title: str('名稱，例如「Bambu 晚餐」「來回機票」'),
     category: str('類別：住宿、交通、餐飲、活動、按摩、購物、其他'),
     amount: { type: ['number', 'null'], description: '原幣金額；null 表示未報價' }, currency: str('幣別代碼，例如 TWD、IDR、USD；預設 TWD'),
@@ -139,9 +150,15 @@ const TOOLS = [
     rates: { type: 'object', additionalProperties: { type: ['number', 'null'] }, description: '幣別 → 新台幣匯率' }, rate_date: str('匯率日期 YYYY-MM-DD'),
     people: { type: ['integer', 'null'], minimum: 1, description: '分攤人數' }, surcharge_percent: { type: ['number', 'null'], minimum: 0, description: '稅服前金額加計 %；null 表示不加' },
   }), B.setBudget],
-  ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
-  ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
-  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 create_upload_url 拿一次性網址上傳本機檔案後取得的網址）或 file_base64（小檔案才用，大約 1MB 以上請改用 create_upload_url）。網站上會顯示成可點開、可離線看的憑證連結。檔案放在私人空間，透過網站打開：網站打開「看網站也要密碼」（get_edit_status 的 view_locked）時，只有輸入過網站密碼的人打得開；沒打開時，知道網站網址的人都看得到。附落地簽、觀光稅、保險等私人文件前先確認 view_locked 是 true，沒有就先提醒使用者。不要附信用卡號碼或密碼。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
+  ['get_translation_tasks', '列出還沒翻譯的內容（例如有人在網站上改了中文，或剛開啟新語言）。翻好後用 save_translations 一次存回。', obj({ limit: { type: 'integer', minimum: 1, maximum: 100, description: '一次拿幾筆，預設 40' } }), L.getTasks, true],
+  ['save_translations', '批次補上或修正譯文，不會改到中文內容。entries 的格式跟 get_translation_tasks 回傳的一樣：把 fields 裡的中文換成譯文。平常修改內容時直接在該工具附 translations 即可，不需要用這個。', obj({ entries: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['target', 'lang', 'fields'], properties: {
+    target: { type: 'string', enum: ['trip', 'day', 'item', 'checklist', 'note', 'expense', 'photo', 'item_file', 'checklist_file', 'expense_file'] },
+    id: str('項目、待辦等的 id；day 是第幾天；photo 是所屬項目的 id'), index: { type: 'integer', minimum: 1, description: 'photo 與 *_file：第幾個' },
+    lang: { type: 'string', enum: L.TARGET_LANGS }, fields: { type: 'object', additionalProperties: true, description: '欄位 → 譯文（陣列欄位給陣列）' },
+  } } } }, ['entries']), L.saveAll],
+  ['add_photo', '在項目上新增照片。給 image_url（網路上的圖片網址，或先用 /api/upload 上傳本機圖片取得的網址）或 image_base64（小於約 3MB）。支援 JPEG、PNG、WebP、GIF，上限 8MB。第 1 張會顯示在地圖卡片上。', obj({ ...tr('photo'), item_id: str('項目 id'), image_url: str('圖片網址'), image_base64: str('圖片的 base64（可含 data: 開頭）'), title: str('照片標題，預設用項目名稱'), caption: str('說明，例如「官方空間照」'), credit: str('作者／授權，例如「Wikimedia / CC BY 4.0」'), source: str('來源頁面網址'), position: { type: 'integer', minimum: 1, description: '放在第幾張；預設最後' } }, ['item_id']), T.addPhoto],
+  ['update_photo', '修改照片的標題、說明、來源，或調整順序（move_to=1 設為封面）。', obj({ ...tr('photo'), item_id: str('項目 id'), index: { type: 'integer', minimum: 1, description: '第幾張（get_item 的 photos.index）' }, title: str('標題'), caption: str('說明'), credit: str('作者／授權'), source: str('來源網址'), move_to: { type: 'integer', minimum: 1, description: '移到第幾張' } }, ['item_id', 'index']), T.updatePhoto],
+  ['attach_file', '附上憑證或文件（門票、訂房確認、電子機票、保險單等 PDF，也接受 JPEG／PNG／WebP 截圖），上限 20MB。附在行程項目（item_id）、待辦（check_id）或旅費（expense_id）其中一個。給 file_url（網路上的 PDF，或先用 create_upload_url 拿一次性網址上傳本機檔案後取得的網址）或 file_base64（小檔案才用，大約 1MB 以上請改用 create_upload_url）。網站上會顯示成可點開、可離線看的憑證連結。檔案放在私人空間，透過網站打開：網站打開「看網站也要密碼」（get_edit_status 的 view_locked）時，只有輸入過網站密碼的人打得開；沒打開時，知道網站網址的人都看得到。附落地簽、觀光稅、保險等私人文件前先確認 view_locked 是 true，沒有就先提醒使用者。不要附信用卡號碼或密碼。', obj({ ...tr('file'), item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), file_url: str('檔案網址'), file_base64: str('檔案的 base64（可含 data: 開頭）'), title: str('顯示名稱，例如「Klook 電子票券」「Wawa 訂房確認」'), note: str('補充，例如「入場出示 QR」'), filename: str('原始檔名（選填）') }), T.attachFile],
   ['create_upload_url', '拿一個一次性的上傳網址，把使用者電腦或對話裡的檔案直接傳到網站（不用把檔案轉成 base64 塞進工具參數，大檔案也傳得上；不用網站密碼）。用法：把檔案的二進位內容 POST 到 upload_url（例如 curl -s --data-binary @"檔案.pdf" "<upload_url>"），回傳的 url 再當 attach_file 的 file_url（kind=photo 時當 add_photo 的 image_url）。kind=file（預設）一律存進私人附件空間，PDF 與 JPEG／PNG／WebP 都可以，上限約 4.5MB。網址 15 分鐘內有效、只能用一次；多個檔案就各拿一個。', obj({ kind: { type: 'string', enum: ['file', 'photo'], description: 'file：憑證與私人文件（預設）；photo：景點照片（公開）' }, filename: str('原始檔名（選填，網址會帶上）') }), async (a, req) => {
     const { token, expires_in } = await AUTH.issueUpload(a.kind === 'photo' ? 'photo' : 'file');
     const host = req && req.headers && (req.headers['x-forwarded-host'] || req.headers.host);
@@ -149,7 +166,7 @@ const TOOLS = [
     const url = `${base}/api/upload?ticket=${encodeURIComponent(token)}${a.filename ? `&name=${encodeURIComponent(a.filename)}` : ''}`;
     return { upload_url: url, method: 'POST', expires_in_seconds: expires_in, one_time: true, kind: a.kind === 'photo' ? 'photo' : 'file', example: `curl -s --data-binary @"檔案.pdf" "${url}"`, next: a.kind === 'photo' ? '回傳的 url 當 add_photo 的 image_url' : '回傳的 url 當 attach_file 的 file_url' };
   }],
-  ['update_file', '修改已附檔案的顯示名稱或補充說明。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1, description: '第幾個檔案（files.index）' }, title: str('顯示名稱'), note: str('補充') }, ['index']), T.updateFile],
+  ['update_file', '修改已附檔案的顯示名稱或補充說明。', obj({ ...tr('file'), item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1, description: '第幾個檔案（files.index）' }, title: str('顯示名稱'), note: str('補充') }, ['index']), T.updateFile],
   ['remove_file', '移除一個已附的檔案（可用 undo_change 還原）。', obj({ item_id: str('行程項目 id（三選一）'), check_id: str('待辦 id（三選一）'), expense_id: str('旅費 id（三選一）'), index: { type: 'integer', minimum: 1 } }, ['index']), T.removeFile],
   ['remove_photo', '從項目移除一張照片（可用 undo_change 還原）。', obj({ item_id: str('項目 id'), index: { type: 'integer', minimum: 1 } }, ['item_id', 'index']), T.removePhoto],
   ['search', '搜尋行程（天數與項目），回傳 id、標題與網址；再用 fetch 讀完整內容。', obj({ query: str('關鍵字，例如 按摩、恐龍灣、晚餐') }, ['query']), stdSearch, true],
@@ -179,6 +196,7 @@ const instructions = label => `這是「${label}」（${T.SITE}）的編輯介�
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item，說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
+**網站有多種語言（目前中文與英文），一定要一起更新**：任何含中文的文字，都要在同一次呼叫用 translations 附上譯文，例如 {"en": {"title": "…"}}；缺少時工具會拒絕儲存並列出要翻的欄位。讀取或修改的結果出現 translations_pending 時，用 get_translation_tasks 與 save_translations 補齊。使用者用哪種語言提問，中文內容仍寫在一般參數、英文寫在 translations。
 文字欄位用純文字；連結寫成 [文字](https://網址)。所有修改都會即時同步到網站並留下紀錄，可用 get_history 與 undo_change 還原。
 刪除整天等破壞性操作前，請先向使用者確認。完整規則與「使用者問能做什麼」的回答方式見 ${T.SITE}/ai 。
 使用者想要一份自己的、獨立的行程網站時，用 duplicate_site（部署到使用者自己的 Vercel，不會改到這個網站）。
@@ -191,7 +209,7 @@ const TITLES = {
   get_itinerary: '查看行程', get_trip: '查看封面與風格', update_trip: '修改封面', set_theme: '設計網站風格', set_icon: '設定網站圖示', get_item: '查看項目', search_itinerary: '搜尋行程',
   add_place: '新增景點', update_item: '修改項目', move_item: '調整順序', delete_item: '刪除項目', update_day: '修改這天', add_day: '新增一天', delete_day: '刪除一天',
   add_checklist_item: '新增待辦', update_checklist_item: '修改待辦', delete_checklist_item: '刪除待辦', get_note_section: '查看說明區塊', save_note_section: '儲存說明區塊',
-  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', attach_file: '附上憑證檔案', create_upload_url: '取得上傳網址', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
+  delete_note_section: '刪除說明區塊', get_budget: '查看旅費', save_expense: '儲存旅費', delete_expense: '刪除旅費', set_budget: '設定匯率與人數', add_photo: '新增照片', get_translation_tasks: '查看缺少的翻譯', save_translations: '儲存翻譯', attach_file: '附上憑證檔案', create_upload_url: '取得上傳網址', update_file: '修改檔案名稱', remove_file: '移除檔案', update_photo: '修改照片', remove_photo: '移除照片', search: '搜尋', fetch: '讀取內容', get_history: '修改紀錄', undo_change: '還原修改',
   duplicate_site: '複製一份自己的網站', get_edit_status: '查看修改權限', set_edit_password: '設定修改密碼', check_update: '檢查公版更新', update_site: '更新到公版最新版', set_github_token: '設定 GitHub 權杖',
 };
 const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的密碼（輸入一次就會記住），不要請使用者把密碼貼在對話裡。`;
@@ -232,7 +250,8 @@ async function callTool(name, args, req) {
   if (name === 'set_edit_password') return AUTH.setPassword(args || {}, req).then(r => { delete r.token; return { ...r, next: r.locked ? '之後用 AI 修改時，AI 會請使用者輸入一次修改密碼（在連接器設定按「連線」或「登入」）。' : undefined }; });
   if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
   const result = await t[3](args || {}, req);
-  if (!t[4] && name !== 'create_upload_url') { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } P.notifySoon(); }
+  if (!t[4] && name !== 'create_upload_url') { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } if (name !== 'save_translations') P.notifySoon();
+    if (result && result.pending === undefined) { try { const n = await L.pendingCount(); if (n) { result.translations_pending = n; result.translations_next = '還有內容沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上'; } } catch (e) { /* 不影響修改本身 */ } } }
   return result;
 }
 

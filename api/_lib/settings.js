@@ -4,6 +4,7 @@ const THEMES = require('../../dist/themes.js');
 const { clampScale, SCALE_MIN, SCALE_MAX } = require('./icon');
 
 const A = require('./actor');
+const L = require('./i18n');
 const { SITE, SB_URL: URL_, SB_WRITE: KEY } = require('./env');
 
 async function rest(path, { method = 'GET', body, prefer } = {}) {
@@ -36,6 +37,7 @@ function brief(t) {
     start_date: t.start_date, end_date: t.end_date, intro: t.intro,
     cover_image: t.cover_image && !/^https?:/.test(t.cover_image) ? `${SITE}/${t.cover_image}` : t.cover_image,
     cover_caption: t.cover_caption, cover_focus: t.cover_focus, prep_title: t.prep_title, prep_intro: t.prep_intro,
+    languages: L.I.active(t), translations: L.current('trip', t),
     notes_tab: { enabled: t.notes_enabled !== false, title: t.notes_title || '入境與須知' },
     icon: { mode: t.icon_image ? 'image' : 'auto', image: t.icon_image || '', scale: clampScale(t.icon_scale ?? 1), preview: `${SITE}/icon-512.png` },
     theme: { name: theme.name, based_on: theme.preset, saved: t.theme || {}, resolved: theme },
@@ -65,16 +67,16 @@ async function getTrip() {
 }
 
 async function itemPhoto(itemId, index) {
-  const r = await rest(`items?id=eq.${encodeURIComponent(itemId)}&select=id,title,photos`);
+  const r = await rest(`items?id=eq.${encodeURIComponent(itemId)}&select=*`);
   if (!r || !r[0]) throw new Error(`找不到項目 ${itemId}`);
   const p = (r[0].photos || [])[(Number(index) || 1) - 1];
   if (!p) throw new Error(`項目 ${itemId} 沒有第 ${index || 1} 張照片`);
-  return p;
+  return { ...p, titles: Object.fromEntries(L.TARGET_LANGS.map(l => [l, L.I.find(r[0], 'p', p.title || '', l)]).filter(([, v]) => v)) };
 }
 
 async function updateTrip(args) {
   const t = await row();
-  const patch = {};
+  const patch = {}, translations = JSON.parse(JSON.stringify(args.translations || {}));
   for (const [k, [label, max]] of Object.entries(TEXT)) {
     if (args[k] === undefined) continue;
     const v = String(args[k] ?? '').replace(/\s+/g, ' ').trim();
@@ -87,6 +89,11 @@ async function updateTrip(args) {
     if (!DATE.test(args[k]) || isNaN(Date.parse(args[k]))) throw new Error(`${k} 格式要是 YYYY-MM-DD`);
     patch[k] = args[k];
   }
+  if (args.languages !== undefined) {
+    const bad = (Array.isArray(args.languages) ? args.languages : []).filter(l => !L.I.LANGS[l]);
+    if (!Array.isArray(args.languages) || bad.length) throw new Error(`languages 只支援：${Object.keys(L.I.LANGS).join('、')}`);
+    patch.languages = L.I.active({ languages: args.languages });
+  }
   if (args.notes_enabled !== undefined) patch.notes_enabled = !!args.notes_enabled;
   const s = patch.start_date !== undefined ? patch.start_date : t.start_date, e = patch.end_date !== undefined ? patch.end_date : t.end_date;
   if (s && e && e < s) throw new Error('結束日期不能早於出發日期');
@@ -94,7 +101,10 @@ async function updateTrip(args) {
   if (args.cover_from_item) {
     const p = await itemPhoto(args.cover_from_item, args.cover_photo_index);
     patch.cover_image = p.image;
-    if (args.cover_caption === undefined) patch.cover_caption = p.title || '';
+    if (args.cover_caption === undefined) { // 說明沿用照片標題，譯文也一起沿用
+      patch.cover_caption = p.title || '';
+      for (const [l, v] of Object.entries(p.titles)) translations[l] = { cover_caption: v, ...(translations[l] || {}) };
+    }
   } else if (args.cover_image_base64) {
     patch.cover_image = (await storeImage(decodeBase64(args.cover_image_base64))).url;
   } else if (args.cover_image_url !== undefined) {
@@ -104,8 +114,8 @@ async function updateTrip(args) {
     else if (u.startsWith(`${SITE}/img/`)) patch.cover_image = u.slice(SITE.length + 1);
     else patch.cover_image = (await storeImage(await fetchImage(u))).url;
   }
-  if (!Object.keys(patch).length) throw new Error('沒有要修改的欄位');
-  const r = await rest('trip?id=eq.main', { method: 'PATCH', body: patch, prefer: 'return=representation' });
+  if (!Object.keys(patch).length && !args.translations) throw new Error('沒有要修改的欄位');
+  const r = await rest('trip?id=eq.main', { method: 'PATCH', body: await L.withTr('trip', patch, t, Object.keys(translations).length ? translations : undefined), prefer: 'return=representation' });
   return { updated: Object.keys(patch), trip: brief(r[0]) };
 }
 

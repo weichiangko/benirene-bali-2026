@@ -1,6 +1,7 @@
 // 旅費：每筆費用存原幣金額，依 trip.budget 的匯率換算成新台幣（換算邏輯與 dist/app.js 的 twdOf 一致）
 const T = require('./trip');
 const { SITE } = require('./env');
+const L = require('./i18n');
 // 旅費依類別列出、不分天；expenses.day_id 欄位保留但不再使用
 
 const CATS = ['住宿', '交通', '餐飲', '活動', '按摩', '購物', '其他'];
@@ -35,7 +36,7 @@ function brief(e, b) {
     amount: e.amount == null ? null : Number(e.amount), currency: cur(e.currency),
     twd: t == null ? null : round(t),
     ...(e.amount == null ? { quote: '未報價' } : t == null ? { warning: `沒有 ${cur(e.currency)} 的匯率，用 set_budget 設定後才會換算` } : {}),
-    tax: TAX[e.tax] || '未確認', status: STATUS[e.status] || e.status, paid_by: e.paid_by, note: e.note,
+    tax: TAX[e.tax] || '未確認', status: STATUS[e.status] || e.status, paid_by: e.paid_by, note: e.note, translations: L.current('expenses', e),
     ...((e.files || []).length ? { files: T.fileList(e.files) } : {}),
   };
 }
@@ -79,14 +80,16 @@ async function saveExpense(args) {
   if (args.note !== undefined) p.note = String(args.note).trim();
   const all = await load();
   if (args.expense_id) {
-    if (!Object.keys(p).length) throw new Error('沒有要修改的欄位');
-    const r = one(await T.rest(`expenses?id=eq.${enc(args.expense_id)}`, { method: 'PATCH', body: p, prefer: 'return=representation' }));
+    if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');
+    const old = all.expenses.find(e => e.id === args.expense_id);
+    if (!old) throw new Error(`找不到費用 ${args.expense_id}`);
+    const r = one(await T.rest(`expenses?id=eq.${enc(args.expense_id)}`, { method: 'PATCH', body: await L.withTr('expenses', p, old, args.translations), prefer: 'return=representation' }));
     if (!r) throw new Error(`找不到費用 ${args.expense_id}`);
     return { updated: brief(r, all.budget) };
   }
   if (!p.title) throw new Error('新增費用需要 title');
   p.position = all.expenses.length ? Math.max(...all.expenses.map(e => e.position)) + 10 : 0;
-  const r = one(await T.rest('expenses', { method: 'POST', body: p, prefer: 'return=representation' }));
+  const r = one(await T.rest('expenses', { method: 'POST', body: await L.withTr('expenses', p, null, args.translations), prefer: 'return=representation' }));
   return { added: brief(r, all.budget) };
 }
 async function deleteExpense({ expense_id }) {

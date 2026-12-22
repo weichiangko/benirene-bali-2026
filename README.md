@@ -22,6 +22,13 @@ https://benirene-bali-2026.vercel.app
 - ChatGPT：設定 → 應用程式 → 進階設定 → 開發者模式 → 建立應用程式，網址同上、驗證選「無」。
 - 能執行指令的 AI：貼上「閱讀 https://benirene-bali-2026.vercel.app/ai ，幫我連上 Ben & Irene 的峇里島行程」。
 
+## 多國語言
+
+- 目前有繁體中文（原文）與英文，右上角切換；`?lang=en` 可以分享英文版連結。
+- 用 MCP 修改時一定要同時附上翻譯（`translations`），少了會拒絕儲存；在網站上手動改中文時，英文先顯示中文，下次請 AI「補齊翻譯」（`get_translation_tasks`、`save_translations`）。
+- 內容的翻譯存在各資料表的 `i18n` 欄位，用原文的指紋對應，所以不會顯示過期的翻譯。介面文字在 `dist/i18n-ui.js`，改完跑 `npm run check:i18n`。
+- 新增語言：在 `dist/i18n.js` 的 `LANGS`、`GLOSS` 與 `dist/i18n-ui.js` 各加一份，再用 `update_trip` 的 `languages` 打開。
+
 ## 部署
 
 ```bash
