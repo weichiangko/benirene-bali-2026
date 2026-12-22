@@ -115,8 +115,7 @@ const coverOf=r=>((r&&r.trip&&r.trip[0])||{}).cover_image||'';
 function preCover(u,ms){if(!u)return;const i=new Image();i.src=u;return Promise.race([(i.decode?i.decode():Promise.resolve()).catch(()=>{}),wait(ms)])}
 let refT=null,refBusy=false;
 // quiet：定期檢查時用，內容沒變就不重畫（避免打斷正在看的畫面）
-let ckBusy=0,ckSeq=0; // 正在送出的子項勾選：送完再重新整理，畫面才不會跳回舊狀態
-function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy||ckBusy){refresh(400,quiet);return}refBusy=true;const seq=ckSeq;try{const nr=await fetchRemote();if(seq!==ckSeq){refresh(400,quiet);return}const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
+function refresh(delay=250,quiet=false){clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,quiet);return}refBusy=true;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(same)updateStatus();else{cacheRaw();rebuild()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
 // 有天的地點變了、路線還沒重算 → 請伺服器重算（結果會透過即時同步回來）
 let routeT=null,routeAt=0;
 function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
@@ -164,17 +163,16 @@ const canEdit=()=>!!sb&&online;
 /* ---------- 巢狀清單：「- 」行前面多空兩格就是上一行的子項；有子項的那行可以收合（預設收合，同一次瀏覽內記住展開了哪些） ---------- */
 const LI_LEAD=/^[ \t\u3000]*/,HAS_LI=v=>/(^|\n)[ \t\u3000]*[-•・*+][ \t]+\S/.test(String(v||'')),indW=s=>[...s].reduce((n,c)=>n+(c==='\t'||c==='\u3000'?2:1),0);
 // 每行 {ind:縮排寬度, html} → 樹：比上一行縮得多就是它的子項
-function nestTree(items){const root=[],st=[];for(const it of items){const node={html:it.html,ck:it.ck,kids:[]};while(st.length&&st[st.length-1].ind>=it.ind)st.pop();(st.length?st[st.length-1].node.kids:root).push(node);st.push({ind:it.ind,node})}return root}
+function nestTree(items){const root=[],st=[];for(const it of items){const node={html:it.html,kids:[]};while(st.length&&st[st.length-1].ind>=it.ind)st.pop();(st.length?st[st.length-1].node.kids:root).push(node);st.push({ind:it.ind,node})}return root}
 const NEST_KEY='trip-nest-open';let NEST_ST={};try{NEST_ST=JSON.parse(sessionStorage.getItem(NEST_KEY)||'{}')||{}}catch(e){}
 const NCARET='<svg class="ncaret" viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" focusable="false"><path d="M4.5 2.5 8 6l-3.5 3.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 // span：行前待辦的整張卡是 label，裡面只能放行內元素，所以用 span 加 role 排成清單；bare：只要 <li>（外層 <ul> 由呼叫端給）
 function nestHtml(nodes,key,{span=false,cls='',bare=false,hidden=false}={}){
  const [o,c,li,lc]=span?[`<span class="${cls}" role="list"${hidden?' hidden':''}>`,'</span>','<span role="listitem"','</span>']:[`<ul class="${cls}"${hidden?' hidden':''}>`,'</ul>','<li','</li>'];
- const items=nodes.map((n,i)=>{const k=key+'.'+i,ck=n.ck,box=ck?`<input type="checkbox" data-cktick="${esc(ck.id)}" data-n="${ck.i}"${ck.on===ck.n?' checked':''}${ck.on&&ck.on<ck.n?' data-mix':''}${canEdit()?'':' disabled'}${n.kids.length?` aria-label="${esc(plain(n.html))}"`:''}>`:'';
-  if(!n.kids.length)return ck?`${li} class="ckli${ck.on?' on':''}"><label>${box}<span>${n.html}</span></label>${lc}`:`${li}>${n.html}${lc}`;const open=!!NEST_ST[k];
-  return `${li} class="nk${open?' open':''}${ck?' ckg'+(ck.on===ck.n?' on':''):''}" data-nk="${esc(k)}"><span class="nrow" data-ntog><button type="button" class="ntog" aria-expanded="${open}" aria-label="${esc(plain(n.html))}">${NCARET}</button>${box}<span class="ntx">${n.html}</span><span class="ncnt" aria-hidden="true">${ck?`${ck.on}/${ck.n}`:n.kids.length}</span></span>${nestHtml(n.kids,k,{span,cls:(cls.replace(/\bnsub\b/g,'').trim()+' nsub').trim(),hidden:!open})}${lc}`}).join('');
+ const items=nodes.map((n,i)=>{const k=key+'.'+i;if(!n.kids.length)return `${li}>${n.html}${lc}`;const open=!!NEST_ST[k];
+  return `${li} class="nk${open?' open':''}" data-nk="${esc(k)}"><span class="nrow" data-ntog><button type="button" class="ntog" aria-expanded="${open}" aria-label="${esc(plain(n.html))}">${NCARET}</button><span class="ntx">${n.html}</span><span class="ncnt" aria-hidden="true">${n.kids.length}</span></span>${nestHtml(n.kids,k,{span,cls:(cls.replace(/\bnsub\b/g,'').trim()+' nsub').trim(),hidden:!open})}${lc}`}).join('');
  return bare?items:o+items+c}
-document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('[data-ntog]');if(!r||e.target.closest('a,input'))return;
+document.addEventListener('click',e=>{const r=e.target.closest&&e.target.closest('[data-ntog]');if(!r||e.target.closest('a'))return;
  e.preventDefault(); // 在行前待辦裡：只收合，不要勾選待辦
  const li=r.parentElement,open=!li.classList.contains('open');li.classList.toggle('open',open);r.querySelector('.ntog').setAttribute('aria-expanded',open);
  const sub=li.querySelector(':scope>.nsub');if(sub)sub.hidden=!open;NEST_ST[li.dataset.nk]=open;try{sessionStorage.setItem(NEST_KEY,JSON.stringify(NEST_ST))}catch(err){}});
@@ -336,13 +334,12 @@ function contextualLinks(html){
 }
 const contextualLinkLines=html=>String(html??'').split(/\r?\n|<br\s*\/?\s*>/i).map(contextualLinks).join('\n');
 // Checklist details accept Markdown bullet lines and retain existing plain text and links.
-// tick：{id,t}，t 是 I18.ckTree 的結果；有給就把可勾的子項畫成勾選框
-function checkDetailHtml(value,key='ck',tick){
- let out='',run=[],blk=0,li=-1;
+function checkDetailHtml(value,key='ck'){
+ let out='',run=[],blk=0;
  const flush=()=>{if(run.length){out+=nestHtml(nestTree(run),key+':'+(blk++),{span:true,cls:'checklist-bullets'});run=[]}};
  for(const line of String(value??'').split(/\r?\n/)){
   const m=line.match(/^([ \t\u3000]*)[-*+•][ \t]+(\S.*)$/);
-  if(m){const x=tick&&tick.t.nodes[++li],ck=x&&x.box?{id:tick.id,i:li,n:x.n,on:x.on}:null;run.push({ind:indW(m[1]),ck,html:contextualLinks(linkify(ck?x.text:m[2]))});continue}
+  if(m){run.push({ind:indW(m[1]),html:contextualLinks(linkify(m[2]))});continue}
   flush();out+=contextualLinks(linkify(line))+'\n';
  }
  flush();return out.replace(/\n$/,'');
@@ -436,12 +433,7 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const img=t.cover_image?`<img class="hero-img" src="${esc(t.cover_image)}" alt="${esc(t.cover_caption||t.title)}" decoding="sync" style="object-position:${esc(t.cover_focus||'center')}" fetchpriority="high">`:'';
  const ebar=S.edit?`<div class="cvedit"><button type="button" class="ebtn" data-edittrip>${$t('✎ 編輯封面')}</button></div>`:'';
  const dps=dayPhotos(),cards=data.days.map((d,i)=>{const p=dps[i];return `<a class="dcard" href="#d${d.idx}"><span class="dimg">${p?`<img src="${esc(p.image)}" alt="" loading="lazy">`:''}<span class="dno">${pad(d.idx)}</span></span><span class="dtx"><small>DAY ${pad(d.idx)} · ${esc(d.date)}</small><b>${esc(d.title)}</b><span class="dar">${esc(d.area)}</span>${d.breakfast?`<span class="dbf">${$t('早餐｜{0}',esc(d.breakfast))}</span>`:''}</span></a>`}).join('');
- // 有子項的待辦：標題列可以收合，子項各自有勾選框，全部勾完整則就完成
- const ckBar=c=>S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:'';
- const ckTreeHtml=(c,t,dayDate)=>{const k='ckt:'+c.id,open=NEST_ST[k]!==false,ti=ckTitleInDay(c.title,dayDate),tr=I18.ckTree(c.detail,c.done),same=tr&&tr.nodes.length===t.nodes.length;
-  return `<div class="checkw"><div class="check tree ${c.done?'done':''}"><div class="ckh"><label><input type="checkbox" data-cktick="${esc(c.id)}"${c.done?' checked':t.on?' data-mix':''}${canEdit()?'':' disabled'}><strong>${linkify(ti)}</strong></label><button type="button" class="ckx" data-cktog="${esc(k)}" aria-expanded="${open}" aria-label="${esc($t('{0}：子項已勾 {1} / {2}',plain(ti),t.on,t.n))}"><span class="ncnt">${t.on}/${t.n}</span>${NCARET}</button></div><small${open?'':' hidden'}>${checkDetailHtml(c.detail,'ck:'+c.id,same?{id:c.id,t:{nodes:tr.nodes.map((x,i)=>({...t.nodes[i],text:x.text}))}}:null)}</small>${fileChips(c.files)}</div>${ckBar(c)}</div>`};
- const ckHtml=(c,dayDate)=>{const t=I18.ckTree((c._r||c).detail,c.done);return t?ckTreeHtml(c,t,dayDate):ckFlat(c,dayDate)};
- const ckFlat=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail,'ck:'+c.id)}</small>${fileChips(c.files)}</span></label>${ckBar(c)}</div>`;
+ const ckHtml=(c,dayDate)=>`<div class="checkw"><label class="check ${c.done?'done':''}"><input type="checkbox" data-check="${esc(c.id)}" ${c.done?'checked':''} ${canEdit()?'':'disabled'}><span><strong>${linkify(ckTitleInDay(c.title,dayDate))}</strong><small>${checkDetailHtml(c.detail,'ck:'+c.id)}</small>${fileChips(c.files)}</span></label>${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editcheck="${esc(c.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delcheck="${esc(c.id)}">${$t('刪除')}</button></div>`:''}</div>`;
  const notesOn=t.notes_enabled!==false,tab=S.ptab==='notes'&&!notesOn?'prep':S.ptab,bud=budgetSum();
  const notes=data.extras.map(n=>`<details class="det" data-note="${esc(n.id)}" ${noteOpen(n.id,data.extras.length===1)?'open':''}><summary>${esc(n.title)}</summary><div class="dc">${noteHtml(n)}${S.edit?`<div class="ebar"><button type="button" class="ebtn" data-editnote="${esc(n.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delnote="${esc(n.id)}">${$t('刪除')}</button></div>`:''}</div></details>`).join('');
  // 待辦清單（訂位、購票也都是待辦）：沒有日期的放「出發前・整趟」，其餘依標題日期歸到那一天
@@ -522,9 +514,7 @@ function pgSpy(){document.querySelectorAll('#pp').forEach(pp=>{const nav=pp.quer
 // 封面照片沒換就沿用原本的節點，只更新文字：重建會讓照片重新解碼，那一瞬間按鈕的毛玻璃會透出底色
 function keepHero(a){const b=$('#panel .hero');if(!a||!b)return;const ia=a.querySelector('.hero-img'),ib=b.querySelector('.hero-img');if(!ia||!ib||ia.getAttribute('src')!==ib.getAttribute('src')||a.getAttribute('style')!==b.getAttribute('style'))return;
  const keep=n=>n.classList.contains('hero-img')||n.classList.contains('hero-shade');[...a.children].forEach(n=>{if(!keep(n))n.remove()});ia.alt=ib.alt;[...b.children].forEach(n=>{if(!keep(n))a.append(n)});a.classList.remove('anim');b.replaceWith(a)}
-// 只勾了一部分子項：勾選框顯示一橫（這個狀態只能用程式設定）
-function paintMix(){$$('input[data-mix]').forEach(i=>{i.indeterminate=true})}
-function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);paintLang();syncSheet();paintMix();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
+function renderPanel(keepScroll=true){const sc=$('#scroll'),top=keepScroll&&sc?sc.scrollTop:0,pp0=$('#pp'),ppTab=pp0&&(pp0.dataset.tab||pp0.getAttribute('aria-labelledby')),ppTop=pp0?pp0.scrollTop:0;const histOpen=$('#hist')&&$('#hist').open;const hero0=S.heroAnim?null:$('#panel .hero');$('#panel').innerHTML=S.day?(day()?panelDay(day()):''):panelCover();S.heroAnim=false;keepHero(hero0);paintLang();syncSheet();if($('#scroll'))$('#scroll').scrollTop=top;const pp1=$('#pp');if(pp1&&keepScroll&&(pp1.dataset.tab||pp1.getAttribute('aria-labelledby'))===ppTab)pp1.scrollTop=ppTop;if(histOpen&&$('#hist')){$('#hist').open=true;loadHistory()}bindGrab();renderCur();updateStatus();pgSpy()}
 function renderCur(){const d=day(),f=$('#curf');f.innerHTML=curFloat(d);f.hidden=!d||!d.pins.length;const w=$('.sc-wrap');if(w)w.innerHTML=curSheet(d);if(sheetToTop()&&S.snap==='peek'&&!drag)applySnap(false)}
 function dayMenuHtml(){const days=data.days.map(d=>`<a href="#d${d.idx}" ${S.day===d.idx?'aria-current="page"':''}><span class="dmn">${pad(d.idx)}</span><span class="dmt"><b>${esc(d.date)}</b><small>${esc(d.title)}</small></span></a>`).join('');return `<a href="#prep" ${S.day===0?'aria-current="page"':''}><span class="dmn">✦</span><span class="dmt"><b>${$t('封面・行前資料')}</b><small>${$t('{0} · 待辦與預訂',esc((data.trip||{}).title||$t('旅程總覽')))}</small></span></a><div class="dsep"></div>`+days}
 function setDayMenu(open){const menu=$('#dmenu'),btn=$('#mlabel');if(!menu||!btn)return;menu.hidden=!open;btn.setAttribute('aria-expanded',String(open));if(open)closeSearch()}
@@ -868,8 +858,8 @@ const FORMS={
   {k:'date',label:'日期',ph:'例：12/26 六'},{k:'title',label:'標題',ph:'例：抵達 Payangan'},{k:'area',label:'區域',ph:'例：Payangan / Ubud'},
   {k:'note',label:'當天摘要',type:'area',rows:2},{k:'breakfast',label:'早餐',ph:'例：民宿加購'},{k:'map_note',label:'地圖備註',type:'area',rows:2}],
   toForm:r=>({...r}),fromForm:(f,r)=>({...r,date:f.date.trim(),title:f.title.trim(),area:f.area.trim(),note:f.note.trim(),breakfast:f.breakfast.trim(),map_note:f.map_note.trim()}),check:f=>f.title.trim()?'':$t('請填標題')},
- check:{title:r=>r.id?$t('編輯待辦'):$t('新增待辦'),fields:[{k:'title',label:'待辦事項',ph:'例：12/31 Bambu 晚餐'},{k:'detail',label:'說明',type:'area',rows:3,hint:'一行一項，開頭寫「- 」；前面多空兩格就是上一行的子項，可以逐項勾選；[x] 是已勾的項目'}],
-  toForm:r=>({...r}),fromForm:(f,r)=>{const o={...r,title:f.title.trim(),detail:f.detail.trim()},t=I18.ckTree(o.detail,o.done);if(t)o.done=t.on===t.n;return o},check:f=>f.title.trim()?'':$t('請填待辦事項')},
+ check:{title:r=>r.id?$t('編輯待辦'):$t('新增待辦'),fields:[{k:'title',label:'待辦事項',ph:'例：12/31 Bambu 晚餐'},{k:'detail',label:'說明',type:'area',rows:3,hint:'一行一項，開頭寫「- 」；前面多空兩格就是上一行的子項，網站會排成可收合的分組'}],
+  toForm:r=>({...r}),fromForm:(f,r)=>({...r,title:f.title.trim(),detail:f.detail.trim()}),check:f=>f.title.trim()?'':$t('請填待辦事項')},
  trip:{title:()=>$t('編輯封面'),fields:[
   {k:'title',label:'旅程標題',ph:'例：峇里島跨年'},{k:'subtitle',label:'副標',ph:'一句話介紹這趟旅程'},
   {k:'travelers',label:'同行的人',ph:'例：Ben & Irene'},{k:'destination',label:'目的地（封面小字，建議英文）',ph:'例：Bali, Indonesia'},
@@ -936,7 +926,7 @@ function mergeLang(kind,out,row){if(isSrc()||kind==='budget')return out;if(!row.
   if(J(v)===J(was[c])){out[c]=src;continue}
   const dt=(kind==='item'&&c==='time')||(kind==='day'&&c==='date');if(dt&&!I18.hasCJK(src))out[c]=I18.toSource(v);
   if(!I18.hasCJK(src)||!v||!v.length)continue;
-  const base=dt?I18.toSource(v):kind==='check'&&c==='detail'?I18.ckCopy(v,src):src;out[c]=base;
+  const base=dt?I18.toSource(v):src;out[c]=base;
   if(row.i18n===undefined){if(!dt)out[c]=v;continue}
   if(I18.hasCJK(base)&&I18.auto(base,LANG)!==v){tr[I18.keyOf(I18.kindOf(T,c),base)]=v;hit=true}}
  if(hit)out.i18n={...(row.i18n||{}),[LANG]:tr};return out}
@@ -1048,17 +1038,6 @@ document.addEventListener('click',e=>{
  else if(ds.addexp!==undefined){const rk=Object.keys(bset().rates||{});openEditor('expense',{position:nextPos(raw.expenses||[]),title:'',category:'其他',amount:null,currency:rk[0]||'TWD',tax:'',status:'estimate',paid_by:'',note:''})}
  else if(ds.editbudget!==undefined)openEditor('budget',(raw.trip&&raw.trip[0])||DEFAULT_TRIP);
  else if(ds.restore){const h=histRows[+ds.restore];if(h&&guard()){t.disabled=true;unlock().then(ok=>{if(!ok){t.disabled=false;return}return restore(h).then(()=>{toast($t('已還原'));loadHistory()})}).catch(err=>{t.disabled=false;toast(err.cancel?$t('沒有還原：修改需要密碼'):$t('還原失敗：')+(err.message||err))})}}});
-// 階層待辦：先改畫面再依序送出；伺服器只改那一行，跟旅伴同時勾不會互相蓋掉
-let ckQ=Promise.resolve();
-document.addEventListener('change',e=>{const c=e.target.closest('[data-cktick]');if(!c)return;const id=c.dataset.cktick,n=c.dataset.n===undefined?null:+c.dataset.n,on=c.checked,get=()=>raw.checks.find(r=>r.id===id);
- const undo=()=>{c.checked=!on;c.indeterminate=c.hasAttribute('data-mix')};if(!get()||!guard()){undo();return}
- unlock().then(ok=>{const r=get();if(!ok||!r){undo();return}
-  const text=n==null?'':((I18.ckTree(r.detail)||{nodes:[]}).nodes[n]||{}).text,sel=`[data-cktick="${CSS.escape(id)}"]${n==null?':not([data-n])':`[data-n="${n}"]`}`,had=document.activeElement===c;
-  const paint=row=>{const f=document.activeElement,keep=f&&f.matches&&f.matches('[data-cktick]')?`[data-cktick="${CSS.escape(f.dataset.cktick)}"]${f.dataset.n===undefined?':not([data-n])':`[data-n="${f.dataset.n}"]`}`:'';applyLocal('checks',row);return keep};
-  const focus=s=>{const d=$('#ps'),b=s&&(d&&d.open?d:document).querySelector(s);if(b)b.focus({preventScroll:true})};
-  ckBusy++;ckSeq++;focus(paint({id,...I18.ckSet(r.detail,n,on,r.done)})||(had?sel:''));
-  ckQ=ckQ.then(()=>run(()=>writeApi({action:'tick',table:'checks',id,n,text,on}),row=>{if(ckBusy===1&&row)focus(paint(row))})).finally(()=>{ckBusy--})})});
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-cktog]');if(!b)return;const open=b.getAttribute('aria-expanded')!=='true';b.setAttribute('aria-expanded',open);b.closest('.check').querySelector(':scope>small').hidden=!open;NEST_ST[b.dataset.cktog]=open;try{sessionStorage.setItem(NEST_KEY,JSON.stringify(NEST_ST))}catch(err){}});
 document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');if(!c)return;const r=raw.checks.find(r=>r.id===c.dataset.check);if(!r)return;if(!guard()){c.checked=!c.checked;return}const want=c.checked;unlock().then(ok=>{if(!ok){c.checked=!want;return}run(()=>save('checks',{...r,done:want}))})});
 document.addEventListener('keydown',e=>{
  const tb=e.target.closest&&e.target.closest('.ptabs [role=tab]');if(tb&&(e.key==='ArrowRight'||e.key==='ArrowLeft')){e.preventDefault();const all=[...document.querySelectorAll('.ptabs [role=tab]')],i=all.indexOf(tb),n=all[(i+(e.key==='ArrowRight'?1:all.length-1))%all.length];n.click();return}

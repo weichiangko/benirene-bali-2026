@@ -29,60 +29,7 @@
     return (a >>> 0).toString(36) + (b >>> 0).toString(36);
   }
   var kindOf = function (table, col) { var f = FIELDS[table]; return f.html && f.html[col] ? 'h' : f.kind; };
-  // 勾選（- [x]）不算改內容：指紋不看勾選記號，勾了子項譯文照樣有效
-  var keyOf = function (kind, v) { return kind + hash(Array.isArray(v) ? v.join('\u0001') : kind === 'p' ? ckBare(String(v)) : String(v)); };
-
-  /* ---------- 階層待辦：待辦說明裡的清單，每個子項可以自己勾 ----------
-     子項的狀態就寫在那一行：「- [x] 護照」勾了，「- [ ] 護照」或「- 護照」還沒。
-     有分層（前面多空兩格）或寫了 [ ] 的清單才有勾選框；單純的「- 」條列是說明文字，不會變成勾選。
-     有子項的那行與整則待辦不另外存狀態：底下全勾就是勾。 */
-  var CK_LINE = /^([ \t\u3000]*)([-*+•][ \t]+)(?:\[([ xX])\][ \t]+)?(\S.*)$/;
-  function ckBare(v) { return String(v == null ? '' : v).replace(/^([ \t\u3000]*[-*+•][ \t]+)\[[ xX]\][ \t]+(?=\S)/gm, '$1'); }
-  // 回傳 null（沒有可勾的清單）或 { nodes, n, on }；nodes 是每個「- 」行，box 表示可以勾，n／on 是底下的子項數與已勾數
-  function ckTree(detail, done) {
-    var nodes = [], st = [], block = [], leaves = [], marks = false, lines = String(detail == null ? '' : detail).split(/\r?\n/);
-    var close = function () { if (block.some(function (x) { return x.kids.length || x.mark; })) block.forEach(function (x) { x.box = true; }); block = []; st = []; };
-    lines.forEach(function (l, i) {
-      var m = l.match(CK_LINE);
-      if (!m) { close(); return; }
-      var ind = 0, x; for (var c = 0; c < m[1].length; c++) ind += m[1][c] === ' ' ? 1 : 2;
-      x = { line: i, mark: m[3] ? (m[3] === ' ' ? ' ' : 'x') : '', text: m[4], kids: [], box: false, n: 0, on: 0 };
-      while (st.length && st[st.length - 1].ind >= ind) st.pop();
-      if (st.length) st[st.length - 1].node.kids.push(x);
-      st.push({ ind: ind, node: x }); nodes.push(x); block.push(x);
-    });
-    close();
-    nodes.forEach(function (x) { if (x.box && !x.kids.length) { leaves.push(x); if (x.mark) marks = true; } });
-    if (!leaves.length) return null;
-    // 整則已完成、子項卻沒有任何記號（以前勾的）：當作全部都勾了
-    leaves.forEach(function (x) { x.n = 1; x.on = x.mark === 'x' || (!marks && done) ? 1 : 0; });
-    for (var i = nodes.length - 1; i >= 0; i--) nodes[i].kids.forEach(function (k) { nodes[i].n += k.n; nodes[i].on += k.on; });
-    return { nodes: nodes, n: leaves.length, on: leaves.reduce(function (a, x) { return a + x.on; }, 0) };
-  }
-  var ckMark = function (l, mark) { return l.replace(CK_LINE, function (_, a, b, m, t) { return a + b + (mark ? '[' + mark + '] ' : '') + t; }); };
-  // 勾／取消第 n 個「- 」行（有子項就連同底下全部；n 是 null 表示整則待辦），回傳新的 { detail, done }
-  function ckSet(detail, n, on, done) {
-    var t = ckTree(detail, done);
-    if (!t) return { detail: detail, done: n == null ? !!on : !!done };
-    var set = function (x) { if (x.kids.length) x.kids.forEach(set); else x.on = on ? 1 : 0; }, lines = String(detail).split(/\r?\n/);
-    if (n == null) t.nodes.forEach(set); else if (t.nodes[n]) set(t.nodes[n]);
-    t.nodes.forEach(function (x) { if (x.box) lines[x.line] = ckMark(lines[x.line], x.kids.length ? '' : x.on ? 'x' : x.mark ? ' ' : ''); });
-    return { detail: lines.join('\n'), done: t.nodes.every(function (x) { return !x.box || x.kids.length || x.on; }) };
-  }
-  // 把 from 的勾選記號照順序套到 to（譯文、或在英文介面改過的內容）；行數對不上就全部拿掉
-  function ckCopy(from, to) {
-    var rows = function (v) { return String(v == null ? '' : v).split(/\r?\n/).filter(function (l) { return CK_LINE.test(l); }); }, a = rows(from), b = rows(to), i = 0;
-    if (a.length !== b.length) return ckBare(to);
-    return String(to == null ? '' : to).split(/\r?\n/).map(function (l) { return CK_LINE.test(l) ? ckMark(l, a[i++].match(CK_LINE)[3]) : l; }).join('\n');
-  }
-  // 整段改寫時沒帶記號的子項：原本已經勾的（文字相同）保留勾選
-  function ckCarry(old, next) {
-    var was = {}, t = ckTree(old), u = ckTree(next), lines = String(next).split(/\r?\n/);
-    if (!t || !u) return next;
-    t.nodes.forEach(function (x) { if (x.box && !x.kids.length && x.on) was[x.text.trim()] = 1; });
-    u.nodes.forEach(function (x) { if (x.box && !x.kids.length && !x.mark && Object.prototype.hasOwnProperty.call(was, x.text.trim())) lines[x.line] = ckMark(lines[x.line], 'x'); });
-    return lines.join('\n');
-  }
+  var keyOf = function (kind, v) { return kind + hash(Array.isArray(v) ? v.join('\u0001') : String(v)); };
 
   /* ---------- 固定用語 ---------- */
   var GLOSS = {
@@ -149,7 +96,6 @@
     if (lang === SOURCE) return o;
     Object.keys(FIELDS[table].cols).forEach(function (c) { if (row[c] != null) o[c] = pick(row, kindOf(table, c), row[c], lang); });
     var sub = function (list, t) { return list.map(function (x) { var y = Object.assign({}, x); Object.keys(FIELDS[t].cols).forEach(function (c) { if (x[c]) y[c] = pick(row, 'p', x[c], lang); }); return y; }); };
-    if (table === 'checks' && row.detail) o.detail = ckCopy(row.detail, o.detail);
     if (Array.isArray(row.photos)) o.photos = sub(row.photos, 'photo');
     if (Array.isArray(row.files)) o.files = sub(row.files, 'file');
     return o;
@@ -168,7 +114,7 @@
     return [SOURCE].concat(l.filter(function (x) { return x !== SOURCE && LANGS[x]; }));
   }
 
-  var api = { SOURCE: SOURCE, LANGS: LANGS, FIELDS: FIELDS, GLOSS: GLOSS, hasCJK: hasCJK, kindOf: kindOf, keyOf: keyOf, auto: auto, toSource: toSource, find: find, pick: pick, localize: localize, texts: texts, active: active, ckBare: ckBare, ckTree: ckTree, ckSet: ckSet, ckCopy: ckCopy, ckCarry: ckCarry };
+  var api = { SOURCE: SOURCE, LANGS: LANGS, FIELDS: FIELDS, GLOSS: GLOSS, hasCJK: hasCJK, kindOf: kindOf, keyOf: keyOf, auto: auto, toSource: toSource, find: find, pick: pick, localize: localize, texts: texts, active: active };
   if (typeof module === 'object' && module.exports) module.exports = api;
   else root.TRIP_I18N = api;
 })(this);

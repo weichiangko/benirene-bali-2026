@@ -47,13 +47,11 @@ async function unsubscribe({ endpoint }) {
 }
 
 /* ---------- 把一批修改寫成一則通知 ---------- */
-const CK = require('../../dist/i18n.js');
 const TBN = { days: '日程', items: '行程', checks: '待辦', notes: '說明', trip: '封面', expenses: '旅費' };
 const strip = s => String(s || '').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
 function describe(h) {
   const r = h.new || h.old || {}, t = strip(r.title).slice(0, 24), name = t ? `「${t}」` : '';
   if (h.tbl === 'checks' && h.op === 'UPDATE' && h.old && h.new && h.old.done !== h.new.done) return `${h.new.done ? '完成' : '取消完成'}待辦${name}`;
-  if (h.tbl === 'checks' && h.op === 'UPDATE' && h.old && h.new && h.old.title === h.new.title && h.old.detail !== h.new.detail && CK.ckBare(h.old.detail) === CK.ckBare(h.new.detail)) { const c = CK.ckTree(h.new.detail, h.new.done); return `勾選待辦${name}的子項${c ? `（${c.on}/${c.n}）` : ''}`; }
   if (h.tbl === 'trip') return '修改封面與設定';
   return `${{ INSERT: '新增', UPDATE: '修改', DELETE: '刪除' }[h.op] || '修改'}${TBN[h.tbl] || ''}${name}`;
 }

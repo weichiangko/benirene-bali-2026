@@ -62,7 +62,7 @@ async function getItinerary({ day } = {}) {
   return {
     site: SITE,
     days: all.days.map(d => ({ day: d.number, date: d.date, title: d.title, area: d.area, summary: d.note, items: d.items.map(itemBrief) })),
-    checklist: all.checks.map(c => ({ id: c.id, title: c.title, detail: c.detail, done: c.done, ...ckProgress(c), ...((c.files || []).length ? { files: fileList(c.files) } : {}) })),
+    checklist: all.checks.map(c => ({ id: c.id, title: c.title, detail: c.detail, done: c.done, ...((c.files || []).length ? { files: fileList(c.files) } : {}) })),
     note_sections: all.notes.map(n => ({ id: n.id, title: n.title })),
   };
 }
@@ -192,47 +192,14 @@ async function checklistAdd({ title, detail, translations }) {
   const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { position, title: String(title).trim(), detail: String(detail || '').trim() }, null, translations), prefer: 'return=representation' }));
   return { added: { id: r.id, title: r.title } };
 }
-// 有子項的待辦：進度（已勾／全部）；done 由子項決定
-const ckProgress = r => { const t = L.I.ckTree(r.detail, r.done); return t ? { progress: `${t.on}/${t.n}` } : {}; };
-const ckText = s => String(s || '').replace(/\[([^\]\n]+)\]\(https?:[^\s)]+\)/g, '$1').trim();
-// 網站上勾一個子項（n：第幾個「- 」行；null 是整則）。讀最新的內容再改那一行，兩個人同時勾不會互相蓋掉
-async function checklistTick({ id, n, text, on }) {
-  const cur = one(await rest(`checks?id=eq.${enc(id)}`));
-  if (!cur) { const e = new Error('找不到這則待辦'); e.code = 404; throw e; }
-  let i = n == null ? null : Number(n);
-  if (i != null) {
-    const nodes = (L.I.ckTree(cur.detail, cur.done) || { nodes: [] }).nodes;
-    if (!nodes[i] || nodes[i].text !== text) { // 清單剛被改過：用文字找回同一項
-      const same = nodes.map((x, k) => (x.text === text ? k : -1)).filter(k => k >= 0);
-      if (same.length !== 1) { const e = new Error('清單剛剛被改過，請再勾一次'); e.code = 409; throw e; }
-      i = same[0];
-    }
-  }
-  return one(await rest(`checks?id=eq.${enc(id)}`, { method: 'PATCH', body: L.I.ckSet(cur.detail, i, !!on, cur.done), prefer: 'return=representation' }));
-}
 async function checklistUpdate(args) {
   const p = {};
   for (const k of ['title', 'detail']) if (args[k] !== undefined) p[k] = String(args[k]).trim();
+  if (args.done !== undefined) p.done = !!args.done;
   const cur = one(await rest(`checks?id=eq.${enc(args.check_id)}`));
   if (!cur) throw new Error(`找不到待辦 ${args.check_id}`);
-  if (args.done !== undefined) p.done = !!args.done;
-  if (p.detail !== undefined) p.detail = L.I.ckCarry(cur.detail, p.detail);
-  // 子項：done 套用到全部，再依 check／uncheck 個別勾；有子項時整則的 done 由子項決定
-  let s = { detail: p.detail ?? cur.detail, done: cur.done };
-  if (L.I.ckTree(s.detail)) {
-    if (p.done !== undefined) s = L.I.ckSet(s.detail, null, p.done, s.done);
-    for (const [key, on] of [['check', true], ['uncheck', false]]) for (const name of [].concat(args[key] || [])) {
-      const nodes = L.I.ckTree(s.detail, s.done).nodes, hit = nodes.map((x, k) => (x.box && ckText(x.text) === ckText(name) ? k : -1)).filter(k => k >= 0);
-      if (hit.length !== 1) throw new Error(`${hit.length ? '有好幾個' : '找不到'}子項「${name}」，沒有儲存。目前的子項：${nodes.filter(x => x.box).map(x => ckText(x.text)).join('、')}`);
-      s = L.I.ckSet(s.detail, hit[0], on, s.done);
-    }
-    const t = L.I.ckTree(s.detail, s.done); s.done = t.on === t.n;
-    if (s.detail !== cur.detail) p.detail = s.detail;
-    if (s.done !== cur.done) p.done = s.done; else delete p.done;
-  } else if ([].concat(args.check || [], args.uncheck || []).length) throw new Error('這則待辦沒有可以勾的子項：子項要縮排在上一層底下，或寫成「- [ ] 項目」');
-  if (!Object.keys(p).length && args.translations === undefined) return { updated: { id: cur.id, title: cur.title, detail: cur.detail, done: cur.done, ...ckProgress(cur) }, message: '沒有變動' };
   const r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, args.translations), prefer: 'return=representation' }));
-  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done, ...ckProgress(r) } };
+  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done } };
 }
 async function getNote({ note_id }) {
   const r = one(await rest(`notes?id=eq.${enc(note_id)}`));
@@ -357,7 +324,7 @@ async function undoChange({ history_id }) {
 module.exports = {
   rest, SITE, tripCenter, getItinerary, getItem, search, addPlace, updateItem, moveItem, updateDay, addDay, deleteDay,
   deleteItem: ({ item_id }) => deleteRow('items', item_id, '項目'),
-  checklistAdd, checklistTick, checklistUpdate, checklistDelete: ({ check_id }) => deleteRow('checks', check_id, '待辦'),
+  checklistAdd, checklistUpdate, checklistDelete: ({ check_id }) => deleteRow('checks', check_id, '待辦'),
   getNote, saveNote, deleteNote: ({ note_id }) => deleteRow('notes', note_id, '說明區塊'),
   getHistory, undoChange, addPhoto, updatePhoto, removePhoto, attachFile, updateFile, removeFile, fileList,
 };

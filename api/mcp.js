@@ -17,7 +17,6 @@ const L = require('./_lib/i18n');
 const THEMES = require('../dist/themes.js');
 
 const str = d => ({ type: 'string', description: d });
-const CHECK_STYLE = '待辦的分層清單就是階層待辦：每個最底層的子項有自己的勾選框，全部勾完，上一層和整則待辦會自動勾起來。已勾的子項寫成「- [x] 護照」，沒勾的寫「- 護照」或「- [ ] 護照」。不分層但要能逐項勾的清單，每行寫「- [ ] 」；只有「- 」又不分層的是說明文字，沒有勾選框。';
 const NEST_STYLE = '可以寫成巢狀清單：子項的「- 」前面多空兩格（每深一層再多兩格），網站會把有子項的那行排成可收合的分組（預設收合、旁邊顯示子項數量），適合隨身物品、採買清單這種很長的清單。例如「- 證件與錢\n  - 護照\n  - 信用卡\n- 藥品\n  - 暈船藥」。';
 const ARR_NEST = ' 巢狀清單：子項是單獨一個字串、前面多空兩格，例如 ["- 必點", "  - 髒鴨飯", "  - 烤乳豬"]，網站會把「必點」排成可收合的分組。';
 const LINK_STYLE = '用 [名稱](https://…) 寫連結。句中連結與正文同字級、不撐行高；要顯示藥丸按鈕，就把連結放在沒有其他文字的獨立一行（陣列欄位可用單獨一個字串）。';
@@ -136,8 +135,8 @@ const TOOLS = [
   ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ ...tr('days', ['map_note']), day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
   ['add_day', '在行程最後新增一天。', obj({ ...tr('days', ['map_note']), date: str('日期'), title: str('標題'), area: str('區域'), summary: str('摘要'), breakfast: str('早餐') }, ['title']), T.addDay],
   ['delete_day', '刪除整天與其所有項目。破壞性操作，執行前請先向使用者確認。', obj({ day: dayN }, ['day']), T.deleteDay],
-  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + CHECK_STYLE + ' ' + LINK_STYLE) }, ['title']), T.checklistAdd],
-  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。有子項的待辦：用 check／uncheck 勾個別子項（不用重寫 detail，也不用附 translations）；done 會勾起或取消全部子項。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + CHECK_STYLE + ' ' + LINK_STYLE), done: { type: 'boolean' }, check: { type: 'array', items: { type: 'string' }, description: '要勾起來的子項文字，例如 ["護照"]；給有子項的那一行就勾底下全部' }, uncheck: { type: 'array', items: { type: 'string' }, description: '要取消勾選的子項文字' } }, ['check_id']), T.checklistUpdate],
+  ['add_checklist_item', '新增行前待辦。標題開頭寫日期（例如「12/30 Klook 套票」），網站會把它排進那一天；沒寫日期的放在「出發前・整趟」。訂位、購票也是待辦：標題寫「12/29 訂位｜餐廳名」，說明寫人數、注意事項與 [訂位頁](https://…) 連結，訂好就勾選完成。', obj({ ...tr('checks'), title: str('待辦事項'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE) }, ['title']), T.checklistAdd],
+  ['update_checklist_item', '修改或勾選行前待辦（done: true 表示已完成）。', obj({ ...tr('checks'), check_id: str('待辦 id'), title: str('標題'), detail: str('說明（支援 Markdown 條列與連結）。每個項目獨立換行並以 - 加空格開頭；例如「- 確認早餐\n- [查看菜單](https://example.com/menu)」。使用真正的換行，不要傳字面上的反斜線加 n 或 HTML。 ' + NEST_STYLE + ' ' + LINK_STYLE), done: { type: 'boolean' } }, ['check_id']), T.checklistUpdate],
   ['delete_checklist_item', '刪除行前待辦。', obj({ check_id: str('待辦 id') }, ['check_id']), T.checklistDelete],
   ['get_note_section', '讀取行前說明區塊（例如簽證與入境）的內容。', obj({ note_id: str('區塊 id') }, ['note_id']), T.getNote, true],
   ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。以「- 」開頭的段落會排成清單（不會被當成步驟標題）；子項段落前面多空兩格，就是可收合的巢狀清單。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
