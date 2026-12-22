@@ -391,7 +391,8 @@ function ckPlan(id,want){const by=new Map(raw.checks.map(x=>[String(x.id),!!x.do
 // 勾選先改畫面，背景再存。CKQ 記還沒確認的勾選：v 要存的值、prev 伺服器上的值、sent 已送出的值、at 存好的時間
 const CKQ=new Map();let ckBusy=false,ckT=null;
 const ckRow=id=>raw.checks.find(x=>String(x.id)===id);
-function ckPaint(id){build(raw);renderPanel();clearTimeout(ckT);ckT=setTimeout(cacheRaw,400);const c=id&&document.querySelector(`#ps[open] [data-check="${CSS.escape(id)}"]`);if(c)c.focus({preventScroll:true})}
+// 只更新跟勾選有關的地方：頁面上的行前入口與打開的面板；其他（封面照片、地圖）不重畫
+function ckPaint(id){build(raw);const d=$('#ps'),pl=$('#prepList');if(d&&d.open&&pl&&!S.day){const n=toFrag(panelCover()).querySelector('#prepList');if(n)morph(pl,n);const y=($('#pp')||{}).scrollTop;syncSheet();const pp=$('#pp');if(pp&&pp.scrollTop!==y)pp.scrollTop=y;updateStatus()}else renderPanel();clearTimeout(ckT);ckT=setTimeout(cacheRaw,400);const c=id&&document.querySelector(`#ps[open] [data-check="${CSS.escape(id)}"]`);if(c)c.focus({preventScroll:true})}
 function ckTick(id,want){for(const [k,v] of ckPlan(id,want)){const x=ckRow(k),o=CKQ.get(k);CKQ.set(k,{v,prev:o&&!o.at?o.prev:!!x.done,sent:o&&!o.at?o.sent:undefined});x.done=v}ckPaint(id);ckFlush()}
 // 同一批的勾選一次送出；存的時候又勾了別的，就接著送下一批
 async function ckFlush(){if(ckBusy)return;ckBusy=true;try{for(;;){const todo=[...CKQ].filter(([,q])=>!q.at);if(!todo.length)break;const v=todo[0][1].v,ids=todo.filter(([,q])=>q.v===v).map(([k])=>k);
@@ -525,9 +526,28 @@ const ED_KINDS=new Set(['prep','notes','budget']);
 // 切換後按鈕列會撐開或收起內容：記住正在看的那一列，切換後留在原來的高度
 async function sheetEdit(){const top=()=>$('#ps .psh').getBoundingClientRect().bottom,rows=()=>[...document.querySelectorAll('#ps [data-check]')].filter(x=>x.offsetParent);const a=rows().find(x=>x.getBoundingClientRect().top>=top()),y=a&&a.getBoundingClientRect().top;
  await toggleEdit();const d=$('#ps');if(!d||!d.open)return;if(a){const b=rows().find(x=>x.dataset.check===a.dataset.check),pp=d.querySelector('#pp');if(b&&pp&&pp.scrollTop>0)pp.scrollTop+=b.getBoundingClientRect().top-y}const e=d.querySelector('.psed');if(e)e.focus({preventScroll:true})}
+// 把舊內容就地改成新的 HTML：沒變的節點完全不動，畫面才不會閃（整段 innerHTML 重建會讓選中的膠囊、進度條重跑一次轉場）
+const mKey=n=>{if(n.nodeType!==1)return null;const d=n.dataset||{};if(n.classList.contains('checkw')){const c=n.querySelector('[data-check]');return c&&'c'+c.dataset.check}const k=d.pg||d.pgjump||d.note||d.psheet;return k?n.nodeName+k:n.id?'#'+n.id:null};
+function morph(a,b){
+ if(a.nodeType!==1){if(a.nodeValue!==b.nodeValue)a.nodeValue=b.nodeValue;return}
+ // 日期列的「目前位置」是捲動時標上去的，新的 HTML 沒有，要留著
+ const cur=a.dataset&&a.dataset.pgjump&&a.classList.contains('cur');
+ if(cur){b.classList.add('cur');b.setAttribute('aria-current','true')}
+ for(const x of [...a.attributes])if(!b.hasAttribute(x.name))a.removeAttribute(x.name);
+ for(const x of b.attributes)if(a.getAttribute(x.name)!==x.value)a.setAttribute(x.name,x.value);
+ if(a.nodeName==='INPUT'&&a.type==='checkbox')a.checked=b.hasAttribute('checked');
+ morphKids(a,b)}
+function morphKids(a,b){const old=new Map();for(const n of a.childNodes){const k=mKey(n);if(k)old.set(k,n)}
+ let at=a.firstChild;const skip=()=>{while(at===TOAST)at=at.nextSibling};
+ for(const n of [...b.childNodes]){skip();const k=mKey(n);let m=k?old.get(k):at&&!mKey(at)?at:null;if(m&&(m.nodeType!==n.nodeType||m.nodeName!==n.nodeName))m=null;
+  // 只有一張往後移（例如勾完排到組底）：搬那一張就好，不要把後面每一張都往前搬
+  if(m&&at&&m!==at&&at.nextSibling===m){const x=at;at=m;a.appendChild(x)}
+  if(m){old.delete(k);if(m===at)at=at.nextSibling;else a.insertBefore(m,at);morph(m,n)}else a.insertBefore(n,at)}
+ skip();while(at){const x=at.nextSibling;if(at!==TOAST)at.remove();at=x}}
+const toFrag=h=>{const t=document.createElement('template');t.innerHTML=h;return t.content};
 function syncSheet(){const d=$('#ps');if(!d||!d.open)return;if(S.day||!SHEET){closeSheet(false,true);return}
- if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;d.dataset.kind=SHEET.kind;
- d.innerHTML=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;placeToast();if(SHEET.kind==='hist')loadHistory()}
+ if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;const same=d.dataset.kind===SHEET.kind;d.dataset.kind=SHEET.kind;
+ const html=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;if(same&&d.querySelector('.psh'))morphKids(d,toFrag(html));else d.innerHTML=html;placeToast();if(SHEET.kind==='hist')loadHistory()}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
  d.showModal();renderPanel();const pp=$('#pp');if(pp)pp.scrollTop=0;
  if(push)history.pushState({...(history.state||{}),ps:1},'')}
