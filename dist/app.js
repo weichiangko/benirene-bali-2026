@@ -625,8 +625,8 @@ const hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join(
 /* 離線地圖：沒有網路（或圖磚伺服器連不上）而且存過離線資料時，整張地圖改用自己畫的（offline-map.mjs），不跟零星的舊圖磚混在一起 */
 const VM={D:null,p:null,mod:null,on:false,dead:0};
 const vmLoad=()=>VM.D?Promise.resolve(VM.D):VM.p||(VM.p=(async()=>{const c=await caches.open(OFFC),r=await c.match(mapKey());if(!r)return null;VM.mod=await import('./offline-map.mjs');const buf=await new Response((await r.blob()).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();return VM.D=VM.mod.decode(buf)})().catch(e=>{console.error(e);return null}).finally(()=>{VM.p=null}));
-const VM_ATTR='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>';
-async function vmCheck(){if(!map||!window.caches)return;const want=!navigator.onLine||!!VM.dead,on=want&&!!await vmLoad();if(on===VM.on)return;VM.on=on;const a=map.attributionControl;if(on)a.addAttribution(VM_ATTR);else a.removeAttribution(VM_ATTR);mapLayers.forEach(l=>l.redraw())}
+const VM_ATTR='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps</a>';
+async function vmCheck(){if(!map||!window.caches)return;const want=!navigator.onLine||!!VM.dead,on=want&&!!await vmLoad();if(on===VM.on)return;VM.on=on;const a=map.attributionControl,e=mapLayers.filter(l=>l.options.attribution);if(on){a.addAttribution(VM_ATTR);e.forEach(l=>a.removeAttribution(l.options.attribution))}else{a.removeAttribution(VM_ATTR);e.forEach(l=>a.addAttribution(l.options.attribution))}map.getContainer().classList.toggle('vmap',on);if(map._loaded)mapLayers.forEach(l=>l.redraw())} // 還沒定位（停在封面）時不用重畫，打開某一天才會畫
 const vmDead=()=>{if(!VM.dead){VM.dead=Date.now();vmCheck()}};
 function tileBits(url){let p=tileMem.get(url);if(p){tileMem.delete(url);tileMem.set(url,p);return p}
  let miss=false;
@@ -1247,7 +1247,7 @@ addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open
  d.addEventListener('touchmove',e=>{if(!on||!e.target.closest('#pp'))return;const pp=$('#pp');if(pp.scrollTop>0){on=false;d.style.transform='';return}if(move(e.touches[0].clientY))e.preventDefault()},{passive:false});
  d.addEventListener('touchend',e=>{if(e.target.closest('#pp'))stop()});
 })();
-addEventListener('online',()=>{online=true;VM.dead=0;refresh(0);if(VM.on)vmCheck();else mapLayers.forEach(l=>l.redraw())}); // 恢復連線：離線時用上一層放大補的圖磚換成清楚的
+addEventListener('online',()=>{online=true;VM.dead=0;refresh(0);if(VM.on)vmCheck();else if(map&&map._loaded)mapLayers.forEach(l=>l.redraw())}); // 恢復連線：離線時用上一層放大補的圖磚換成清楚的
 addEventListener('offline',()=>{online=false;vmCheck();if(S.edit){S.edit=false;renderChrome();renderPanel();drawMap()}updateStatus()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)refresh(0)});
 
@@ -1348,7 +1348,7 @@ function offSheet(){const s=offState(),m=offMeta(),net=navigator.onLine,n=k=>off
 function initOffline(){
  if(!/^https?:$/.test(location.protocol))return;
  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>pushSync()).catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='trip-updated')refresh(0,true)})}
- vmCheck();offTick();
+ vmCheck();offScan().catch(()=>{});offTick();
  if(!map||!offOK()||!window.L)return;
  const C=L.control({position:'bottomleft'});
  C.onAdd=()=>{const b=L.DomUtil.create('button','offbtn'),w=L.DomUtil.create('div','offctl');b.type='button';b.setAttribute('aria-haspopup','dialog');w.appendChild(b);L.DomEvent.disableClickPropagation(w);b.textContent=offLabel();w._check=offPaint;b.onclick=offGo;return w};
