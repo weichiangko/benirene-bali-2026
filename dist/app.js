@@ -1144,10 +1144,10 @@ const FZ_MAX=5,FZ_TAP=2.5;
 function lbMode(m){const f=m==='file';LB.mode=m;const d=$('#lb');d.classList.remove('zoomed');d.setAttribute('aria-label',f?$t('檔案'):$t('照片'));d.setAttribute('aria-roledescription',f?$t('附件'):$t('相簿'));
  $('#lbX').setAttribute('aria-label',f?$t('關閉'):$t('關閉照片'));$('#lbPrev').setAttribute('aria-label',f?$t('上一個檔案'):$t('上一張'));$('#lbNext').setAttribute('aria-label',f?$t('下一個檔案'):$t('下一張'));$('#lbS').textContent=f?$t('開啟原檔 ↗'):$t('照片來源 ↗');$('#lbD').textContent=$t('分享或存檔');$('#lbD').hidden=true}
 // 說明小字：行程的附件顯示哪一天哪一站，其他顯示所在的區塊
-function fileCtx(a,path){for(const x of allItems())if((x.files||[]).some(f=>fileHref(f.url).endsWith(path)))return `DAY ${pad(x.day.idx)} · ${x.ttl}`;
- const r=a.closest('.row[id^="r-"]'),x=r&&findItem(r.id.slice(2));if(x)return `DAY ${pad(x.day.idx)} · ${x.ttl}`;
+function fileCtx(a,path){const day=x=>`DAY ${pad(x.day.idx)} · ${x.ttl}`,r=a.closest('.row[id^="r-"]'),x=r&&findItem(r.id.slice(2));if(x)return day(x);
  const s=a.closest('details.det'),h=s&&s.querySelector('summary');if(h)return h.textContent.trim();
- const c=a.closest('.check'),t=c&&c.querySelector('strong');return t?t.textContent.trim():''}
+ const c=a.closest('.check'),t=c&&c.querySelector('strong');if(t)return t.textContent.trim();
+ const y=allItems().find(x=>(x.files||[]).some(f=>fileHref(f.url).endsWith(path)));return y?day(y):''}
 function openFile(a,path){const root=a.closest('.files')||a.closest('details.det')||a.closest('.check,.expw,.info')||a.parentNode,seen=new Set(),list=[];
  for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),z:1,pages:[]})}
  if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');

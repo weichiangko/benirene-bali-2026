@@ -1289,11 +1289,11 @@ dialog#lb .lbf{display:flex;align-items:flex-end;justify-content:space-between;g
 dialog#lb .lbf>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 dialog#lb .lbf small{font-size:var(--fs-label,11px);letter-spacing:.14em;opacity:.65}
 dialog#lb .lbf h3{margin:0;font-family:var(--serif);font-size:var(--fs-heading,20px);font-weight:500;color:#fff}
-dialog#lb .lbf p{margin:0;font-size:var(--fs-body,13px);line-height:1.5;opacity:.75}
+dialog#lb .lbf p{margin:0;font-size:var(--fs-body,13px);line-height:1.5;color:#fff;opacity:.75}
 dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
 dialog#lb .lbf .chip[hidden]{display:none}
 /* 文件（PDF、截圖）用同一個檢視器：整頁先放進畫面，可以放大；多頁往下捲 */
-.lbslide.lbfile{align-items:stretch;justify-content:stretch}
+.lbslide.lbfile{min-width:0;align-items:stretch;justify-content:stretch}
 .lbdoc{flex:1;min-width:0;display:flex;overflow:auto;overscroll-behavior:contain;outline:none;touch-action:pan-x pan-y;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-user-select:none;user-select:none}
 html.phone .lbdoc{scrollbar-width:none}
 html.phone .lbdoc::-webkit-scrollbar{display:none}
