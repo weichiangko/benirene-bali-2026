@@ -1,4 +1,29 @@
-<!doctype html><meta charset="utf-8"><title>viewer demo</title><style>body{margin:0;background:#d9d6cf;display:flex;gap:24px;padding:20px;font:16px system-ui}iframe{border:0;border-radius:28px;background:#fff}figure{margin:0}figcaption{padding:0 0 10px;font-weight:600}</style><body><script>
-const q=new URLSearchParams(location.search),w=+q.get('w')||390,h=+q.get('h')||844,s=+q.get('s')||1,m=(q.get('m')||'photo,file').split(',');
-m.forEach(k=>{const f=document.createElement('figure');f.innerHTML=`<figcaption>${{photo:'照片（原本）',file:'PDF（新）',pages:'多頁 PDF（新）',note:'須知'}[k]||k}</figcaption><div style="width:${w*s}px;height:${h*s}px"><iframe id="${k}" width="${w}" height="${h}" style="transform:scale(${s});transform-origin:0 0" src="/index.html#${k==='note'?'prep':'d1'}"></iframe></div>`;document.body.append(f)});
+<!doctype html><meta charset="utf-8"><title>viewer demo</title><style>body{margin:0;background:#d9d6cf;display:flex;flex-wrap:wrap;gap:24px;padding:20px;font:16px system-ui}iframe{border:0;border-radius:28px;background:#fff}figure{margin:0}figcaption{padding:0 0 10px;font-weight:600}pre{font:13px/1.5 monospace}</style><body><script>
+const q=new URLSearchParams(location.search),w=+q.get('w')||390,h=+q.get('h')||844,s=+q.get('s')||1,m=(q.get('m')||'photo,card').split(',');
+try{localStorage.setItem('trip-lang',q.get('l')||'zh-Hant')}catch(e){}
+const N={photo:'照片（原本的檢視器）',card:'PDF',pages:'多頁 PDF',note:'從須知抽屜打開',zoom:'PDF 放大',img:'截圖',bad:'不能預覽',missing:'打不開',test:'test'},sl=t=>new Promise(r=>setTimeout(r,t));
+const wait=async(f,t=9000)=>{for(let i=0;i<t/50;i++){const v=f();if(v)return v;await sl(50)}throw new Error('timeout '+f)};
+const log=t=>{let p=document.querySelector('pre');if(!p){p=document.createElement('pre');document.body.append(p)}p.textContent+=t+'\n'};
+async function chip(W,i){const D=W.document;await wait(()=>D.querySelector('.fchip'));const a=D.querySelectorAll('.fchip')[i];a.click();await sl(100);await wait(()=>D.querySelector('#lb[open]'));return D}
+async function note(W){const D=W.document;const b=await wait(()=>D.querySelector('[data-psheet=notes]'));b.click();const a=await wait(()=>D.querySelector('dialog#ps a[href*="/file/"]'));await sl(500);a.click();return D}
+const run={async photo(W){await wait(()=>W.document.querySelector('.fchip'));W.lightbox('d1-s0',0)},card:W=>chip(W,0),pages:W=>chip(W,1),img:W=>chip(W,2),bad:W=>chip(W,3),missing:W=>chip(W,4),note,
+ async zoom(W){const D=await chip(W,0);const p=await wait(()=>D.querySelector('.lbpg canvas'));W.fileZoom(W.eval('LB').list[0],2.6,195,380)},
+ async test(W){const D=W.document,ok=(n,v)=>log((v?'PASS ':'FAIL ')+n);const LB=W.eval('LB');
+  await note(W);await wait(()=>D.querySelector('.lbpg canvas'));const pp=D.querySelector('#pp');ok('opens over drawer',D.querySelector('#lb').open&&D.querySelector('#ps').open);ok('3 files in note',LB.list.length===3);ok('history lb',W.history.state.lb===1);
+  const y=pp.scrollTop;D.querySelector('#lbX').click();await sl(400);ok('X returns to drawer',!D.querySelector('#lb').open&&D.querySelector('#ps').open&&pp.scrollTop===y);ok('history restored',!W.history.state.lb&&W.history.state.ps===1);
+  D.querySelector('dialog#ps a[href*="/file/"]').click();await sl(600);W.history.back();await sl(400);ok('back closes viewer only',!D.querySelector('#lb').open&&D.querySelector('#ps').open);
+  W.history.back();await sl(700);ok('back again closes drawer',!D.querySelector('#ps').open);
+  W.location.hash='d1';await sl(900);await chip(W,0);const c=await wait(()=>D.querySelector('.lbpg canvas'));const c0=c.width;
+  const o=LB.list[0],b=o.box,r=b.getBoundingClientRect(),T=(id,x,y)=>new W.Touch({identifier:id,target:b,clientX:x,clientY:y}),ev=(t,a)=>b.dispatchEvent(new W.TouchEvent(t,{touches:a,targetTouches:a,changedTouches:a,bubbles:true,cancelable:true}));
+  const cx=r.left+r.width/2,cy=r.top+r.height/2;ev('touchstart',[T(1,cx-40,cy),T(2,cx+40,cy)]);for(let i=1;i<=10;i++)ev('touchmove',[T(1,cx-40-i*8,cy),T(2,cx+40+i*8,cy)]);ev('touchend',[]);
+  ok('pinch zooms x'+o.z.toFixed(2),Math.abs(o.z-3)<.05);ok('stage locked',W.getComputedStyle(D.querySelector('#lbStage')).overflowX==='hidden');await sl(900);const c1=D.querySelector('.lbpg canvas').width;ok('redrawn sharper '+c0+'->'+c1,c1>c0*2.5);
+  const g=o.pgs.getBoundingClientRect();ok('focal point kept '+(((cx-g.left)/g.width).toFixed(2))+','+(((cy-g.top)/g.height).toFixed(2)),Math.abs((cx-g.left)/g.width-.5)<.02&&Math.abs((cy-g.top)/g.height-.5)<.02);
+  W.fileZoom(o,1);ok('zoom out unlocks',!D.querySelector('#lb').classList.contains('zoomed'));
+  const tap=()=>o.pgs.firstChild.dispatchEvent(new W.PointerEvent('click',{bubbles:true,clientX:cx,clientY:cy,pointerType:'touch'}));tap();await sl(60);tap();ok('double tap '+o.z,o.z===2.5);tap();await sl(60);tap();ok('double tap back '+o.z,o.z===1);
+  await sl(600);W.lbGo(1);await sl(900);await wait(()=>LB.list[1].pages.length);ok('next file, 5 pages',LB.i===1&&LB.list[1].pages.length===5);LB.list[1].box.scrollTop=99999;await sl(700);ok('caption '+D.querySelector('#lbC').textContent,/5／5/.test(D.querySelector('#lbC').textContent));ok('only nearby pages drawn '+LB.list[1].box.querySelectorAll('canvas').length,LB.list[1].box.querySelectorAll('canvas').length<5);ok('last page drawn',!!LB.list[1].pages[4].el.querySelector('canvas'));
+  D.querySelector('#lbX').click();await sl(300);ok('cleaned',!D.querySelector('#lbStage').children.length&&LB.list.length===0);
+  W.lightbox('d1-s0',0);await sl(300);ok('photo viewer still works',D.querySelector('#lb').open&&!!D.querySelector('#lbStage img')&&D.querySelector('#lbX').getAttribute('aria-label')==='關閉照片');D.querySelector('#lbX').click();await sl(300);ok('photo close no history',!D.querySelector('#lb').open&&W.location.hash==='#d1');
+  try{const x=await fetch(q.get('cors')||'https://mexctddgtmnkcmtyglry.supabase.co/storage/v1/object/public/photos/none.png',{redirect:'follow'});ok('storage CORS readable, status '+x.status,true)}catch(e){ok('storage CORS '+e.message,false)}
+  log('DONE')}};
+m.forEach(k=>{const f=document.createElement('figure');f.innerHTML=`<figcaption>${N[k]||k}</figcaption><div style="width:${w*s}px;height:${h*s}px"><iframe id="${k}" width="${w}" height="${h}" style="transform:scale(${s});transform-origin:0 0" src="/index.html#${k==='note'||k==='test'?'prep':'d1'}"></iframe></div>`;document.body.append(f);const i=f.querySelector('iframe');i.onload=()=>run[k](i.contentWindow).catch(e=>log(k+' ERR '+e.message))});
 </script>
