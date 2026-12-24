@@ -11,7 +11,7 @@ const POI = { 7: ['#c62828', '+'], 8: ['#2e7d32', '+'], 9: ['#1a3f8b', '★\uFE0
 
 export function decode(buf) {
   const dv = new DataView(buf), hl = dv.getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, hl))), b = new Uint8Array(buf, 4 + hl);
-  let p = 0;
+  let p = 0, P = new Int32Array(3e6), q = 0; // 所有座標放在同一個陣列，每條線只記起點與終點（省記憶體）
   const vi = () => { let r = 0, m = 1, c; do { c = b[p++]; r += (c & 127) * m; m *= 128; } while (c > 127); return r; };
   const zz = () => { const v = vi(); return v % 2 ? -(v + 1) / 2 : v / 2; };
   const group = () => {
@@ -19,8 +19,8 @@ export function decode(buf) {
     while (n--) {
       const k = vi(), cnt = vi(), feats = new Array(cnt); let x = 0, y = 0;
       for (let i = 0; i < cnt; i++) {
-        const rn = vi(), rings = new Array(rn); let x0 = 1 / 0, y0 = 1 / 0, x1 = -1 / 0, y1 = -1 / 0;
-        for (let r = 0; r < rn; r++) { const m = vi(), a = new Int32Array(m * 2); for (let j = 0; j < m; j++) { x += zz(); y += zz(); a[2 * j] = x; a[2 * j + 1] = y; if (!r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } rings[r] = a; }
+        const rn = vi(), rings = new Array(rn * 2); let x0 = 1 / 0, y0 = 1 / 0, x1 = -1 / 0, y1 = -1 / 0;
+        for (let r = 0; r < rn; r++) { const m = vi(), s = q; if (q + m * 2 > P.length) { const g = new Int32Array(P.length * 1.5 | 0); g.set(P); P = g; } for (let j = 0; j < m; j++) { x += zz(); y += zz(); P[q++] = x; P[q++] = y; if (!r) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } } rings[2 * r] = s; rings[2 * r + 1] = q; }
         feats[i] = { r: rings, x0, y0, x1, y1 };
       }
       const cells = new Map();
@@ -33,7 +33,7 @@ export function decode(buf) {
   while (n--) { const nm = head.names[vi()], k = vi(), z = vi(); x += zz(); y += zz(); labels.push({ nm, k, z, x, y, a: k === 5 || k === 6 ? zz() * Math.PI / 180 : 0 }); }
   const lc = new Map(); labels.forEach(l => { const c = Math.floor(l.x / CS) * 65536 + Math.floor(l.y / CS); let a = lc.get(c); if (!a) lc.set(c, a = []); a.push(l); });
   const [W, S, E, N] = head.bounds, px = l => (l + 180) / 360 * 2 ** BITS, py = l => { const s = Math.sin(l * Math.PI / 180); return (.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 2 ** BITS; };
-  return { bounds: head.bounds, box: [px(W), py(N), px(E), py(S)], far, lo, hi, lc };
+  return { bounds: head.bounds, box: [px(W), py(N), px(E), py(S)], P: P.slice(0, q), far, lo, hi, lc };
 }
 
 function pick(layer, x0, y0, x1, y1) {
@@ -48,12 +48,12 @@ function pick(layer, x0, y0, x1, y1) {
 export function drawTile(D, ctx, z, tx, ty, size = 256, ratio = 1) {
   const u = 2 ** (BITS - 8 - z) * 256 / size, X = tx * size * u, Y = ty * size * u, X1 = X + size * u, Y1 = Y + size * u;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0); ctx.fillStyle = SEA; ctx.fillRect(0, 0, size, size);
-  const step = u * .6, path = (a, close) => { // 縮小時略過擠在同一點的座標
-    let lx = a[0], ly = a[1]; ctx.moveTo((lx - X) / u, (ly - Y) / u);
-    for (let i = 2, n = a.length; i < n; i += 2) { const x = a[i], y = a[i + 1]; if (i < n - 2 && Math.abs(x - lx) < step && Math.abs(y - ly) < step) continue; lx = x; ly = y; ctx.lineTo((x - X) / u, (y - Y) / u); }
+  const step = u * .6, A = D.P, path = (b, n, close) => { // 縮小時略過擠在同一點的座標
+    let lx = A[b], ly = A[b + 1]; ctx.moveTo((lx - X) / u, (ly - Y) / u);
+    for (let i = b + 2; i < n; i += 2) { const x = A[i], y = A[i + 1]; if (i < n - 2 && Math.abs(x - lx) < step && Math.abs(y - ly) < step) continue; lx = x; ly = y; ctx.lineTo((x - X) / u, (y - Y) / u); }
     if (close) ctx.closePath();
   };
-  const fill = (layer, color, pad = 0) => { const fs = pick(layer, X, Y, X1, Y1); let any = 0; ctx.beginPath(); for (const f of fs) { any = 1; for (const r of f.r) path(r, true); } if (any) { ctx.fillStyle = color; ctx.fill('evenodd'); if (pad) { ctx.strokeStyle = color; ctx.lineWidth = pad; ctx.stroke(); } } };
+  const fill = (layer, color) => { const fs = pick(layer, X, Y, X1, Y1); ctx.fillStyle = color; for (const f of fs) { ctx.beginPath(); for (let i = 0; i < f.r.length; i += 2) path(f.r[i], f.r[i + 1], true); ctx.fill('evenodd'); } }; // 一塊一塊填：切開的面邊緣有重疊，一起填會互相挖洞
   const inBox = X < D.box[2] && X1 > D.box[0] && Y < D.box[3] && Y1 > D.box[1];
   const lite = z <= 11; // 縮小時主要道路只畫一條細線，顏色淡一點
   // 遠處的陸地；峇里島範圍內改用細的海岸線
@@ -64,7 +64,7 @@ export function drawTile(D, ctx, z, tx, ty, size = 256, ratio = 1) {
   const L = z <= 11 ? D.lo : D.hi;
   for (const k of ORDER) { if (k === 5 && z < 12) continue; if (k === 3 && z < 11) continue; fill(L[k], FILL[k]); }
   ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  const stroke = (k, color, w) => { let any = 0; ctx.beginPath(); const m = w * u; for (const f of pick(L[k], X - m, Y - m, X1 + m, Y1 + m)) { any = 1; for (const r of f.r) path(r); } if (any) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); } };
+  const stroke = (k, color, w) => { let any = 0; ctx.beginPath(); const m = w * u; for (const f of pick(L[k], X - m, Y - m, X1 + m, Y1 + m)) { any = 1; path(f.r[0], f.r[1]); } if (any) { ctx.strokeStyle = color; ctx.lineWidth = w; ctx.stroke(); } };
   if (z >= 13) stroke(9, '#9cc4da', z >= 16 ? 1.8 : .9);
   if (z >= 10) stroke(8, '#9cc4da', z >= 15 ? 3 : z >= 12 ? 1.6 : .8);
   const g = Math.max(.32, 1.42 ** (Math.min(z, 18) - 14)), ks = [16, 15, 14, 13, 12, 11, 10].filter(k => z >= ROAD[k][0]);
