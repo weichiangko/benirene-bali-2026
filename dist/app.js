@@ -198,7 +198,9 @@ const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="no
 const fileHref=u=>{const m=String(u||'').match(/\/storage\/v1\/object\/public\/files\/(.+)$/);return m?'/file/'+m[1]:String(u||'')};
 // 備註、說明區塊等文字裡寫死的舊附件網址（公開空間已關閉，直接開會 Bucket not found）：畫面上的連結一律改走 /file/
 const FILE_RE=/\/storage\/v1\/object\/public\/files\//;
-const fixFileLinks=root=>{if(!root||!root.querySelectorAll)return;const as=root.matches&&root.matches('a[href]')?[root]:[];as.push(...root.querySelectorAll('a[href]'));for(const a of as){const h=a.getAttribute('href')||'';if(FILE_RE.test(h)){a.setAttribute('href',fileHref(h));a.removeAttribute('rel');a.setAttribute('rel','noopener')}}};
+// 這個網站的附件連結 → /file/…；其他連結回傳空字串（預覽版裡指到正式網址的附件也算，用目前這個網址讀）
+const filePath=a=>{try{const u=new URL(a.getAttribute('href'),location.href);return u.pathname.startsWith('/file/')&&(u.origin===location.origin||(CFG.site&&u.origin===new URL(CFG.site).origin))?u.pathname:''}catch(e){return ''}};
+const fixFileLinks=root=>{if(!root||!root.querySelectorAll)return;const as=root.matches&&root.matches('a[href]')?[root]:[];as.push(...root.querySelectorAll('a[href]'));for(const a of as){const h=a.getAttribute('href')||'';if(FILE_RE.test(h)){a.setAttribute('href',fileHref(h));a.removeAttribute('rel');a.setAttribute('rel','noopener')}if(filePath(a))a.dataset.file=''}};
 new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1)fixFileLinks(n)}).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a)fixFileLinks(a)},true);
 const fileChips=(fs,label)=>fs&&fs.length?`<div class="files">${label?`<span class="pgk">${label}</span>`:''}<span class="chips">${fs.filter(f=>/^(https:\/\/|\/file\/)/.test(fileHref(f.url))).map(f=>`<a class="chip fchip" href="${esc(fileHref(f.url))}" target="_blank" rel="noopener" title="${esc(f.note||f.title||'')}">${FDOC}<span>${esc(f.title||$t('憑證'))}</span><small>${f.type==='application/pdf'?'PDF':$t('圖片')}</small></a>`).join('')}</span></div>`:'';
@@ -1123,22 +1125,101 @@ $('#editT').onclick=toggleEdit;$('#editM').onclick=toggleEdit;
 // 相簿：當天所有照片，從點的那張開始；手機左右滑、電腦方向鍵或箭頭切換
 const LB={list:[],i:0};
 function lightbox(id,i){const x=findItem(id);if(!x)return;const list=x.day.items.flatMap(it=>(it.photos||[]).map((p,k)=>({p,it,k})));if(!list.length)return;
- LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.it.id===id&&o.k===i));
+ LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.it.id===id&&o.k===i));lbMode('photo');
  $('#lbStage').innerHTML=list.map((o,j)=>`<div class="lbslide" role="group" aria-label="${j+1} / ${list.length}"><img src="${esc(o.p.image)}" alt="${esc(o.p.title||o.it.ttl)}" ${Math.abs(j-LB.i)>1?'loading="lazy"':''} decoding="async" draggable="false"></div>`).join('');
  const dlg=$('#lb');if(!dlg.open)dlg.showModal();const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true})}
-function lbCap(){const o=LB.list[LB.i];if(!o)return;const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?' · ':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
+function lbCap(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?' · ':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
 function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,LB.i+k));if(j===LB.i)return;st.scrollTo({left:j*st.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
-$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){LB.i=j;lbCap()}},{passive:true});
+$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){LB.i=j;lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
-$('#lb').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
-addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}});
-$('#lbX').onclick=()=>$('#lb').close();$('#lb').onclick=e=>{if(e.target===$('#lb')||e.target.classList.contains('lbslide'))$('#lb').close()};
+$('#lb').addEventListener('keydown',e=>{if(LB.mode==='file'&&fileKey(e))return;if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
+addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;if(LB.mode==='file')LB.list.forEach(fileFit)}});
+$('#lbX').onclick=()=>$('#lb').close();$('#lb').onclick=e=>{if(e.target===$('#lb')||(e.target.classList.contains('lbslide')&&!$('#lb').classList.contains('zoomed')))$('#lb').close()};
+/* ---------- 文件檢視：PDF 與截圖用同一個相簿視窗打開 ----------
+   從主畫面打開的網站沒有瀏覽器按鍵，直接連到 PDF 會整頁空白又回不來，所以一律在網站裡看。
+   檔案照舊向 /file/ 拿（伺服器會先檢查密碼）；PDF 由 pdf.js 一頁一頁畫，iPhone 上也看得到每一頁。 */
+const PDFLIB='vendor/pdfjs/';let pdfLib=null;
+const loadPdf=()=>pdfLib||(pdfLib=import('./'+PDFLIB+'pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=new URL(PDFLIB+'pdf.worker.min.mjs',document.baseURI).href;return m}).catch(e=>{pdfLib=null;throw e}));
+const FZ_MAX=5,FZ_TAP=2.5;
+function lbMode(m){const f=m==='file';LB.mode=m;const d=$('#lb');d.classList.remove('zoomed');d.setAttribute('aria-label',f?$t('檔案'):$t('照片'));d.setAttribute('aria-roledescription',f?$t('附件'):$t('相簿'));
+ $('#lbX').setAttribute('aria-label',f?$t('關閉'):$t('關閉照片'));$('#lbPrev').setAttribute('aria-label',f?$t('上一個檔案'):$t('上一張'));$('#lbNext').setAttribute('aria-label',f?$t('下一個檔案'):$t('下一張'));$('#lbS').textContent=f?$t('開啟原檔 ↗'):$t('照片來源 ↗');$('#lbD').textContent=$t('分享或存檔');$('#lbD').hidden=true}
+// 說明小字：行程的附件顯示哪一天哪一站，其他顯示所在的區塊
+function fileCtx(a,path){for(const x of allItems())if((x.files||[]).some(f=>fileHref(f.url).endsWith(path)))return `DAY ${pad(x.day.idx)} · ${x.ttl}`;
+ const r=a.closest('.row[id^="r-"]'),x=r&&findItem(r.id.slice(2));if(x)return `DAY ${pad(x.day.idx)} · ${x.ttl}`;
+ const s=a.closest('details.det'),h=s&&s.querySelector('summary');if(h)return h.textContent.trim();
+ const c=a.closest('.check'),t=c&&c.querySelector('strong');return t?t.textContent.trim():''}
+function openFile(a,path){const root=a.closest('.files')||a.closest('details.det')||a.closest('.check,.expw,.info')||a.parentNode,seen=new Set(),list=[];
+ for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),z:1,pages:[]})}
+ if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');
+ const st=$('#lbStage');st.innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"></div></div>`).join('');
+ list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
+ const d=$('#lb');if(!d.open)d.showModal();history.pushState({...(history.state||{}),lb:1},'');
+ st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true});fileLoad(list[LB.i])}
+function filePage(o){const m=o.box.getBoundingClientRect(),y=m.top+m.height/2;let k=0;o.pages.forEach((p,i)=>{if(p.el.getBoundingClientRect().top<=y)k=i});return k+1}
+function fileCap(o){$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=o.ctx;$('#lbT').textContent=o.title;
+ $('#lbC').textContent=[o.note,o.kind==='pdf'?'PDF':o.kind==='img'?$t('圖片'):'',o.pages.length>1?$t('第 {0}／{1} 頁',filePage(o),o.pages.length):''].filter(Boolean).join(' · ');
+ // 手機用系統分享（存到檔案、列印）；電腦另開新分頁。主畫面打開時不給原檔連結，免得又整頁空白
+ const f=layout!=='desk'&&navigator.canShare&&o.file&&navigator.canShare({files:[o.file]});$('#lbD').hidden=!f;$('#lbS').hidden=!!f||(layout!=='desk'&&(standalone()||!o.st||o.st==='load'));$('#lbS').href=o.path;
+ $('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1;$('#lb').classList.toggle('zoomed',o.z>1)}
+$('#lbD').onclick=()=>{const o=LB.list[LB.i];if(o&&o.file)navigator.share({files:[o.file]}).catch(()=>{})};
+const fileMsg=(o,t,retry)=>{o.box.innerHTML=`<div class="lbst" role="status">${retry===null?'<i aria-hidden="true"></i>':''}<span>${t}</span>${retry?`<button type="button" class="chip">${$t('再試一次')}</button>`:''}</div>`;if(retry)o.box.querySelector('button').onclick=()=>{o.st='';fileLoad(o)}};
+async function fileLoad(o){if(o.st)return;o.st='load';const live=()=>LB.list.includes(o)&&$('#lb').open;fileMsg(o,$t('載入中…'),null);
+ try{const r=await fetch(API+o.path,{credentials:'same-origin'});if(!live())return;
+  if(r.status===401){$('#lb').close();lockout();return}
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  const b=await r.blob(),head=new TextDecoder('latin1').decode(await b.slice(0,1024).arrayBuffer()),pdf=head.includes('%PDF-'),type=pdf?'application/pdf':b.type;if(!live())return;
+  const ext=(o.path.match(/\.[a-z0-9]+$/i)||[''])[0];o.file=new File([b],(o.title.replace(/[\\/:*?"<>|\n]+/g,'-').slice(0,80)||'file')+ext,{type});
+  if(pdf)await filePdf(o,b,live);else if(/^image\/(jpeg|png|webp|gif|avif)/.test(type))await fileImg(o,b,live);else throw Object.assign(new Error('type'),{no:true});
+  if(!live())return;o.st='ok'}
+ catch(e){if(!live())return;o.st='err';o.kind='';o.pages=[];o.pgs=null;const no=e.no||/^(PasswordException|InvalidPDFException)$/.test(e.name);if(no)o.st='no';fileMsg(o,no?$t('這個檔案沒辦法在這裡預覽。'):$t('這個檔案打不開，可能是網路不穩。'),!no)}
+ if(o===LB.list[LB.i]){fileCap(o);[LB.list[LB.i+1],LB.list[LB.i-1]].forEach(n=>n&&fileLoad(n))}} // 目前這份好了再先讀左右兩份
+async function fileImg(o,b,live){const im=new Image();o.url=URL.createObjectURL(b);im.src=o.url;im.alt=o.title;im.draggable=false;await im.decode();if(!live()){URL.revokeObjectURL(o.url);return}
+ o.kind='img';o.w=im.naturalWidth;o.h=im.naturalHeight;o.pgs=document.createElement('div');o.pgs.className='lbpgs';o.pgs.append(im);o.box.replaceChildren(o.pgs);fileFit(o)}
+async function filePdf(o,b,live){const L=await loadPdf(),base=new URL(PDFLIB,document.baseURI).href;
+ const task=L.getDocument({data:await b.arrayBuffer(),cMapUrl:base+'cmaps/',cMapPacked:true,standardFontDataUrl:base+'fonts/',isEvalSupported:false});if(!live()){task.destroy();return}o.task=task;
+ const doc=await task.promise,ps=[];for(let n=1;n<=doc.numPages;n++){const p=await doc.getPage(n);if(!live())return;const v=p.getViewport({scale:1});ps.push({p,w:v.width,h:v.height})}
+ o.kind='pdf';o.w=Math.max(...ps.map(p=>p.w));o.h=ps[0].h*o.w/ps[0].w;o.pgs=document.createElement('div');o.pgs.className='lbpgs';
+ ps.forEach((p,i)=>{p.el=document.createElement('div');p.el.className='lbpg';p.el.style.cssText=`width:${p.w/o.w*100}%;aspect-ratio:${p.w}/${p.h}`;p.el.setAttribute('role','img');p.el.setAttribute('aria-label',ps.length>1?`${o.title} · ${$t('第 {0} 頁',i+1)}`:o.title);o.pgs.append(p.el)});
+ o.pages=ps;o.box.replaceChildren(o.pgs);fileFit(o);
+ // 只畫看得到的附近幾頁，離開就放掉，頁數多也不會把手機記憶體用完
+ o.io=new IntersectionObserver(es=>es.forEach(e=>{const p=ps.find(p=>p.el===e.target);p.on=e.isIntersecting;if(p.on)pageDraw(o,p);else pageDrop(p)}),{root:o.box,rootMargin:'60% 0px'});ps.forEach(p=>o.io.observe(p.el))}
+function pageDrop(p){if(p.job){p.job.cancel();p.job=null}const c=p.el.firstChild;if(c){c.width=c.height=0;c.remove()}p.s=0}
+async function pageDraw(o,p){const want=o.base*o.z*p.w/o.w*Math.min(3,devicePixelRatio||1)/p.w,s=Math.min(want,Math.sqrt(12e6/(p.w*p.h)));if(p.s&&Math.abs(p.s-s)<s*.02)return;if(p.job)p.job.cancel();
+ const v=p.p.getViewport({scale:s}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
+ const job=p.job=p.p.render({canvasContext:c.getContext('2d'),viewport:v});p.s=s;
+ try{await job.promise;if(p.job!==job)return;p.job=null;const old=p.el.firstChild;p.el.replaceChildren(c);if(old)old.width=old.height=0}catch(e){if(p.job===job){p.job=null;p.s=0}}}
+// 1 倍：單頁整張放進畫面（跟照片一樣），多頁或特別長的配合寬度往下捲
+function fileFit(o){if(!o||!o.pgs)return;const w=o.box.clientWidth,h=o.box.clientHeight,r=o.w/o.h;o.base=o.pages.length<2&&r>=.45?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
+function fileSharp(o){clearTimeout(o.rt);o.rt=setTimeout(()=>o.pages.forEach(p=>{if(p.on)pageDraw(o,p)}),160)}
+// 以手指或游標的位置為中心縮放
+function fileZoom(o,z,x,y){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
+ const a=o.pgs.getBoundingClientRect(),fx=(x-a.left)/a.width,fy=(y-a.top)/a.height;o.z=z;o.pgs.style.width=o.base*z+'px';
+ const n=o.pgs.getBoundingClientRect();o.box.scrollLeft+=n.left+fx*n.width-x;o.box.scrollTop+=n.top+fy*n.height-y;$('#lb').classList.toggle('zoomed',z>1);fileSharp(o)}
+function fileGestures(o){const b=o.box;let pin=null,tap=null,drag=null;
+ const two=t=>({d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
+ b.addEventListener('touchstart',e=>{if(e.touches.length===2){pin={...two(e.touches),z:o.z};tap=null;e.preventDefault()}},{passive:false});
+ b.addEventListener('touchmove',e=>{if(!pin||e.touches.length<2)return;if(e.cancelable)e.preventDefault();const t=two(e.touches);b.scrollLeft-=t.x-pin.x;b.scrollTop-=t.y-pin.y;pin.x=t.x;pin.y=t.y;fileZoom(o,pin.z*t.d/pin.d,t.x,t.y)},{passive:false});
+ b.addEventListener('touchend',e=>{if(pin&&e.touches.length<2){pin=null;tap=null}});b.addEventListener('touchcancel',()=>{pin=null});
+ // 觸控點兩下、滑鼠點一下：放大／還原；滑鼠放大後可以拖著看
+ b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){if(e.button===0&&o.pgs&&o.pgs.contains(e.target))drag={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop,m:false}}});
+ b.addEventListener('pointermove',e=>{if(!drag||!(e.buttons&1))return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)drag.m=true;if(drag.m&&o.z>1){b.scrollLeft=drag.l-dx;b.scrollTop=drag.t-dy}});
+ b.addEventListener('click',e=>{const on=o.pgs&&o.pgs.contains(e.target);if(e.target===b){if(o.z===1)$('#lb').close();return}if(!on)return;
+  if(e.pointerType==='mouse'||(!e.pointerType&&layout==='desk')){const m=drag&&drag.m;drag=null;if(!m)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY);return}
+  const n=performance.now();if(tap&&n-tap.t<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<40){tap=null;fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else tap={t:n,x:e.clientX,y:e.clientY}});
+ b.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();fileZoom(o,o.z*Math.exp(-e.deltaY/120),e.clientX,e.clientY)},{passive:false})}
+// 鍵盤：上下捲動、＋－縮放；放大時左右鍵改成移動畫面
+function fileKey(e){const o=LB.list[LB.i],b=o&&o.box;if(!b||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a')&&(e.key===' '||e.key==='Enter')))return false;const h=b.clientHeight*.85;
+ const mv={ArrowUp:[0,-80],ArrowDown:[0,80],PageUp:[0,-h],PageDown:[0,h],' ':[0,e.shiftKey?-h:h],...(o.z>1?{ArrowLeft:[-80,0],ArrowRight:[80,0]}:{})}[e.key];
+ if(mv)b.scrollBy(mv[0],mv[1]);else if(e.key==='+'||e.key==='=')fileZoom(o,o.z*1.5);else if(e.key==='-')fileZoom(o,o.z/1.5);else if(e.key==='0')fileZoom(o,1);else return false;e.preventDefault();return true}
+$('#lb').addEventListener('close',()=>{if(LB.mode!=='file')return;for(const o of LB.list){clearTimeout(o.rt);if(o.io)o.io.disconnect();o.pages.forEach(pageDrop);if(o.task)o.task.destroy();if(o.url)URL.revokeObjectURL(o.url)}
+ LB.list=[];$('#lbStage').innerHTML='';$('#lb').classList.remove('zoomed');if(history.state&&history.state.lb){psSkip=true;history.back()}});
+document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.closest('#lb'))return;const p=filePath(a);if(!p)return;e.preventDefault();openFile(a,p)});
 // iOS PWA（透明狀態列）回報的視窗高度會少一個狀態列高，底部因此空出一塊；改用實際螢幕高度
 function fitApp(){const r=document.documentElement;if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)){r.style.removeProperty('--apph');return}const el=document.getElementById('sat')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'sat'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat)';const top=parseFloat(getComputedStyle(el).paddingTop)||0,ih=innerHeight,sh=innerWidth>ih?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);if(sh>ih&&sh-ih<=top+4)r.style.setProperty('--apph',sh+'px');else r.style.removeProperty('--apph')}
 function relayout(){fitApp();const nl=L_(),changed=nl!==layout;layout=nl;document.documentElement.classList.toggle('touch',layout!=='desk');document.documentElement.classList.toggle('tab',layout==='tab');document.documentElement.classList.toggle('phone',layout==='phone');if(changed&&S._init){S.snap=defSnap();renderChrome();renderPanel()}applySnap(false);if(map){const before=map.getSize();map.invalidateSize(false);const after=map.getSize();if(changed||before.x!==after.x||before.y!==after.y)S.day?fitDay():fitAll()}}
 let rt;const onResize=()=>{clearTimeout(rt);rt=setTimeout(relayout,120)};addEventListener('resize',onResize);if(window.visualViewport)visualViewport.addEventListener('resize',onResize);
 addEventListener('hashchange',()=>{closeSheet(true,true);route()});
-addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
+addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
  d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(sideL()?e.clientX<b.left:e.clientY<b.top)closeSheet()});

@@ -1290,8 +1290,24 @@ dialog#lb .lbf>div{display:flex;flex-direction:column;gap:3px;min-width:0}
 dialog#lb .lbf small{font-size:var(--fs-label,11px);letter-spacing:.14em;opacity:.65}
 dialog#lb .lbf h3{margin:0;font-family:var(--serif);font-size:var(--fs-heading,20px);font-weight:500;color:#fff}
 dialog#lb .lbf p{margin:0;font-size:var(--fs-body,13px);line-height:1.5;opacity:.75}
-dialog#lb #lbS{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
-dialog#lb #lbS[hidden]{display:none}
+dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
+dialog#lb .lbf .chip[hidden]{display:none}
+/* 文件（PDF、截圖）用同一個檢視器：整頁先放進畫面，可以放大；多頁往下捲 */
+.lbslide.lbfile{align-items:stretch;justify-content:stretch}
+.lbdoc{flex:1;min-width:0;display:flex;overflow:auto;overscroll-behavior:contain;outline:none;touch-action:pan-x pan-y;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-user-select:none;user-select:none}
+html.phone .lbdoc{scrollbar-width:none}
+html.phone .lbdoc::-webkit-scrollbar{display:none}
+.lbpgs{flex:none;margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
+.lbpg{position:relative;flex:none;background:#fff;border-radius:4px;overflow:hidden}
+.lbpg canvas{display:block;width:100%;height:100%}
+dialog#lb .lbpgs>img{width:100%;max-width:none;max-height:none}
+dialog#lb.zoomed .lbstage{overflow-x:hidden}
+html:not(.touch) .lbpgs{cursor:zoom-in}
+html:not(.touch) dialog#lb.zoomed .lbpgs{cursor:grab}
+.lbst{margin:auto;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;font-size:var(--fs-body,15px);line-height:1.6;color:rgba(255,255,255,.8)}
+.lbst i{width:28px;height:28px;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:lbSpin .8s linear infinite}
+.lbst .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.35);cursor:pointer}
+@keyframes lbSpin{to{transform:rotate(360deg)}}
 
 /* 行前資料：三個分頁收在一張卡片 */
 html.touch #prepList{scroll-margin-top:calc(84px + env(safe-area-inset-top))}
@@ -1500,7 +1516,7 @@ html.phone .blegend{width:100%}
 a.lk{display:inline-flex;align-items:center;gap:3px;margin:1px 2px;padding:1px 9px 2px;border-radius:999px;border:1px solid color-mix(in srgb,var(--green) 28%,transparent);background:var(--paper);color:var(--green)!important;font-size:var(--fs-button,12px);font-weight:600;line-height:1.6;text-decoration:none!important;white-space:nowrap;vertical-align:1px;transition:background .15s,border-color .15s}
 /* Text links inherit the surrounding font and baseline without pill spacing. */
 a.lk-inline{display:inline;font:inherit;vertical-align:baseline;padding:0;margin:0;border:0;white-space:normal;overflow-wrap:anywhere;border-radius:.18em;background:color-mix(in srgb,var(--green) 7%,transparent);text-decoration:underline;text-underline-offset:.16em}
-a.lk-inline span[aria-hidden="true"]{display:none}
+a.lk-inline span[aria-hidden="true"],a.lk[data-file] span[aria-hidden="true"]{display:none}
 a.lk-inline:hover{background:color-mix(in srgb,var(--green) 13%,transparent)}
 .info p,.info li,.simple{white-space:pre-line;overflow-wrap:anywhere}
 a.lk span{font-size:var(--fs-label,11px);opacity:.75}
@@ -1772,7 +1788,7 @@ svg [fill="#223c35"]{fill:var(--ink)}
 <button class="lbx" id="lbX" aria-label="關閉照片">×</button>
 <button class="lbnav prev" id="lbPrev" aria-label="上一張">‹</button>
 <button class="lbnav next" id="lbNext" aria-label="下一張">›</button>
-<div class="lbf"><div><small id="lbI"></small><h3 id="lbT"></h3><p id="lbC"></p></div><a id="lbS" class="chip" target="_blank" rel="noopener noreferrer">照片來源 ↗</a></div>
+<div class="lbf"><div><small id="lbI"></small><h3 id="lbT"></h3><p id="lbC"></p></div><a id="lbS" class="chip" target="_blank" rel="noopener noreferrer">照片來源 ↗</a><button type="button" id="lbD" class="chip" hidden>分享或存檔</button></div>
 </dialog>
 <dialog id="ps" class="psheet" aria-labelledby="psT"></dialog>
 <dialog id="ed" aria-labelledby="edT">
