@@ -1133,7 +1133,7 @@ function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,L
 $('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){LB.i=j;lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
 $('#lb').addEventListener('keydown',e=>{if(LB.mode==='file'&&fileKey(e))return;if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
-addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;if(LB.mode==='file')LB.list.forEach(fileFit)}});
+addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}});
 $('#lbX').onclick=()=>$('#lb').close();$('#lb').onclick=e=>{if(e.target===$('#lb')||(e.target.classList.contains('lbslide')&&!$('#lb').classList.contains('zoomed')))$('#lb').close()};
 /* ---------- 文件檢視：PDF 與截圖用同一個相簿視窗打開 ----------
    從主畫面打開的網站沒有瀏覽器按鍵，直接連到 PDF 會整頁空白又回不來，所以一律在網站裡看。
@@ -1149,10 +1149,10 @@ function fileCtx(a,path){const day=x=>`DAY ${pad(x.day.idx)} · ${x.ttl}`,r=a.cl
  const c=a.closest('.check'),t=c&&c.querySelector('strong');if(t)return t.textContent.trim();
  const y=allItems().find(x=>(x.files||[]).some(f=>fileHref(f.url).endsWith(path)));return y?day(y):''}
 function openFile(a,path){const root=a.closest('.files')||a.closest('details.det')||a.closest('.check,.expw,.info')||a.parentNode,seen=new Set(),list=[];
- for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),z:1,pages:[]})}
+ for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),kind:/\.pdf$/i.test(p)?'pdf':'img',z:1,pages:[]})}
  if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');
  const st=$('#lbStage');st.innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"></div></div>`).join('');
- list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
+ list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>fileFit(o));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
  const d=$('#lb');if(!d.open)d.showModal();history.pushState({...(history.state||{}),lb:1},'');
  st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true});fileLoad(list[LB.i])}
 function filePage(o){const m=o.box.getBoundingClientRect(),y=m.top+m.height/2;let k=0;o.pages.forEach((p,i)=>{if(p.el.getBoundingClientRect().top<=y)k=i});return k+1}
@@ -1211,7 +1211,7 @@ function fileGestures(o){const b=o.box;let pin=null,tap=null,drag=null;
 function fileKey(e){const o=LB.list[LB.i],b=o&&o.box;if(!b||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a')&&(e.key===' '||e.key==='Enter')))return false;const h=b.clientHeight*.85;
  const mv={ArrowUp:[0,-80],ArrowDown:[0,80],PageUp:[0,-h],PageDown:[0,h],' ':[0,e.shiftKey?-h:h],...(o.z>1?{ArrowLeft:[-80,0],ArrowRight:[80,0]}:{})}[e.key];
  if(mv)b.scrollBy(mv[0],mv[1]);else if(e.key==='+'||e.key==='=')fileZoom(o,o.z*1.5);else if(e.key==='-')fileZoom(o,o.z/1.5);else if(e.key==='0')fileZoom(o,1);else return false;e.preventDefault();return true}
-$('#lb').addEventListener('close',()=>{if(LB.mode!=='file')return;for(const o of LB.list){clearTimeout(o.rt);if(o.io)o.io.disconnect();o.pages.forEach(pageDrop);if(o.task)o.task.destroy();if(o.url)URL.revokeObjectURL(o.url)}
+$('#lb').addEventListener('close',()=>{if(LB.mode!=='file')return;for(const o of LB.list){clearTimeout(o.rt);if(o.io)o.io.disconnect();o.ro.disconnect();o.pages.forEach(pageDrop);if(o.task)o.task.destroy();if(o.url)URL.revokeObjectURL(o.url)}
  LB.list=[];$('#lbStage').innerHTML='';$('#lb').classList.remove('zoomed');if(history.state&&history.state.lb){psSkip=true;history.back()}});
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.closest('#lb'))return;const p=filePath(a);if(!p)return;e.preventDefault();openFile(a,p)});
 // iOS PWA（透明狀態列）回報的視窗高度會少一個狀態列高，底部因此空出一塊；改用實際螢幕高度
