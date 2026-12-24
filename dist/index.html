@@ -1545,6 +1545,28 @@ a.lk:hover{background:color-mix(in srgb,var(--green) 8%,var(--paper));border-col
 .offbtn[data-s="done"]{color:var(--green);background:var(--soft)}
 .offbtn[disabled]{cursor:default}
 html.touch .offbtn{height:40px;font-size:var(--fs-button,13px)}
+.offbtn[data-s="part"]{border-color:var(--gold);color:var(--brown)}
+/* 離線瀏覽面板 */
+.offbox{align-items:stretch!important}
+.offst b{display:block;font-size:17px;font-weight:600;line-height:1.4;color:var(--ink)}
+.offst p{margin:4px 0 0!important}
+.offst[data-s="ready"] b{color:var(--green)}
+.offst .bar{margin-top:14px;height:8px}
+.offl{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--line);border-radius:16px;overflow:hidden}
+.offl li{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-top:1px solid var(--line)}
+.offl li:first-child{border-top:0}
+.offl i{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:13px;font-weight:700;background:var(--soft);color:var(--muted)}
+.offl li[data-s="ok"] i{background:var(--green);color:var(--paper)}
+.offl li[data-s="part"] i,.offl li[data-s="no"] i{background:var(--gold);color:var(--paper)}
+.offl b{display:block;font-size:15px;font-weight:600;color:var(--ink)}
+.offl small{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--muted)}
+.offl em{font-style:normal;font-size:14px;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;white-space:nowrap}
+.offbox h3{margin:10px 0 0;font-family:var(--sans);font-size:14px;font-weight:600;color:var(--ink)}
+.offn{margin:0;padding-left:18px;font-size:14px;line-height:1.6;color:var(--muted)}
+.offn li+li{margin-top:6px}
+.offbad{color:var(--brown)!important}
+.offbox .chip[disabled]{opacity:.5;cursor:default}
+html.phone .hshare{display:none}
 /* 寬螢幕版（iPad 橫放、加到主畫面）：上方讓出狀態列、下方讓出主畫面橫條；一般瀏覽器兩者都是 0 */
 /* 加到主畫面時 iOS 回報的 100% 高度會少掉底部一截（橫放時露出一條空白），改用整個螢幕高度 */
 @media (display-mode:standalone){html:not(.touch) .app{position:absolute;top:0;left:0;right:0;height:var(--apph,100lvh)}}

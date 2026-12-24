@@ -1,11 +1,13 @@
-const VERSION = 'v98';
+const VERSION = 'v99';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
 const FILES = 'files-v1'; // 附件（落地簽、票券等）：看過一次之後離線也打得開；登出或密碼改了會清掉
 const FONTS = 'fonts-v1'; // 主題的 Google Fonts，離線也能顯示
+const VENDOR = 'vendor-v1'; // PDF 的中文字型對照表：用到才存，跨版本保留
+// offline-v1：離線瀏覽存的地圖，由網頁自己讀寫，這裡不碰
 const TILE_HOST = 'server.arcgisonline.com';
-const CORE = ['./', './index.html', './app.js', './i18n.js', './i18n-ui.js', './config.js', './themes.js', './vendor/supabase.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './seed.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './img/0412e7fc22f86ffd.webp', './img/0885af984e126684.webp', './img/1efa56162060cad3.webp', './img/393f869237631466.webp', './img/44d2650b82a60bbe.webp', './img/4bb12cb1589e17e4.webp', './img/5f84d6ba4e9f6605.webp', './img/686f2aa5355b04be.webp', './img/6ef9eade48d4f874.webp', './img/7f7bc1fb38c871d6.webp', './img/87c7e2e1df829e99.webp', './img/8df82cfc2f871ac7.webp', './img/931ee2b3bbff4c81.webp', './img/94366815ae137b6f.webp', './img/a543c7c30989ae21.webp', './img/af3bf6480178fd4c.webp', './img/b63b6db99a7578bd.webp', './img/b8a34eb832d5f4db.webp', './img/bbeea4839c9b4453.webp', './img/c9a5fa1b70c15209.webp', './img/d4c63de28272f001.webp', './img/ff9e41302199bdcb.webp'];
+const CORE = ['./', './index.html', './app.js', './i18n.js', './i18n-ui.js', './config.js', './themes.js', './offline-map.mjs', './vendor/supabase.js', './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './seed.json', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png', './img/0412e7fc22f86ffd.webp', './img/0885af984e126684.webp', './img/1efa56162060cad3.webp', './img/393f869237631466.webp', './img/44d2650b82a60bbe.webp', './img/4bb12cb1589e17e4.webp', './img/5f84d6ba4e9f6605.webp', './img/686f2aa5355b04be.webp', './img/6ef9eade48d4f874.webp', './img/7f7bc1fb38c871d6.webp', './img/87c7e2e1df829e99.webp', './img/8df82cfc2f871ac7.webp', './img/931ee2b3bbff4c81.webp', './img/94366815ae137b6f.webp', './img/a543c7c30989ae21.webp', './img/af3bf6480178fd4c.webp', './img/b63b6db99a7578bd.webp', './img/b8a34eb832d5f4db.webp', './img/bbeea4839c9b4453.webp', './img/c9a5fa1b70c15209.webp', './img/d4c63de28272f001.webp', './img/ff9e41302199bdcb.webp'];
 const BLANK = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=='), c => c.charCodeAt(0));
 
 self.addEventListener('install', e => {
@@ -35,7 +37,7 @@ async function networkFirst(req, ms, key) {
 // 快取優先（圖磚、照片）
 async function cacheFirst(req, name, blankOnFail) {
   const cache = await caches.open(name);
-  const hit = await cache.match(req);
+  const hit = await cache.match(req, { ignoreVary: true });
   // 舊版存的圖磚是 opaque，網頁用 CORS 讀會失敗：有網路就換成可讀的版本，沒網路就讓網頁改用一般圖片載入
   const stale = hit && hit.type === 'opaque' && req.mode === 'cors';
   if (hit && !stale) return hit;
@@ -55,8 +57,11 @@ async function cacheFirst(req, name, blankOnFail) {
 async function privateFile(req) {
   const cache = await caches.open(FILES);
   const key = new URL(req.url).pathname;
+  const saved = await cache.match(key);
   try {
-    const res = await fetch(req.url, { credentials: 'same-origin', cache: 'no-store' });
+    // 訊號很差時不要一直等：存過的檔案最多等 4 秒就先給存好的那份
+    const net = fetch(req.url, { credentials: 'same-origin', cache: 'no-store' });
+    const res = await (saved ? Promise.race([net, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000))]) : net);
     if (res.ok) {
       const body = await res.blob();
       const out = new Response(body, { headers: { 'Content-Type': res.headers.get('Content-Type') || body.type || 'application/octet-stream', 'Cache-Control': 'private, no-store' } });
@@ -66,8 +71,7 @@ async function privateFile(req) {
     if (res.status === 401 || res.status === 404) { await cache.delete(key); return res; } // 沒有權限或檔案刪了：不再給舊的
     return (await cache.match(key)) || res;
   } catch (err) {
-    const hit = await cache.match(key);
-    if (hit) return hit;
+    if (saved) return saved;
     return fetch(req); // 讀不到內容（例如跨網域限制）：照一般連結打開
   }
 }
@@ -80,6 +84,9 @@ self.addEventListener('fetch', e => {
   if (url.pathname.includes('/storage/v1/object/public/')) return e.respondWith(cacheFirst(req, PHOTOS, false));
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return e.respondWith(cacheFirst(req, FONTS, false));
   if (url.origin === location.origin && url.pathname.startsWith('/file/')) return e.respondWith(privateFile(req));
+  // 其他網站的照片：平常照舊向網路拿，離線時用「離線瀏覽」存的那份
+  if (url.origin !== location.origin && req.destination === 'image') return e.respondWith(fetch(req).catch(() => caches.match(req.url, { ignoreVary: true }).then(h => h || Response.error())));
+  if (url.origin === location.origin && /\/vendor\/pdfjs\/(cmaps|fonts)\//.test(url.pathname)) return e.respondWith(cacheFirst(req, VENDOR, false));
   if (url.origin !== location.origin || /^\/(api\/|mcp$|ai$|llms\.txt$)/.test(url.pathname)) return;
   if (req.mode === 'navigate' && (url.pathname === '/' || url.pathname === '/index.html')) return e.respondWith(networkFirst(req, 2500, './index.html'));
   if (url.pathname.startsWith('/img/')) return e.respondWith(caches.match(req).then(h => h || fetch(req)));
