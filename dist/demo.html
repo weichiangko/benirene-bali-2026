@@ -1,0 +1,4 @@
+<!doctype html><meta charset="utf-8"><title>viewer demo</title><style>body{margin:0;background:#d9d6cf;display:flex;gap:24px;padding:20px;font:16px system-ui}iframe{border:0;border-radius:28px;background:#fff}figure{margin:0}figcaption{padding:0 0 10px;font-weight:600}</style><body><script>
+const q=new URLSearchParams(location.search),w=+q.get('w')||390,h=+q.get('h')||844,s=+q.get('s')||1,m=(q.get('m')||'photo,file').split(',');
+m.forEach(k=>{const f=document.createElement('figure');f.innerHTML=`<figcaption>${{photo:'照片（原本）',file:'PDF（新）',pages:'多頁 PDF（新）',note:'須知'}[k]||k}</figcaption><div style="width:${w*s}px;height:${h*s}px"><iframe id="${k}" width="${w}" height="${h}" style="transform:scale(${s});transform-origin:0 0" src="/index.html#${k==='note'?'prep':'d1'}"></iframe></div>`;document.body.append(f)});
+</script>
