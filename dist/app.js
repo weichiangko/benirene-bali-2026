@@ -640,7 +640,7 @@ function tileBits(url){let p=tileMem.get(url);if(p){tileMem.delete(url);tileMem.
 let SmartCls=null;const smartTiles=(u,o)=>new (SmartCls=SmartCls||L.TileLayer.extend({
  createTile(c,done){const S=this.getTileSize(),r=Math.min(2,Math.ceil(window.devicePixelRatio||1)),cv=document.createElement('canvas');cv.width=S.x*r;cv.height=S.y*r;
   const url=(z,x,y)=>this._url.replace('{z}',z).replace('{x}',x).replace('{y}',y);
-  (async()=>{if(VM.on&&VM.D){if(!this.options.pane||this.options.pane==='tilePane')VM.mod.drawTile(VM.D,cv.getContext('2d'),c.z,c.x,c.y,S.x,r);done(null,cv);return}
+  (async()=>{if(VM.on&&VM.D){await wait(0);if(!this.options.pane||this.options.pane==='tilePane')VM.mod.drawTile(VM.D,cv.getContext('2d'),c.z,c.x,c.y,S.x,r);done(null,cv);return} // wait(0)：Leaflet 要先登記這塊圖磚，done 才算數
    for(let dz=0;dz<=8&&c.z-dz>=0;dz++){const k=2**dz,bm=await tileBits(url(c.z-dz,Math.floor(c.x/k),Math.floor(c.y/k)));if(!bm)continue;
     const w=(bm.naturalWidth||bm.width)/k,ctx=cv.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(bm,(c.x%k)*w,(c.y%k)*w,w,w,0,0,cv.width,cv.height);break}
    done(null,cv)})();
