@@ -1,1 +1,1 @@
-window.BALI_CONFIG={};
+window.BALI_CONFIG={url:'https://db.invalid',key:'x'};

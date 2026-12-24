@@ -1,3 +1,8 @@
+/*DEMO: 測試用的斷網開關。打開後，這個網站發出的每一個請求都直接失敗，包含不經過快取的 */
+const _f=self.fetch.bind(self),_off=async()=>!!(await (await caches.open('__test')).match('/__off'));
+self.fetch=async(...a)=>{if(await _off())throw new TypeError('offline (test)');return _f(...a)};
+self.addEventListener('fetch',e=>{const u=new URL(e.request.url),img=e.request.destination==='image';
+ if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_off().then(o=>o?Response.error():_f(e.request)))}});
 const VERSION = 'v99';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
