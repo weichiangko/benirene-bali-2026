@@ -198,8 +198,9 @@ const FDOC='<svg class="fic" viewBox="0 0 24 24" width="15" height="15" fill="no
 const fileHref=u=>{const m=String(u||'').match(/\/storage\/v1\/object\/public\/files\/(.+)$/);return m?'/file/'+m[1]:String(u||'')};
 // 備註、說明區塊等文字裡寫死的舊附件網址（公開空間已關閉，直接開會 Bucket not found）：畫面上的連結一律改走 /file/
 const FILE_RE=/\/storage\/v1\/object\/public\/files\//;
-// 這個網站的附件連結 → /file/…；其他連結回傳空字串（預覽版裡指到正式網址的附件也算，用目前這個網址讀）
-const filePath=a=>{try{const u=new URL(a.getAttribute('href'),location.href);return u.pathname.startsWith('/file/')&&(u.origin===location.origin||(CFG.site&&u.origin===new URL(CFG.site).origin))?u.pathname:''}catch(e){return ''}};
+// 這個網站的附件連結 → /file/…；其他連結回傳空字串。須知裡的連結寫的是正式網址，從別的網域（預覽版、別名）打開時也用目前這個網址讀
+const FILE_AT=/^\/file\/\d{6}\/[0-9a-f]{24}\/[^/]+$/;
+const filePath=a=>{try{const u=new URL(a.getAttribute('href'),location.href);return /^https?:$/.test(u.protocol)&&(u.origin===location.origin?u.pathname.startsWith('/file/'):FILE_AT.test(u.pathname))?u.pathname:''}catch(e){return ''}};
 const fixFileLinks=root=>{if(!root||!root.querySelectorAll)return;const as=root.matches&&root.matches('a[href]')?[root]:[];as.push(...root.querySelectorAll('a[href]'));for(const a of as){const h=a.getAttribute('href')||'';if(FILE_RE.test(h)){a.setAttribute('href',fileHref(h));a.removeAttribute('rel');a.setAttribute('rel','noopener')}if(filePath(a))a.dataset.file=''}};
 new MutationObserver(ms=>{for(const m of ms)for(const n of m.addedNodes)if(n.nodeType===1)fixFileLinks(n)}).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(a)fixFileLinks(a)},true);
@@ -1149,7 +1150,7 @@ function fileCtx(a,path){const day=x=>`DAY ${pad(x.day.idx)} · ${x.ttl}`,r=a.cl
  const c=a.closest('.check'),t=c&&c.querySelector('strong');if(t)return t.textContent.trim();
  const y=allItems().find(x=>(x.files||[]).some(f=>fileHref(f.url).endsWith(path)));return y?day(y):''}
 function openFile(a,path){const root=a.closest('.files')||a.closest('details.det')||a.closest('.check,.expw,.info')||a.parentNode,seen=new Set(),list=[];
- for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),kind:/\.pdf$/i.test(p)?'pdf':'img',z:1,pages:[]})}
+ for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,far:l.origin===location.origin?'':l.href,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),kind:/\.pdf$/i.test(p)?'pdf':'img',z:1,pages:[]})}
  if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');
  const st=$('#lbStage');st.innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"></div></div>`).join('');
  list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>fileFit(o));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
@@ -1159,7 +1160,7 @@ function filePage(o){const m=o.box.getBoundingClientRect(),y=m.top+m.height/2;le
 function fileCap(o){$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=o.ctx;$('#lbT').textContent=o.title;
  $('#lbC').textContent=[o.note,o.kind==='pdf'?'PDF':o.kind==='img'?$t('圖片'):'',o.pages.length>1?$t('第 {0}／{1} 頁',filePage(o),o.pages.length):''].filter(Boolean).join(' · ');
  // 手機用系統分享（存到檔案、列印）；電腦另開新分頁。主畫面打開時不給原檔連結，免得又整頁空白
- const f=layout!=='desk'&&navigator.canShare&&o.file&&navigator.canShare({files:[o.file]});$('#lbD').hidden=!f;$('#lbS').hidden=!!f||(layout!=='desk'&&(standalone()||!o.st||o.st==='load'));$('#lbS').href=o.path;
+ const f=layout!=='desk'&&navigator.canShare&&o.file&&navigator.canShare({files:[o.file]});$('#lbD').hidden=!f;const far=o.st==='err'&&o.far;$('#lbS').hidden=!!f||(layout!=='desk'&&!far&&(standalone()||!o.st||o.st==='load'));$('#lbS').href=far||o.path;
  $('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1;$('#lb').classList.toggle('zoomed',o.z>1)}
 $('#lbD').onclick=()=>{const o=LB.list[LB.i];if(o&&o.file)navigator.share({files:[o.file]}).catch(()=>{})};
 const fileMsg=(o,t,retry)=>{o.box.innerHTML=`<div class="lbst" role="status">${retry===null?'<i aria-hidden="true"></i>':''}<span>${t}</span>${retry?`<button type="button" class="chip">${$t('再試一次')}</button>`:''}</div>`;if(retry)o.box.querySelector('button').onclick=()=>{o.st='';fileLoad(o)}};
