@@ -1718,6 +1718,9 @@ html.touch .ftg a,html.touch .ftg button{min-height:44px}
 .topbar .morebtn{flex:none;margin-left:-8px}
 .morebtn{position:relative;cursor:pointer}
 .morebtn.offdue::after{content:"";position:absolute;top:8px;right:8px;width:9px;height:9px;border-radius:50%;background:var(--gold);box-shadow:0 0 0 2px var(--paper)}
+/* 手機打開雨天安排時上面多一顆按鈕：每顆收窄一點，全部才放得下；很窄的手機就只留在選單裡 */
+html.phone.rainon .mright .pill,html.phone.rainon .mright .mbtn,html.phone.rainon .dpill button:not(.dlabel){width:36px}
+@media(max-width:359px){html.phone.rainon #rainM{display:none!important}}
 .mcard{background:var(--paper);border-radius:16px;overflow:hidden;flex:none}
 .mrow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:14px;width:100%;min-height:52px;padding:12px 16px;cursor:pointer;color:var(--ink);-webkit-tap-highlight-color:transparent;transition:background .15s}
 .mrow+.mrow{background:linear-gradient(var(--line),var(--line)) no-repeat right top/calc(100% - 52px) 1px}
