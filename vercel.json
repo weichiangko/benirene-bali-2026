@@ -1,1 +1,1 @@
-{"framework":null,"outputDirectory":"dist"}
+{"framework": null, "outputDirectory": "dist", "headers": [{"source": "/old/(.*)app.js_", "headers": [{"key": "Content-Type", "value": "text/javascript"}]}, {"source": "/old/(.*)i18n-ui.js_", "headers": [{"key": "Content-Type", "value": "text/javascript"}]}, {"source": "/old/index.html_", "headers": [{"key": "Content-Type", "value": "text/html; charset=utf-8"}]}]}

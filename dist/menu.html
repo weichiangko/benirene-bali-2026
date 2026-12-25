@@ -1,0 +1,74 @@
+<!doctype html><meta charset="utf-8"><title>menu tests</title><style>body{margin:0;background:#cfccc4;padding:12px;display:flex;gap:14px;flex-wrap:wrap;font:14px system-ui}iframe{border:0;border-radius:20px;background:#fff;flex:none}pre{font:12px/1.5 monospace;white-space:pre-wrap;margin:0;flex:1;min-width:300px}</style><body><script>
+const q=new URLSearchParams(location.search),sl=t=>new Promise(r=>setTimeout(r,t));
+let P=null;const log=t=>{if(!P){P=document.createElement('pre');document.body.append(P)}P.textContent+=t+'\n'},ok=(n,v)=>log((v?'PASS ':'FAIL ')+n);
+const wait=async(f,t=15000)=>{for(let i=0;i<t/50;i++){let v;try{v=await f()}catch(e){}if(v)return v;await sl(50)}throw new Error('timeout '+f)};
+const set=async(k,v)=>{const c=await caches.open('__test');if(v)await c.put('/__'+k,new Response(v));else await c.delete('/__'+k)};
+const net=async on=>{await set('off',on?'':'1');if(on)localStorage.removeItem('__off');else localStorage.__off='1'};
+const clearLog=()=>caches.delete('__log'),hits=async re=>(await (await caches.open('__log')).keys()).map(r=>new URL(r.url).search.slice(1)).filter(u=>re.test(u));
+const frame=(w,h)=>{const f=document.createElement('iframe');f.width=w;f.height=h;document.body.insertBefore(f,P);return f};
+const load=async(F,h='prep')=>{F.src='about:blank';await sl(150);F.src='/index.html#'+h;await new Promise(r=>F.onload=r);const W=F.contentWindow;await wait(()=>W.eval('typeof raw!=="undefined"&&raw&&data.days.length&&!document.documentElement.classList.contains("booting")'));await sl(700);return W};
+const vis=(W,s)=>[...W.document.querySelectorAll(s)].filter(b=>b.offsetParent&&W.getComputedStyle(b).visibility!=='hidden');
+const FULL=async()=>{const t=await (await fetch('/api/auth')).text();return JSON.parse(t)};
+const CJKF='sample-cjk.pdf';
+const without=j=>{const k=structuredClone(j);k.items.forEach(i=>{if(i.files)i.files=i.files.filter(f=>!f.url.includes(CJKF))});k.notes.forEach(n=>n.paragraphs=n.paragraphs.filter(p=>!p.includes(CJKF)));return k};
+const fresh=async()=>{localStorage.clear();for(const k of await caches.keys())if(!/^(__test|shell-)/.test(k))await caches.delete(k);for(const k of ['off','block','old','data','slow'])await set(k,'')};
+const st=W=>W.eval('offState()'),sub=W=>W.document.querySelector('#mOff small').textContent;
+const T={
+ async menu(){await fresh();for(const [w,h,name] of [[390,844,'phone'],[820,1100,'tablet'],[1280,800,'desk']])for(const hash of ['prep','d2'])for(const l of ['zh-Hant','en']){
+  localStorage.setItem('trip-lang',l);const F=frame(w,h),W=await load(F,hash),D=W.document,n=name+' '+hash+' '+l+': ';
+  const top=vis(W,name==='desk'?'.topbar>button,.topbar .search':'.mright button').map(b=>b.id||(b.dataset.more!==undefined?'more':b.className));ok(n+'top right = '+top,top.length===3&&top.includes('more'));
+  ok(n+'old spots gone',!D.querySelector('#tools,.offbtn,#offHero,.ft .langsw,.ft [data-copyai],.hero [data-share]'));
+  const b=vis(W,'[data-more]')[0];b.click();await sl(450);const d=D.querySelector('#ps');ok(n+'opens',d.open&&d.dataset.kind==='more');
+  const rows=[...d.querySelectorAll('.mrow')].map(r=>r.id);log('   '+[...d.querySelectorAll('.mrow b')].map(x=>x.textContent).join(' | '));
+  ok(n+'rain row only on touch day pages',rows.includes('mRain')===(hash==='d2'&&name!=='desk'));
+  const r=d.getBoundingClientRect();ok(n+'fits '+Math.round(r.left)+','+Math.round(r.top)+' '+Math.round(r.width)+'x'+Math.round(r.height),r.left>=0&&r.right<=w+.5&&r.bottom<=h+.5&&d.scrollWidth<=d.clientWidth+1&&D.documentElement.scrollWidth<=w);
+  const over=[...d.querySelectorAll('.mrt b,.mrt small,.mlang span')].filter(x=>x.scrollWidth>x.clientWidth+1).map(x=>x.textContent);ok(n+'no cut text '+over,!over.length);
+  if(l==='en'){const c=[...d.querySelectorAll('.mrow,.psh,.mlang span')].map(x=>x.textContent).filter(t=>/[\u3400-\u9fff]/.test(t)&&!/繁體中文/.test(t));ok(n+'no Chinese left '+c,!c.length)}
+  for(const [id,k] of [['mOffInfo','off'],['mAi','ai'],['mDup','dup'],['mLock','lock'],['mHist','hist']]){const x=D.querySelector('#'+id);if(!x){ok(n+id+' missing',false);continue}x.click();await sl(250);const good=d.open&&d.dataset.kind===k&&d.querySelector('#pp').textContent.trim().length>3;
+   if(name==='phone'){const back=vis(W,'[data-psback]')[0];if(k==='ai'){W.history.back();await sl(300)}else back&&back.click();await sl(200);ok(n+k+' opens and returns to menu',good&&d.open&&d.dataset.kind==='more')}
+   else{d.querySelector('[data-psclose]').click();await sl(450);const foc=D.activeElement===b;b.click();await sl(250);ok(n+k+' opens as drawer, closes'+(foc?', focus back':' (focus lost)'),good&&foc&&d.open&&d.dataset.kind==='more')}}
+  if(name==='phone'){W.history.back()}else d.dispatchEvent(new W.MouseEvent('click',{bubbles:true,clientX:20,clientY:h-20}));await sl(500);ok(n+'closes, same page',!d.open&&W.location.hash==='#'+hash);
+  F.remove()}},
+ async share(){await fresh();const F=frame(390,844);let W=await load(F,'d3');vis(W,'[data-more]')[0].click();await sl(400);W.document.querySelector('#mShare').click();await sl(200);log(JSON.stringify(W.__shared));ok('shares this day link',W.__shared[0].url===location.origin+'/#d3'&&!('text' in W.__shared[0]));W.document.querySelector('#mLink').click();await sl(200);ok('copies '+W.__clip+' / '+W.eval('TOAST').textContent,W.__clip===location.origin+'/#d3');
+  ok('password hint: '+W.document.querySelector('#mShare small')?.textContent,/密碼/.test(W.document.querySelector('#mShare small').textContent));
+  W.document.querySelector('[data-lang=en]').click();await sl(700);ok('language switches in place',W.document.querySelector('#ps').open&&W.document.querySelector('#mLink b').textContent==='Copy link'&&W.document.documentElement.lang==='en');W.document.querySelector('[data-lang=zh-Hant]').click();await sl(400);
+  const rn=W.document.querySelector('#rainM');ok('rain button hidden at first',!rn.offsetParent);W.document.querySelector('#mRain').click();await sl(300);ok('rain on from menu',W.eval('S.rain')&&W.document.querySelector('#mRain').getAttribute('aria-checked')==='true');W.history.back();await sl(500);ok('rain button stays on top while on',!!rn.offsetParent);const m=W.document.querySelector('.mtop').getBoundingClientRect(),mr=W.document.querySelector('.mright').getBoundingClientRect(),dp=W.document.querySelector('.dpill').getBoundingClientRect();ok('bar fits '+Math.round(dp.right)+'<'+Math.round(mr.left)+' '+Math.round(mr.right),dp.right<=mr.left&&mr.right<=390);rn.click();await sl(200);ok('and goes away when off',!rn.offsetParent);
+  W=await load(F,'prep');vis(W,'[data-more]')[0].click();await sl(300);W.document.querySelector('#mLink').click();await sl(100);ok('cover copies '+W.__clip,W.__clip===location.origin+'/')},
+ async offline(){await fresh();const full=await FULL(),base=without(full);await set('data',JSON.stringify(base));const F=frame(390,844);let W=await load(F,'d1');vis(W,'[data-more]')[0].click();await sl(400);
+  const D=()=>W.document,sw=()=>D().querySelector('#mOff'),dot=()=>!!D().querySelector('.morebtn.dot');
+  ok('starts off: '+sub(W),st(W)==='none'&&sw().getAttribute('aria-checked')==='false');
+  await set('slow','300');sw().click();await sl(500);const seen=new Set();while(W.eval('OFF.busy')){seen.add(sub(W));await sl(80)}log('   '+[...seen].slice(0,4).join(' / '));await sl(300);ok('on and saved: '+sub(W),st(W)==='ready'&&sw().getAttribute('aria-checked')==='true'&&!dot());
+  const at0=JSON.parse(localStorage['bali-offline']).at;
+  // 新檔案，但下載不到
+  await set('block',CJKF);await set('data',JSON.stringify(full));W.refresh(0,true);await sl(1500);await wait(()=>st(W)==='part'||W.eval('OFF.busy'));await wait(()=>!W.eval('OFF.busy')&&st(W)==='part');await sl(200);ok('helper text: '+sub(W),/1 份文件/.test(sub(W))&&/關掉再打開/.test(sub(W))&&D().querySelector('#mOff.warn')&&dot());log('   aria '+D().querySelector('.morebtn').getAttribute('aria-label'));
+  await wait(()=>!W.eval('OFF.busy'),20000);W.setLang('en');await sl(400);log('   en: '+sub(W));W.setLang('zh-Hant');await sl(300);
+  await net(false);W.dispatchEvent(new Event('offline'));await sl(300);ok('offline wording: '+sub(W),/連上網路後/.test(sub(W)));await net(true);W.dispatchEvent(new Event('online'));await sl(300);await wait(()=>!W.eval('OFF.busy'),20000);
+  // 關掉再打開
+  await set('block','');sw().click();await sl(200);ok('off: '+sub(W),st(W)==='kept'&&!dot()&&sw().getAttribute('aria-checked')==='false');ok('copy still here',(await (await caches.open('files-v1')).keys()).length>=4&&(await (await caches.open('offline-v1')).keys()).length===1);
+  await sl(3500);ok('stays off by itself',st(W)==='kept');
+  await clearLog();sw().click();await sl(300);await wait(()=>!W.eval('OFF.busy'),30000);await sl(300);const h=await hits(/file\/|bali-map/);ok('off and on downloads again: '+h.length+' requests, map '+h.some(x=>/bali-map/.test(x)),h.filter(x=>/\/file\//.test(x)).length>=5&&h.some(x=>/bali-map/.test(x)));ok('helper gone: '+sub(W),st(W)==='ready'&&!dot()&&JSON.parse(localStorage['bali-offline']).at>at0);
+  // 重新下載到一半斷線
+  const at1=JSON.parse(localStorage['bali-offline']).at,nf=(await (await caches.open('files-v1')).keys()).length;sw().click();await sl(150);sw().click();await wait(()=>W.eval('OFF.busy&&OFF.pct>5'));await set('block','/file/');await wait(()=>!W.eval('OFF.busy'),40000);await sl(200);ok('cut half way: '+W.eval('TOAST').textContent+' / '+sub(W),st(W)==='ready'&&JSON.parse(localStorage['bali-offline']).at===at1&&(await (await caches.open('files-v1')).keys()).length===nf);await set('block','');
+  // 下載到一半關掉、關掉網頁
+  sw().click();await sl(150);sw().click();await wait(()=>W.eval('OFF.busy&&OFF.pct>0'));sw().click();await sl(100);ok('stop while saving: '+sub(W),st(W)==='kept');await wait(()=>!W.eval('OFF.busy'),20000);await sl(200);ok('nothing lost',st(W)==='kept'&&(await (await caches.open('files-v1')).keys()).length===nf);
+  sw().click();await wait(()=>W.eval('OFF.busy&&OFF.pct>0'));await net(false);W=await load(F,'d1');await sl(500);ok('closed mid way, then no network: '+st(W),st(W)==='ready'&&W.document.querySelectorAll('.row').length>3);
+  vis(W,'[data-more]')[0].click();await sl(300);log('   '+sub(W));sw().click();await sl(200);ok('switched off in the air keeps the copy',st(W)==='kept'&&(await (await caches.open('files-v1')).keys()).length===nf);W=await load(F,'d1');ok('still opens offline after that',W.document.querySelectorAll('.row').length>3);vis(W,'[data-more]')[0].click();await sl(300);sw().click();await sl(400);ok('back on without network: '+sub(W),st(W)==='ready');
+  W.document.querySelector('#mOffInfo').click();await sl(300);log(W.document.querySelector('.offbox').innerText.slice(0,500));
+  await net(true)},
+ async auto(){await fresh();const full=await FULL();await set('data',JSON.stringify(without(full)));const F=frame(390,844);const W=await load(F,'prep');vis(W,'[data-more]')[0].click();await sl(300);W.document.querySelector('#mOff').click();await sl(300);await wait(()=>!W.eval('OFF.busy'),30000);await set('data',JSON.stringify(full));W.refresh(0,true);await wait(()=>W.eval('offMiss().length')===1,8000).catch(()=>0);const t=performance.now();await wait(()=>st(W)==='ready'&&W.eval('offWho("file").length')===5,15000);ok('new file saved by itself',true);
+  // 第一次下載到一半關掉網頁 → 下次打開接著存
+  await fresh();await set('slow','600');const W2=await load(F,'prep');vis(W2,'[data-more]')[0].click();await sl(300);W2.document.querySelector('#mOff').click();await wait(()=>W2.eval('OFF.busy&&OFF.pct>0'));const W3=await load(F,'prep');log('   after reload: '+st(W3));await wait(()=>st(W3)==='ready',40000);ok('first save resumes after closing',true);
+  // 刪掉的檔案不要一直提醒
+  const gone=JSON.parse(JSON.stringify(full).replaceAll('sample-cjk.pdf','no-such-file.pdf'));await set('data',JSON.stringify(gone));W3.refresh(0,true);await sl(6000);await wait(()=>!W3.eval('OFF.busy'));ok('a file deleted on the server does not nag: '+st(W3),st(W3)==='ready')},
+ async upgrade(){await fresh();for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(/^shell/.test(k))await caches.delete(k);
+  await navigator.serviceWorker.register('/sw-old.js');await navigator.serviceWorker.ready;await sl(2500);const OLD='/index.html,/app.js,/i18n-ui.js';await set('old',OLD);const F=frame(390,844);let W=await load(F,'prep');ok('old version running',!!W.document.querySelector('#tools')&&!W.document.querySelector('[data-more]'));W.document.querySelector('#offRow').click();await sl(400);await wait(()=>!W.eval('OFF.busy'),40000);await sl(300);log('   old meta '+localStorage['bali-offline']+' caches '+(await caches.keys()).join());
+  // 新舊檔案混在一起（更新到一半斷線）也不能壞
+  for(const [m,n] of [['/app.js,/i18n-ui.js','new page + old program'],['/index.html','old page + new program']]){await set('old',m);W=await load(F,'d1');const e=[];W.onerror=x=>e.push(x);W.location.hash='d2';await sl(600);ok(n+' works',W.document.querySelectorAll('.row').length>3&&!e.length)}
+  await set('old',OLD);W=await load(F,'prep');await set('old','');await net(false);W=await load(F,'prep');ok('no network before updating: old copy opens',!!W.document.querySelector('#tools'));await net(true);
+  W=await load(F,'prep');ok('online: new version',!!W.document.querySelector('[data-more]')&&!W.document.querySelector('#tools'));await sl(4000);log('   caches '+(await caches.keys()).join());ok('switch is already on: '+st(W),st(W)==='ready');
+  await clearLog();await net(false);W=await load(F,'d1');ok('new version, no network, old saved copy: '+st(W),!!W.document.querySelector('[data-more]')&&W.document.querySelectorAll('.row').length>3&&st(W)==='ready');await wait(()=>W.eval('VM.on'),8000);ok('offline map on',true);
+  const c=W.document.querySelector('.fchip');c.click();await wait(()=>W.document.querySelector('.lbpg canvas'),10000);ok('saved PDF opens',true);await net(true)},
+ async shot(){await fresh();localStorage.setItem('trip-lang',q.get('l')||'zh-Hant');if(q.has('noshare'))localStorage.__noshare='1';for(const s of q.get('s').split(';')){const [w,h,hash,act]=s.split(',');const F=frame(+w,+h),W=await load(F,hash);if(act){for(const a of act.split('+')){if(a==='more')vis(W,'[data-more]')[0].click();else if(a.startsWith('js:'))W.eval(a.slice(3));else if(a==='bottom')W.document.querySelector('#scroll').scrollTop=1e6;else W.document.querySelector('#'+a).click();await sl(500)}}}}
+};
+(async()=>{try{if(q.get('m')!=='upgrade'){await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;await sl(500);if(!navigator.serviceWorker.controller)await sl(1500)}for(const m of q.get('m').split(',')){log('== '+m);await T[m]()}}catch(e){log('ERR '+e.message+'\n'+(e.stack||'').slice(0,300))}log('ALL'+'DONE');if(q.get('m')==='shot')P.remove()})();
+</script>

@@ -1,9 +1,17 @@
-/*DEMO: 測試用的斷網開關。打開後，這個網站發出的每一個請求都直接失敗，包含不經過快取的 */
-const _f=self.fetch.bind(self),_off=async()=>!!(await (await caches.open('__test')).match('/__off'));
-self.fetch=async(...a)=>{if(await _off())throw new TypeError('offline (test)');return _f(...a)};
+/*DEMO: 測試用。/__off 斷網；/__block 擋下含這段文字的網址；/__old 這幾個檔案改給舊版；/__data 換掉行程資料；/__slow 每個請求慢幾毫秒 */
+const _f=self.fetch.bind(self),_t=async k=>{const r=await (await caches.open('__test')).match('/__'+k);return r?r.text():''};
+self.fetch=async(...a)=>{const url=new URL(typeof a[0]==='string'?a[0]:a[0].url,location.href);if(await _t('off'))throw new TypeError('offline (test)');
+ const b=await _t('block');if(b&&url.href.includes(b))throw new TypeError('blocked (test)');const s=await _t('slow');if(s&&/file|offline\//.test(url.pathname))await new Promise(r=>setTimeout(r,+s));
+ const c=await caches.open('__log');await c.put('/__n/'+Date.now()+Math.random()+'?'+url.pathname,new Response(''));
+ const o=await _t('old');if(o&&url.origin===location.origin){const p=url.pathname==='/'?'/index.html':url.pathname;if(o.split(',').includes(p))return _f('/old'+p+'_')}
+ return _f(...a)};
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url),img=e.request.destination==='image';
- if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_off().then(o=>o?Response.error():_f(e.request)))}});
-const VERSION = 'v99';
+ if(u.origin===location.origin&&u.pathname==='/api/auth'){e.stopImmediatePropagation();e.respondWith((async()=>{if(await _t('off'))return Response.error();const op=u.searchParams.get('op');
+  if(op==='status')return Response.json({locked:true,view_locked:true,can_edit:true,can_view:true});
+  if(op==='history')return Response.json([]);
+  if(op==='data'){const d=await _t('data');if(d)return new Response(d,{headers:{'Content-Type':'application/json'}})}return _f(e.request)})());return}
+ if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_t('off').then(o=>o?Response.error():_f(e.request)))}});
+const VERSION = 'v100';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
