@@ -42,7 +42,7 @@
     '未連線到資料庫，顯示內建版本': 'Not connected to the database. Showing the built-in version', '同步中…': 'Syncing…', '離線中：顯示上次同步的內容，暫時無法編輯': 'Offline: showing the last synced version. Editing is paused', '沒有符合的項目；可試「按摩」「雞翅」或店名。': 'No matches. Try “massage”, “dinner” or a place name.', '沒有連到資料庫，無法編輯': 'Not connected to the database, so editing is off', '目前離線，恢復網路後才能編輯': 'You’re offline. Reconnect to edit', '沒有儲存：修改需要密碼': 'Not saved: editing needs the password', '儲存失敗：': 'Couldn’t save: ', '勾選沒有存到，已改回原本的樣子：': 'Your tick wasn’t saved, so it was changed back: ', '已新增': 'Added', '已儲存': 'Saved', '。{0} 還沒翻譯，請 AI「補齊翻譯」就會一起更新': '. {0} isn’t translated yet. Ask your AI to “fill in the missing translations”', '編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動': 'Edit mode: edit, reorder or delete under each item, and drag map pins', '已離開編輯模式': 'Edit mode is off', '已移動「{0}」的位置': 'Moved “{0}”', '刪除「{0}」？': 'Delete “{0}”?', '刪除後可按「復原」，或到行前資料的修改紀錄還原。': 'You can undo this, or restore it later from the change history.', '刪除後可按「復原」，或到修改紀錄還原。': 'You can undo this, or restore it later from the change history.', '已刪除「{0}」': 'Deleted “{0}”', '刪除 DAY {0}「{1}」以及這天的 {2} 個項目？': 'Delete DAY {0} “{1}” and its {2} {2?item:items}?', '可到行前資料的修改紀錄逐筆還原。': 'Each one can be restored from the change history.', '已刪除 DAY {0}': 'Deleted DAY {0}',
     // 密碼
     // 已連線的 AI 與裝置
-    '已連線的 AI 與裝置': 'Connected AIs and devices',
+    '已連線的 AI 與裝置': 'AIs and devices',
     '網站密碼已更改，請輸入新密碼。': 'The site password has changed. Enter the new one.',
     '這台裝置已被移除，請重新輸入網站密碼。': 'This device was removed. Enter the site password again.',
     '登入已過期，請重新輸入網站密碼。': 'Your sign-in has expired. Enter the site password again.',
