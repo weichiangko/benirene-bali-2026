@@ -3,6 +3,7 @@ const { resolveLink, geocode } = require('./places');
 const { storeImage, fetchImage, decodeBase64 } = require('./photos');
 const F = require('./files');
 const { toHtml, toText, toMultilineText, plainIn, listIn } = require('./text');
+const CT = require('./checktext');
 const L = require('./i18n');
 
 const A = require('./actor');
@@ -212,8 +213,21 @@ async function setDone(id, done) {
   await Promise.all(changed.map(([k, v]) => rest(`checks?id=eq.${enc(k)}`, { method: 'PATCH', body: { done: v } })));
   return changed.length;
 }
+// 大項底下每個子待辦的標題（lang 是 zh 時用原文，其他語言用譯文）
+const subTitles = (subs, lang) => subs.map(k => lang === 'zh' ? k.title : ((L.current('checks', k, [lang])[lang] || {}).title || '')).filter(Boolean);
+// 有子待辦的大項：這次新寫的說明不能是同一份清單。沒改說明、或原本就存著的說明照舊，不影響改標題與勾選
+function checkRepeat(id, subs, { detail, was, translations }) {
+  if (!subs.length) return;
+  if (detail !== undefined && detail !== CT.clean(was || '').trim()) { const h = CT.repeated(detail, subTitles(subs, 'zh')); if (h.length) throw CT.refuse(id, subs, h); }
+  else if (CT.repeated(was || '', subTitles(subs, 'zh')).length) return;
+  for (const [lang, f] of Object.entries(translations || {})) {
+    if (!f || typeof f.detail !== 'string') continue;
+    const h = CT.repeated(f.detail, subTitles(subs, lang)); if (h.length) throw CT.refuse(id, subs, h, lang);
+  }
+}
 async function checklistAdd({ title, detail, parent_id, translations }) {
   const { checks } = await loadAll();
+  title = CT.clean(title).trim(); detail = CT.clean(detail || '').trim(); translations = CT.cleanTr(translations);
   let id;
   if (parent_id) {
     if (!checks.some(c => String(c.id) === String(parent_id))) throw new Error(`找不到大項待辦 ${parent_id}（用 get_itinerary 的 checklist 取得 id）`);
@@ -221,20 +235,23 @@ async function checklistAdd({ title, detail, parent_id, translations }) {
   }
   const sibs = parent_id ? checks.filter(c => CK.parent(c.id) === String(parent_id)) : checks.filter(c => !CK.parent(c.id));
   const position = sibs.length ? Math.max(...sibs.map(c => c.position)) + 10 : 0;
-  const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { ...(id ? { id } : {}), position, title: String(title).trim(), detail: String(detail || '').trim() }, null, translations), prefer: 'return=representation' }));
+  const r = one(await rest('checks', { method: 'POST', body: await L.withTr('checks', { ...(id ? { id } : {}), position, title, detail }, null, translations), prefer: 'return=representation' }));
   if (parent_id) await setDone(r.id, false); // 新的子待辦還沒完成：大項跟著變成未完成
-  return { added: { id: r.id, title: r.title, ...(parent_id ? { parent_id: String(parent_id) } : {}) } };
+  const par = parent_id && checks.find(c => String(c.id) === String(parent_id)), twice = par && par.detail && CT.repeated(par.detail, subTitles([...CK.under(checks, par.id), r], 'zh')).length;
+  const tip = twice ? `大項「${par.title}」的說明裡還留著同樣的清單，網站會顯示兩份；清單以子待辦為準，要清掉說明前先問使用者。` : CT.nested(detail) ? CT.TIP : '';
+  return { added: { id: r.id, title: r.title, ...(parent_id ? { parent_id: String(parent_id) } : {}) }, ...(tip ? { tip } : {}) };
 }
 async function checklistUpdate(args) {
-  const p = {};
-  for (const k of ['title', 'detail']) if (args[k] !== undefined) p[k] = String(args[k]).trim();
+  const p = {}, translations = CT.cleanTr(args.translations);
+  for (const k of ['title', 'detail']) if (args[k] !== undefined) p[k] = CT.clean(args[k]).trim();
   const cur = one(await rest(`checks?id=eq.${enc(args.check_id)}`));
   if (!cur) throw new Error(`找不到待辦 ${args.check_id}`);
+  if (p.detail || translations !== undefined) checkRepeat(cur.id, CK.under((await loadAll()).checks, cur.id), { detail: p.detail, was: cur.detail, translations });
   let r = cur;
-  if (Object.keys(p).length || args.translations !== undefined) r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, args.translations), prefer: 'return=representation' }));
+  if (Object.keys(p).length || translations !== undefined) r = one(await rest(`checks?id=eq.${enc(args.check_id)}`, { method: 'PATCH', body: await L.withTr('checks', p, cur, translations), prefer: 'return=representation' }));
   let cascaded = 0;
   if (args.done !== undefined) { cascaded = await setDone(cur.id, !!args.done); r = { ...r, done: !!args.done }; }
-  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done }, ...(cascaded > 1 ? { also_updated: cascaded - 1, note: '子待辦與大項的完成狀態已一起更新' } : {}) };
+  return { updated: { id: r.id, title: r.title, detail: r.detail, done: r.done }, ...(cascaded > 1 ? { also_updated: cascaded - 1, note: '子待辦與大項的完成狀態已一起更新' } : {}), ...(p.detail && p.detail !== cur.detail && CT.nested(p.detail) ? { tip: CT.TIP } : {}) };
 }
 async function checklistDelete({ check_id }) {
   const { checks } = await loadAll(), kids = CK.under(checks, check_id);

@@ -1,6 +1,7 @@
 // 多國語言（伺服器端）：寫入時要求譯文、列出缺翻譯的內容、批次補翻譯。查詢與固定用語在 dist/i18n.js。
 const I = require('../../dist/i18n.js');
 const X = require('./text');
+const CT = require('./checktext');
 
 const targets = langs => langs.filter(l => l !== I.SOURCE);
 const TARGET_LANGS = targets(Object.keys(I.LANGS));
@@ -61,7 +62,7 @@ function merge({ row, part, changed, translations, langs, base }) {
   }
   if (bad.length) throw new Error(`翻譯有問題，沒有儲存：${bad.join('；')}`);
   if (Object.keys(missing).length) {
-    const e = new Error(`沒有儲存：這個網站有 ${langs.map(l => I.LANGS[l].label).join('、')}，改中文時要同時附上翻譯，兩種語言才會一起更新。請用同樣的參數再呼叫一次，並加上 translations，把下面每個欄位翻好（陣列要維持一樣的行數，連結、**粗體**、"- " 與巢狀清單前面的縮排照留）：\n${JSON.stringify({ translations: missing }, null, 1)}\n（工具參數裡沒有 translations 的話，表示 AI 用的是舊的工具清單：請重新整理或重新連線這個連接器。）`);
+    const e = new Error(`沒有儲存：這個網站有 ${langs.map(l => I.LANGS[l].label).join('、')}，改中文時要同時附上翻譯，兩種語言才會一起更新。請用同樣的參數再呼叫一次，並加上 translations，把下面每個欄位翻好（陣列要維持一樣的行數，連結、${part === 'checks' ? '' : '**粗體**、'}"- " 與巢狀清單前面的縮排照留）：\n${JSON.stringify({ translations: missing }, null, 1)}\n（工具參數裡沒有 translations 的話，表示 AI 用的是舊的工具清單：請重新整理或重新連線這個連接器。）`);
     e.code = 400; throw e;
   }
   return store;
@@ -138,7 +139,7 @@ async function saveAll({ entries }) {
       const part = e.target === 'photo' ? 'photo' : file ? 'file' : table;
       const source = part === table ? row : (row[part === 'photo' ? 'photos' : 'files'] || [])[Number(e.index) - 1];
       if (!source) throw new Error(`沒有第 ${e.index} 個`);
-      row.i18n = prune(table, row, merge({ row, part, changed: { source, cols: [] }, translations: { [e.lang || 'en']: e.fields || {} }, langs: Object.keys(I.LANGS) }));
+      row.i18n = prune(table, row, merge({ row, part, changed: { source, cols: [] }, translations: { [e.lang || 'en']: (table === 'checks' && !file ? CT.cleanFields(e.fields) : e.fields) || {} }, langs: Object.keys(I.LANGS) }));
       dirty.set(`${table}|${row.id}`, { table, row }); saved++;
     } catch (err) { errors.push(`${e.target} ${e.id || ''}${e.index ? ' #' + e.index : ''}：${err.message}`); }
   }
