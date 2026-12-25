@@ -143,13 +143,13 @@ const TOOLS = [
   ['save_note_section', '新增或修改「須知」分頁裡的說明區塊（簽證、入境申報、旅遊稅、海關等）。給 note_id 為修改，不給為新增。paragraphs 每段一個字串，網站會排成步驟清單：可先放一段前言；每個步驟用一行短標題「時間：要做的事」（例如「12/15 前：申請 e-VOA」，28 字內、不加句號），下一段寫內容，每句以「。」結尾會變成一個條列點；最後一段可以只放連結（[名稱](網址)，用｜分隔），會變成參考連結按鈕。以「- 」開頭的段落會排成清單（不會被當成步驟標題）；子項段落前面多空兩格，就是可收合的巢狀清單。國內行程通常不需要，可用 update_trip 的 notes_enabled: false 關掉須知分頁。', obj({ ...tr('notes'), note_id: str('區塊 id'), title: str('標題'), paragraphs: { type: 'array', items: { type: 'string' } } }), T.saveNote],
   ['delete_note_section', '刪除行前說明區塊。', obj({ note_id: str('區塊 id') }, ['note_id']), T.deleteNote],
   ['get_budget', '查看旅費總覽：總計與每人新台幣、已付／待付／預估、各類別小計、未報價與缺匯率的項目，以及每筆費用（含 expense_id）。金額都是依網站設定的匯率約略換算。', obj({}), B.getBudget, true],
-  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。', obj({ ...tr('expenses'),
+  ['save_expense', '新增或修改一筆旅費（網站行前區塊的「旅費」分頁）。給 expense_id 為修改（只需提供要改的欄位），不給為新增。amount 用原幣（例如 IDR 1250000），網站依匯率換算新台幣；還沒有報價就不要給 amount，不要估算或捏造。網站依類別列出，不分天。note 可寫多行：用真正的換行，以「- 」開頭的行會在旅費分頁排成條列。', obj({ ...tr('expenses'),
     expense_id: str('要修改的費用 id；新增時不給'), title: str('名稱，例如「Bambu 晚餐」「來回機票」'),
     category: str('類別：住宿、交通、餐飲、活動、按摩、購物、其他'),
     amount: { type: ['number', 'null'], description: '原幣金額；null 表示未報價' }, currency: str('幣別代碼，例如 TWD、IDR、USD；預設 TWD'),
     tax: { type: 'string', enum: ['included', 'excluded', 'unknown'], description: 'included＝稅服後（含稅與服務費）、excluded＝稅服前（另加稅服）、unknown＝未確認' },
     status: { type: 'string', enum: ['paid', 'due', 'estimate'], description: 'paid＝已付、due＝已確定待付、estimate＝預估' },
-    paid_by: str('誰付的，例如 Ben'), note: str('備註，例如報價來源與日期、[訂單](https://…) 連結'),
+    paid_by: str('誰付的，例如 Ben'), note: str('備註，例如報價來源與日期、[訂單](https://…) 連結。可多行：每個項目獨立換行；以「- 」開頭的行會排成條列，例如「每日報價：\\n- 12/26：IDR 650,000\\n- 12/27：IDR 700,000」。使用真正的換行，不要傳字面上的反斜線加 n。子項的「- 」前面多空兩格就是巢狀清單。'),
   }), B.saveExpense],
   ['delete_expense', '刪除一筆旅費（可用 undo_change 還原）。', obj({ expense_id: str('費用 id') }, ['expense_id']), B.deleteExpense],
   ['set_budget', '設定旅費的匯率與人數。rates 是「1 單位外幣＝多少新台幣」，例如 {"IDR": 0.00196, "USD": 32.4}，設定時請一併給 rate_date（匯率查詢日期，YYYY-MM-DD），並使用實際查到的匯率；給 null 移除某幣別。people 用來算每人金額。surcharge_percent 是稅服前金額要加計的百分比（例如峇里島餐廳常見的 ++ 標示），留空則不加。', obj({
@@ -200,7 +200,7 @@ const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' '
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
 **修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條、新增景點必須補上照片（附授權）、訂位、必點、雨備與旅費，完成前照手冊的檢查清單自我檢查。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
-網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item（要一項一項勾的清單只用 add_checklist_item 的 parent_id 建子待辦，大項會自動收合並顯示進度；寫之前先看現有的 sub_items，已經有子待辦就改子待辦，不要在大項的 detail 再寫一份，會被拒絕；待辦的標題與 detail 不用 ** 這類符號），說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
+網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item（要一項一項勾的清單只用 add_checklist_item 的 parent_id 建子待辦，大項會自動收合並顯示進度；寫之前先看現有的 sub_items，已經有子待辦就改子待辦，不要在大項的 detail 再寫一份，會被拒絕；待辦的標題與 detail 不用 ** 這類符號），說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造；note 可多行，以「- 」開頭的行會排成條列）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。
 **網站有多種語言（目前中文與英文），一定要一起更新**：任何含中文的文字，都要在同一次呼叫用 translations 附上譯文，例如 {"en": {"title": "…"}}；缺少時工具會拒絕儲存並列出要翻的欄位。讀取或修改的結果出現 translations_pending 時，用 get_translation_tasks 與 save_translations 補齊。使用者用哪種語言提問，中文內容仍寫在一般參數、英文寫在 translations。
 **找不到翻譯工具時**：連接器新增工具後，進行中的對話不會自動拿到。找不到 get_translation_tasks、save_translations，或修改工具沒有 translations 參數時，先不要改中文，請使用者到連接器設定把這個網站中斷後重新連線；重連後這個對話還是找不到，就開新對話。

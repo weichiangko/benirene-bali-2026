@@ -77,7 +77,8 @@ async function saveExpense(args) {
   if (args.tax !== undefined) { const v = { included: 'incl', excluded: 'excl', unknown: '' }[args.tax]; if (v === undefined) throw new Error('tax 只能是 included、excluded、unknown'); p.tax = v; }
   if (args.status !== undefined) { if (!STATUS[args.status]) throw new Error('status 只能是 paid、due、estimate'); p.status = args.status; }
   if (args.paid_by !== undefined) p.paid_by = String(args.paid_by).trim();
-  if (args.note !== undefined) p.note = String(args.note).trim();
+  // 只去掉頭尾空白；中間的換行與「- 」條列原樣保留，網站旅費備註才排得出清單
+  if (args.note !== undefined) p.note = String(args.note).replace(/\r\n/g, '\n').trim();
   const all = await load();
   if (args.expense_id) {
     if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');

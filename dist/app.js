@@ -437,7 +437,7 @@ function budgetHtml(bud){const{b,rows}=bud,ed=S.edit;
  const expHtml=({e,t})=>{const c=CUR(e.currency);
   const meta=[`<span class="est ${esc(e.status)}">${$t(EST[e.status]||'')||esc(e.status)}</span>`,esc(catL((e._r||e).category||'其他')),ETAX[e.tax]?$t(ETAX[e.tax]):$t('稅服未確認'),e.paid_by?esc(e.paid_by)+$t(' 付'):''].filter(Boolean).join('<i aria-hidden="true">·</i>');
   const amt=noAmt(e)?`<b class="nq">${$t('未報價')}</b>`:t==null?`<b>${esc(amtF(e.amount,c))}</b><small class="nq">${$t('缺 {0} 匯率',esc(c))}</small>`:`<b>${c==='TWD'&&e.tax!=='excl'?'':$t('約 ')}${nt(t)}</b>${c!=='TWD'?`<small>${esc(amtF(e.amount,c))}</small>`:e.tax==='excl'&&+b.surcharge>0?`<small>${$t('稅服前 {0}',esc(amtF(e.amount,c)))}</small>`:''}`;
-  return `<div class="expw"><div class="exp"><div><b>${esc(e.title)}</b><span class="em">${meta}</span></div><div class="ea">${amt}</div>${e.note?`<div class="en">${linkify(e.note)}</div>`:''}${(e.files||[]).length?`<div class="en">${fileChips(e.files)}</div>`:''}</div>${ed?`<div class="ebar"><button type="button" class="ebtn" data-editexp="${esc(e.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delexp="${esc(e.id)}">${$t('刪除')}</button></div>`:''}</div>`};
+  return `<div class="expw"><div class="exp"><div><b>${esc(e.title)}</b><span class="em">${meta}</span></div><div class="ea">${amt}</div>${e.note?`<div class="en">${checkDetailHtml(e.note,'ex:'+e.id)}</div>`:''}${(e.files||[]).length?`<div class="en">${fileChips(e.files)}</div>`:''}</div>${ed?`<div class="ebar"><button type="button" class="ebtn" data-editexp="${esc(e.id)}">${$t('✎ 編輯')}</button><button type="button" class="ebtn del" data-delexp="${esc(e.id)}">${$t('刪除')}</button></div>`:''}</div>`};
  // 類別占比：甜甜圈圖＋圖例；點圖例或圓環上的類別可篩選下面的清單（再點一次或按「全部」取消）
  const PAL=BPAL;
  const catOf=e=>(e._r||e).category||'其他',cnt={};rows.forEach(r=>{const k=catOf(r.e);cnt[k]=(cnt[k]||0)+1});
@@ -1010,7 +1010,7 @@ const FORMS={
   {k:'status',label:'狀態',type:'select',options:[['estimate','預估'],['due','已確定，待付'],['paid','已付']]},
   {k:'category',label:'類別',type:'select',options:()=>catOpts()},
   {k:'paid_by',label:'誰付的',ph:'例：Ben'},
-  {k:'note',label:'備註',type:'area',rows:2,hint:'報價來源與日期、訂單連結。連結可寫成 [顯示文字](https://網址)，或直接貼網址。'}],
+  {k:'note',label:'備註',type:'area',rows:2,hint:'報價來源與日期、訂單連結。連結可寫成 [顯示文字](https://網址)，或直接貼網址。多行備註可換行；以「- 」開頭的行會排成條列。'}],
   toForm:r=>({...r,amount:r.amount??'',currency:CUR(r.currency),paid_by:r.paid_by||'',note:r.note||''}),
   fromForm:(f,r)=>({...r,title:f.title.trim(),category:f.category||'其他',amount:f.amount.trim()===''?null:Number(f.amount.replace(/[,\s]/g,'')),currency:CUR(f.currency),tax:f.tax,status:f.status,paid_by:f.paid_by.trim(),note:f.note.trim()}),
   check:f=>!f.title.trim()?$t('請填名稱'):f.amount.trim()&&!(Number(f.amount.replace(/[,\s]/g,''))>=0)?$t('金額要是數字（還沒有報價就留空）'):''},

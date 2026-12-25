@@ -4,7 +4,8 @@
   "description": "可離線使用、能讓任何 AI 透過 MCP 編輯的旅行行程網站",
   "scripts": {
     "build": "node scripts/setup-db.mjs",
-    "check:i18n": "node scripts/check-i18n.mjs"
+    "check:i18n": "node scripts/check-i18n.mjs",
+    "check:expense-note": "node scripts/check-expense-note.mjs"
   },
   "engines": {
     "node": ">=20"
