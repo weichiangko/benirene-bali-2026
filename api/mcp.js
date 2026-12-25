@@ -249,7 +249,7 @@ async function callTool(name, args, req) {
     const a = args || {};
     if (!a.new_password && !a.remove && a.view_lock !== undefined) { // 只切換「看網站也要密碼」
       if (!(await AUTH.isLocked())) { const e = new Error('要先設定網站密碼（new_password），才能讓看網站也要密碼'); e.code = 400; throw e; }
-      if (!(a.current_password && await AUTH.checkPassword(a.current_password))) { const e = new Error('切換「看網站也要密碼」要附上目前的網站密碼（current_password）。最好請使用者自己到網站的「工具與紀錄 → 網站密碼」切換。'); e.code = 401; throw e; }
+      if (!(a.current_password && await AUTH.checkPassword(a.current_password))) { const e = new Error('切換「看網站也要密碼」要附上目前的網站密碼（current_password）。最好請使用者自己到網站右上角「⋯」選單的「網站密碼」切換。'); e.code = 401; throw e; }
       const out = await AUTH.setViewLock(!!a.view_lock);
       return { ...out, message: out.view_locked ? '已打開：看網站、附件和 AI 讀取都要輸入網站密碼。' : '已關掉：瀏覽改回公開，只有修改要密碼。' };
     }

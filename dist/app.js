@@ -31,10 +31,8 @@ const langFoot=(cls='')=>`<div class="lfoot ${cls}"><svg viewBox="0 0 24 24" wid
 function setLang(l){if(!I18.LANGS[l]||l===LANG)return;LANG=LANG_PREF.v=l;try{localStorage.setItem(LANG_KEY,l)}catch(e){}
  paintStatic();if($('#gate')){lockout(true);return}
  if(!raw)return;
- // 換語言後整頁文字長度會變：讓切換鈕留在手指底下，鍵盤焦點也留著
- const at=()=>$('#scroll .langsw'),y=at()&&at().getBoundingClientRect().top;rebuild();const b=at(),sc=$('#scroll');if(b&&sc&&y!=null){sc.scrollTop+=b.getBoundingClientRect().top-y;const f=b.querySelector(`[data-lang="${l}"]`);if(f)f.focus({preventScroll:true})}
- const h=$('#histList');if(h)loadHistory();
- const o=document.querySelector('.offctl');if(o&&o._check)o._check()}
+ rebuild();
+ const h=$('#histList');if(h)loadHistory();offPaint()}
 collectStatic();
 
 /* ---------- 資料：Supabase ＋ 本機快取 ---------- */
@@ -108,7 +106,8 @@ async function fetchRemote(){const t0=Date.now();
  if(!r.ok)throw new Error('HTTP '+r.status);
  const j=await r.json();TABLES.forEach(t=>{if(!Array.isArray(j[t]))j[t]=[]});return ckOverlay(j,t0)}
 // 存不下時（空間滿了）先拿掉可以重算的路線再存；還是不行就清掉，不要留著舊版，下次打開才不會先看到舊封面
-function cacheRaw(){try{localStorage.setItem(CACHE_KEY,JSON.stringify(raw))}catch(e){try{localStorage.removeItem(CACHE_KEY);localStorage.setItem(CACHE_KEY,JSON.stringify({...raw,days:raw.days.map(d=>({...d,route_geometry:null,route_sig:''}))}))}catch(e2){}}}
+let cacheOK=true;
+function cacheRaw(){cacheOK=true;try{localStorage.setItem(CACHE_KEY,JSON.stringify(raw))}catch(e){try{localStorage.removeItem(CACHE_KEY);localStorage.setItem(CACHE_KEY,JSON.stringify({...raw,days:raw.days.map(d=>({...d,route_geometry:null,route_sig:''}))}))}catch(e2){cacheOK=false}}}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 // 先把封面照片載好再畫，畫面不會空一下（最多等 ms 毫秒）
 const coverOf=r=>((r&&r.trip&&r.trip[0])||{}).cover_image||'';
@@ -250,14 +249,13 @@ function curSheet(d){
 const grab=(title,meta)=>`<div class="grab" id="grab"><button class="handle" id="handle" aria-label="${S.snap==='full'?$t('收合行程清單'):$t('展開行程清單')}"><span></span></button><div class="sheethead"><h1>${esc(title)}</h1>${meta?`<span class="meta">${esc(meta)}</span>`:''}</div></div>`;
 const fmtTime=s=>{if(!s)return'';const d=new Date(s);return `${d.getFullYear()}/${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
 const footTime=s=>{if(!s)return'—';const d=new Date(s);return `${d.getMonth()+1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`};
-// 頁尾（參考 Airbnb、Apple）：上面是分組連結，最底一列放更新時間與語言。手機首頁的工具就在正上方，不重複列一次
+// 頁尾：每天的連結與更新時間。工具、分享、語言都在右上角的「⋯」選單
 const ftDays=()=>`<nav class="ftg ftdays" aria-label="${$t('每日行程')}"><h3>${$t('每日行程')}</h3><ul>${data.days.map(d=>`<li><a href="#d${d.idx}"><span>DAY ${pad(d.idx)}</span>${esc(d.title)}</a></li>`).join('')}</ul></nav>`;
-const ftTools=d=>`<nav class="ftg" aria-label="${$t('更多')}">${d?'':`<h3>${$t('工具與分享')}</h3>`}<ul>${d?`<li><a href="#prep">${$t('行前預訂清單')}</a></li>`:''}<li><button type="button" data-copyai>${$t('複製「用 AI 編輯」指令')}</button></li><li><button type="button" data-dup>${$t('做一份自己的網站')}</button></li>${d?'':`<li><button type="button" data-share>${$t('分享給旅伴')}</button></li>`}</ul></nav>`;
-const foot=(d,cls='')=>`<footer class="ft ${d?'inday':''} ${cls}">${d?ftTools(d):layout==='phone'?'':`<div class="ftgs">${ftDays()}${ftTools(null)}</div>`}<div class="ftb"><p><span>${$t('最後更新 {0}',footTime(data.updated))}</span><span class="sync" id="sync"></span></p>${langFoot()}</div></footer>`;
+const foot=(d,cls='')=>`<footer class="ft ${d?'inday':''} ${cls}">${d?`<nav class="ftg" aria-label="${$t('更多')}"><ul><li><a href="#prep">${$t('行前預訂清單')}</a></li></ul></nav>`:layout==='phone'?'':`<div class="ftgs">${ftDays()}</div>`}<div class="ftb"><p><span>${$t('最後更新 {0}',footTime(data.updated))}</span><span class="sync" id="sync"></span></p></div></footer>`;
 const N=()=>data.days.length;
 const SHORT=()=>plain((data.trip||{}).title)||$t('旅行行程');
 const LABEL=()=>[plain((data.trip||{}).travelers),SHORT()].filter(Boolean).join($t(' 的'));
-// 一句話：AI 讀完 /ai 會把行程的 MCP 接到自己身上，再打開網站。分享給旅伴也是這一句
+// 一句話：AI 讀完 /ai 會把行程的 MCP 接到自己身上，再打開網站
 const AI_PROMPT=()=>`${$t('閱讀 {0}/ai ，幫我連上「{1}」並打開網站',ORIGIN,LABEL())}`;
 const DUP_PROMPT=()=>`${$t('閱讀 {0}/duplicate ，幫我複製一份自己的行程網站',ORIGIN)}`;
 const MCP_URL=ORIGIN+'/mcp';
@@ -283,8 +281,9 @@ const pushBox=()=>{const ios=isIOS(),need=ios&&!standalone(),ok=pushOK()&&!need,
 const b64u=s=>{const p='='.repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,'+').replace(/_/g,'/'));return Uint8Array.from(b,c=>c.charCodeAt(0))};
 async function pushReg(){return navigator.serviceWorker&&(await navigator.serviceWorker.getRegistration()||await navigator.serviceWorker.ready)}
 async function pushSync(){if(!pushOK())return;try{const r=await pushReg(),sub=r&&await r.pushManager.getSubscription();const on=!!sub&&Notification.permission==='granted';if(on!==PUSH.on){PUSH.on=on;renderPush()}}catch(e){}}
-function renderPush(){document.querySelectorAll('#pushBox').forEach(b=>{b.outerHTML=pushBox()});const r=$('#pushRow small');if(r)r.textContent=pushSub()}
-const pushSub=()=>PUSH.on?$t('已開啟'):$t('有人改行程時通知這台裝置');
+// 選單裡直接用開關；iPhone 還沒加入主畫面、瀏覽器不支援或被封鎖時，改成打開說明
+const pushEasy=()=>pushOK()&&!(isIOS()&&!standalone())&&Notification.permission!=='denied';
+function renderPush(){document.querySelectorAll('#pushBox').forEach(b=>{b.outerHTML=pushBox()});repaintMore()}
 async function pushSend(sub){const r=await fetch(API+'/api/push',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'subscribe',sub:sub.toJSON(),who:whoName(),dev:DEV,device:devName()})});if(!r.ok)throw new Error((await r.json().catch(()=>({}))).error||$t('伺服器錯誤'))}
 async function pushOn(){PUSH.busy=true;PUSH.err='';renderPush();
  try{const perm=await Notification.requestPermission();if(perm!=='granted'){PUSH.err=perm==='denied'?$t('通知被封鎖了，請到設定允許'):$t('沒有允許通知');return}
@@ -300,12 +299,13 @@ async function pushOff(){PUSH.busy=true;PUSH.err='';renderPush();
 const dupBox=()=>`<section class="aibox dupbox" id="dupBox"><h2>${$t('做一份自己的行程網站')}</h2><p>${$t('自己的網址與資料庫，部署到你的 Vercel 帳號，不會改到這個網站。複製下面這句，依你用的 AI 結果不同：')}</p><pre>${esc(DUP_PROMPT())}</pre><button type="button" class="chip pri" data-copy="${esc(DUP_PROMPT())}" data-copymsg="${$t('已複製，貼給你的 AI 即可')}">${$t('複製這句')}</button>
 <ul class="duprows"><li>${aiIc('grok','claude','codex')}<span><b>${$t('Grok Bot、Claude Code、Codex 等能執行指令的 AI')}</b>${$t('全自動完成：會先問你幾個問題，你只需要登入 Vercel（第一次用要在瀏覽器按一次同意）。')}</span></li>
 <li>${aiIc('claude','openai')}<span><b>${$t('Claude 聊天、ChatGPT 等只能聊天的 AI')}</b>${$t('不會自動部署：它會給你一個 Vercel 一鍵部署連結，你自己點開按 Deploy，完成後把新網址貼回給它，再請它幫你改內容。')}</span></li></ul></section>`;
-function goDup(){const o=()=>{S.sheet='dup';openSheet()};if(S.day){location.hash='#prep';setTimeout(o,450)}else o()}
 async function copyText(v,msg){try{await navigator.clipboard.writeText(v)}catch(e){const t=document.createElement('textarea');t.value=v;document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}toast(msg)}
-// 分享：手機用系統分享，其他複製到剪貼簿。朋友把這句貼給自己的 AI，就會接好 MCP 並打開網站
-async function shareSite(){const text=AI_PROMPT();
- if(navigator.share&&matchMedia('(pointer:coarse)').matches){try{await navigator.share({title:LABEL(),text});return}catch(e){if(e&&e.name==='AbortError')return}}
- copyText(text,$t('已複製：傳給旅伴，請他貼給自己的 AI（Claude、ChatGPT、Codex…）'))}
+// 分享：跟一般網站一樣傳連結（在某一天就傳那一天）。有系統分享就用系統的，沒有就複製連結；連結裡不放密碼
+const pageUrl=()=>ORIGIN+'/'+(S.day?'#d'+S.day:'');
+const copyLink=()=>copyText(pageUrl(),LK.vlocked?$t('已複製連結。旅伴第一次打開要輸入網站密碼'):$t('已複製連結'));
+async function shareSite(){const d=day();
+ if(navigator.share){try{await navigator.share({title:d?`${LABEL()}｜DAY ${pad(d.idx)} ${d.title}`:LABEL(),url:pageUrl()});return}catch(e){if(e&&e.name==='AbortError')return}}
+ copyLink()}
 async function copyAI(){try{await navigator.clipboard.writeText(AI_PROMPT())}catch(e){const t=document.createElement('textarea');t.value=AI_PROMPT();document.body.appendChild(t);t.select();try{document.execCommand('copy')}catch(_){}t.remove()}toast($t('已複製，貼給 AI 即可'))}
 
 
@@ -494,21 +494,13 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
  const DOC='<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h7l4 4v14H7z"/><path d="M14 3v4h4M10 12h5M10 16h5"/></svg>';
  const ent=(k,ic,title,sub,val)=>`<button type="button" class="pent" data-psheet="${k}" aria-haspopup="dialog">${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pev">${val}</span><span class="pech" aria-hidden="true">›</span></button>`;
  const entries=`<div class="pentries">${ent('prep',`<span class="pei pring" style="--p:${pct}" aria-hidden="true">${pct}%</span>`,$t('待辦與預訂'),nextCk?$t('下一項：')+esc(plain(nextCk.title)):$t('全部確認完成'),`${done}/${C.length}`)}${notesOn?ent('notes',`<span class="pei pdoc">${DOC}</span>`,esc(t.notes_title||$t('入境與須知')),noteN?esc(data.extras.map(n=>plain(n.title)).join($t('、'))):$t('還沒有說明'),`${$t('{0} 項',noteSteps())}`):''}${ent('budget',`<span class="pei pmini" style="--mini:${mini}" aria-hidden="true"></span>`,$t('旅費'),bud.total?`${bud.people>1?`${$t('每人 {0}',nt(Math.round(bud.total)/bud.people))}`:`${$t('{0} 筆費用',data.expenses.length)}`}`:$t('還沒有記錄'),bud.total?ntS(bud.total):'—')}</div>`;
- const K=S.sheet||tab,wrap=b=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${K}">${b}</div>`;
- SHEET=K==='off'?offSheet():K==='ai'?{kind:K,title:$t('用 AI 編輯行程'),body:wrap(aiBox())}
-  :K==='dup'?{kind:K,title:$t('做一份自己的行程網站'),body:wrap(dupBox())}
-  :K==='push'?{kind:K,title:$t('更新通知'),body:wrap(pushBox())}
-  :K==='lock'?{kind:K,title:$t('網站密碼'),body:wrap(lockBox())}
-  :K==='hist'?{kind:K,title:$t('修改紀錄'),meta:$t('可還原'),body:wrap(`<div class="hlist" id="histList"><p class="simple">${$t('載入中…')}</p></div>`)}
-  :{kind:K,title:{prep:$t('待辦與預訂'),notes:esc(t.notes_title||$t('入境與須知')),budget:$t('旅費')}[tab],meta:{prep:`${done}/${C.length}`,notes:`${$t('{0} 項',noteSteps())}`,budget:bud.total?ntS(bud.total):''}[tab],body:wrap(pbodyH)};
- // 工具與紀錄也用同樣的入口＋面板；分享是動作，不開面板
- const row=(k,ic,title,sub,attr)=>`<button type="button" class="pent nov${attr?' act':''}" ${attr||`data-psheet="${k}" aria-haspopup="dialog"`}>${ic}<span class="pet"><b>${title}</b><small>${sub}</small></span><span class="pech" aria-hidden="true">${attr?'':'›'}</span></button>`;
- const moreH=`<section class="cv-sec cv-in pmore" id="tools">${sideL()?`<div class="cv-head"><span class="eyebrow">TOOLS &amp; HISTORY</span><h2>${$t('工具與紀錄')}</h2><p>${$t('用 AI 聊天改行程、做一份自己的行程網站；所有修改都留有紀錄，可以還原。')}</p></div>`:`<h3 class="pglabel">${$t('工具與紀錄')}</h3>`}<div class="pentries">${row('off',mic('off'),$t('離線瀏覽'),offSub(),'data-off="go" aria-haspopup="dialog"').replace('class="pent nov act','id="offRow" class="pent nov').replace('aria-hidden="true"></span></button>','aria-hidden="true">›</span></button>')}${row('ai',mic('ai'),$t('用 AI 編輯行程'),$t('接上 Claude、ChatGPT，用聊天改行程'))}${row('dup',mic('dup'),$t('做一份自己的行程網站'),$t('部署到你的 Vercel 帳號'))}${row('lock',mic('lock'),$t('網站密碼'),lockSub()).replace('class="pent','id="lockRow" class="pent')}${row('push',mic('bell'),$t('更新通知'),pushSub()).replace('class="pent','id="pushRow" class="pent')}${row('hist',mic('hist'),$t('修改紀錄'),`${$t('{0} 更新',fmtTime(data.updated)||'—')}`)}${row('',mic('share'),$t('分享給旅伴'),$t('傳給朋友，他的 AI 也能一起編輯'),'data-share')}</div></section>`;
+ SHEET=TOOL_SHEETS.has(S.sheet)?toolSheet(S.sheet)
+  :{kind:tab,title:{prep:$t('待辦與預訂'),notes:esc(t.notes_title||$t('入境與須知')),budget:$t('旅費')}[tab],meta:{prep:`${done}/${C.length}`,notes:`${$t('{0} 項',noteSteps())}`,budget:bud.total?ntS(bud.total):''}[tab],body:sheetBody(tab,pbodyH)};
  return `<div class="scroll cover" id="scroll">
 <section class="hero${img?'':' noimg'}${S.heroAnim?' anim':''}"${img?` style="background-image:url(${esc(JSON.stringify(t.cover_image))});background-position:${esc(t.cover_focus||'center')}"`:''}>${img}<div class="hero-shade"></div>
  <div class="hero-in cv-in">
   <div class="hero-txt"><span class="hero-eb">${esc(t.destination)}${range?`<i></i>${range}`:''}</span><h1>${esc(t.title)}</h1>${t.subtitle?`<p class="hero-sub">${esc(t.subtitle)}</p>`:''}
-   <div class="hero-cta"><a class="cbtn pri" href="#d1">${ph&&ph.k==='during'?$t('看今天的行程'):$t('從第一天開始')} <span aria-hidden="true">→</span></a><button type="button" class="cbtn ghost" data-scrollto="prepList">${$t('行前準備 {0}/{1}',done,C.length)}</button><button type="button" class="cbtn ghost" id="offHero" data-off="go" aria-haspopup="dialog">${offShort()}</button><button type="button" class="cbtn ghost" data-share>${$t('分享給旅伴')}</button></div></div>
+   <div class="hero-cta"><a class="cbtn pri" href="#d1">${ph&&ph.k==='during'?$t('看今天的行程'):$t('從第一天開始')} <span aria-hidden="true">→</span></a><button type="button" class="cbtn ghost" data-scrollto="prepList">${$t('行前準備 {0}/{1}',done,C.length)}</button></div></div>
   <div class="hero-side">${t.travelers?`<span class="who">${esc(t.travelers)}</span>`:''}${cd}</div>
  </div>${t.cover_caption&&img?`<span class="hero-cap">${esc(t.cover_caption)}</span>`:''}${ebar}
 </section>
@@ -516,12 +508,37 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
 <section class="cv-sec cv-in"><div class="cv-head"><span class="eyebrow">THE JOURNEY</span><h2>${$t('旅程一覽')}</h2><p>${$t('{0} · 點選任一天看路線地圖與每站細節',len)}</p></div><div class="dgrid">${cards}</div>${S.edit?`<button type="button" class="addbtn" data-addday>${$t('＋ 新增一天')}</button>`:''}</section>
 <section class="cv-sec cv-in" id="prepList"><div class="cv-head"><span class="eyebrow">BEFORE YOU GO</span><h2>${esc(t.prep_title||$t('行前資料與預訂清單'))}</h2>${t.prep_intro?`<p>${esc(t.prep_intro)}</p>`:''}</div>
  ${entries}</section>
-${moreH}
 ${foot(null,'cv-in')}</div>`}
 
 /* ---------- render ---------- */
-const MIC={off:'<path d="M7 18a4.5 4.5 0 0 1-.6-8.96 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.6 18"/><path d="M12 11.5v9"/><path d="M8.8 17.4l3.2 3.2 3.2-3.2"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
-const mic=k=>`<span class="pei pdoc"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[k]}</svg></span>`;
+/* 右上角「⋯」選單（參考 Notion 的頁面選單）：分組卡片、一列一件事。手機是底部面板，其他寬度是按鈕下方的小選單；
+   說明、紀錄這類內容多的，從選單再打開一層。每一頁都能用，不只封面 */
+const TOOL_SHEETS=new Set(['more','off','ai','dup','push','lock','hist']);
+const sheetBody=(k,b)=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${k}">${b}</div>`;
+const MIC={off:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v8.5"/><path d="M8.5 12.5L12 16l3.5-3.5"/>',box:'<path d="M4 8l1.6-3.4A1 1 0 0 1 6.5 4h11a1 1 0 0 1 .9.6L20 8v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 8h16"/><path d="M10 12h4"/>',link:'<path d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.4 1.4"/><path d="M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.4-1.4"/>',rain:'<path d="M12 3v1"/><path d="M4 12a8 8 0 0 1 16 0z"/><path d="M12 12v6a2 2 0 0 1-4 0"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
+// 一列：圖示＋名稱（下面可以有一行說明）＋右邊的值／箭頭／開關
+const mRow=(id,ic,title,attr,{sub='',val='',sw=null,warn=false,go=false,bar=null}={})=>`<button type="button" class="mrow${warn?' warn':''}" id="${id}" ${attr}${sw===null?'':` role="switch" aria-checked="${!!sw}"`}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[ic]}</svg><span class="mrt"><b>${title}</b>${sub?`<small>${sub}</small>`:''}${bar===null?'':`<span class="bar" aria-hidden="true"><i style="width:${bar}%"></i></span>`}</span>${val?`<em>${val}</em>`:''}${sw!==null?'<span class="msw" aria-hidden="true"></span>':go?'<span class="mgo" aria-hidden="true"></span>':''}</button>`;
+const mCard=(...rows)=>{const r=rows.filter(Boolean);return r.length?`<div class="mcard">${r.join('')}</div>`:''};
+const mGo=(id,ic,title,k,o={})=>mRow(id,ic,title,`data-psheet="${k}" aria-haspopup="dialog"`,{go:true,...o});
+function moreSheet(){const d=day(),easy=pushEasy();
+ const lang=LANGS_ON.length<2?'':`<div class="mcard mlang" role="group" aria-label="${$t('語言')}">${LANGS_ON.map(l=>`<button type="button" id="mLang-${l}" data-lang="${l}" lang="${l}" aria-pressed="${l===LANG}"><b aria-hidden="true">${I18.LANGS[l].short}</b><span>${I18.LANGS[l].label}</span></button>`).join('')}</div>`;
+ return{kind:'more',title:$t('更多'),body:sheetBody('more',lang
+  +mCard(d&&layout!=='desk'?mRow('mRain','rain',$t('雨天安排'),'data-rain',{sw:S.rain}):'')
+  +mCard(navigator.share?mRow('mShare','share',$t('分享給旅伴'),'data-share',{sub:LK.vlocked?$t('對方第一次打開要輸入網站密碼'):''}):'',mRow('mLink','link',$t('複製連結'),'data-copylink',{val:d?`DAY ${pad(d.idx)}`:''}))
+  +mCard(offRow(),mGo('mOffInfo','box',$t('離線內容'),'off',{val:offHas()?mb(offMeta().bytes||0):''}))
+  +mCard(mGo('mAi','ai',$t('用 AI 編輯行程'),'ai'),mGo('mDup','dup',$t('做一份自己的行程網站'),'dup'))
+  +mCard(easy?mRow('mPush','bell',$t('更新通知'),`data-push="${PUSH.on?'off':'on'}"`,{sw:PUSH.on,sub:PUSH.busy?$t('處理中…'):PUSH.err?esc(PUSH.err):$t('有人改行程時通知這台裝置')}):mGo('mPush','bell',$t('更新通知'),'push'),mGo('mLock','lock',$t('網站密碼'),'lock',{val:LK.locked?$t('已設定'):$t('未設定')}),mGo('mHist','hist',$t('修改紀錄'),'hist',{val:footTime(data.updated)})))}}
+const toolSheet=k=>k==='more'?moreSheet():k==='off'?offSheet():k==='ai'?{kind:k,title:$t('用 AI 編輯行程'),body:sheetBody(k,aiBox())}
+ :k==='dup'?{kind:k,title:$t('做一份自己的行程網站'),body:sheetBody(k,dupBox())}
+ :k==='push'?{kind:k,title:$t('更新通知'),body:sheetBody(k,pushBox())}
+ :k==='lock'?{kind:k,title:$t('網站密碼'),body:sheetBody(k,lockBox())}
+ :{kind:'hist',title:$t('修改紀錄'),meta:$t('可還原'),body:sheetBody('hist',`<div class="hlist" id="histList"><p class="simple">${$t('載入中…')}</p></div>`)};
+const moreBtn=()=>[...document.querySelectorAll('[data-more]')].find(b=>b.offsetParent);
+function repaintMore(){const d=$('#ps');if(d&&d.open&&d.dataset.kind==='more')syncSheet()}
+// 小選單貼在「⋯」按鈕下方、右緣對齊
+function placeMore(){const b=moreBtn(),d=$('#ps');if(!b||!d)return;const r=b.getBoundingClientRect();d.style.setProperty('--mt',Math.round(r.bottom+8)+'px');d.style.setProperty('--mr',Math.max(12,Math.round(document.documentElement.clientWidth-r.right))+'px')}
+// 從選單打開的那一層：手機標題左邊有返回，回到選單
+function backToMore(){S.sheetBack=false;S.sheet='more';renderPanel()}
 let SHEET=null;
 // 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、其他寬度是右側抽屜；點背景、Esc 或返回鍵關閉
 // 面板會蓋住頁面右上角的編輯按鈕，所以有可編輯內容的面板，標題列也放一顆（同一個狀態）
@@ -548,9 +565,10 @@ function morphKids(a,b){const old=new Map();for(const n of a.childNodes){const k
   if(m){old.delete(k);if(m===at)at=at.nextSibling;else a.insertBefore(m,at);morph(m,n)}else a.insertBefore(n,at)}
  skip();while(at){const x=at.nextSibling;if(at!==TOAST)at.remove();at=x}}
 const toFrag=h=>{const t=document.createElement('template');t.innerHTML=h;return t.content};
-function syncSheet(){const d=$('#ps');if(!d||!d.open)return;const off=S.sheet==='off';if(off)SHEET=offSheet();if((S.day&&!off)||!SHEET){closeSheet(false,true);return}
+function syncSheet(){const d=$('#ps');if(!d||!d.open)return;const tool=TOOL_SHEETS.has(S.sheet);if(tool)SHEET=toolSheet(S.sheet);if((S.day&&!tool)||!SHEET){closeSheet(false,true);return}
+ if(SHEET.kind==='more')placeMore();
  if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;const same=d.dataset.kind===SHEET.kind;d.dataset.kind=SHEET.kind;
- const html=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr"><h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;if(same&&d.querySelector('.psh'))morphKids(d,toFrag(html));else d.innerHTML=html;placeToast();if(SHEET.kind==='hist')loadHistory()}
+ const html=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr">${S.sheetBack?`<button type="button" class="psb" data-psback aria-label="${$t('返回')}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`:''}<h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;if(same&&d.querySelector('.psh'))morphKids(d,toFrag(html));else d.innerHTML=html;placeToast();if(SHEET.kind==='hist')loadHistory()}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
  d.showModal();renderPanel();const pp=$('#pp');if(pp)pp.scrollTop=0;
  if(push)history.pushState({...(history.state||{}),ps:1},'')}
@@ -558,8 +576,9 @@ function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d.
 let psSkip=false;
 function closeSheet(fromPop=false,instant=false){const d=$('#ps');if(!d||!d.open)return;if(d.classList.contains('closing')){if(instant&&d._end)d._end();return}
  if(!fromPop&&history.state&&history.state.ps){psSkip=true;history.back()}
- const kind=d.dataset.kind;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';placeToast();if(!S.day)renderPanel();if(sideL()&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
+ const kind=d.dataset.kind,pop=kind==='more'&&sideL();S.sheetBack=false;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';placeToast();if(!S.day)renderPanel();if(TOOL_SHEETS.has(kind)){const b=moreBtn();if(b)b.focus({preventScroll:true})}else if(sideL()&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){end();return}
+ if(pop){d.classList.add('closing');setTimeout(end,130);return}
  d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform=sideL()?'translateX(100%)':'translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
 // 待辦的日期跳轉列：在面板內捲到那一組；捲動時標示目前所在的日期
 function pgJump(k){const pp=$('#ps[open] #pp')||$('#pp'),g=pp&&pp.querySelector(`.pg[data-pg="${k}"]`);if(!g)return;const nav=pp.querySelector('.pjump'),off=(nav?nav.offsetHeight:0)+8;const gy=g.getBoundingClientRect().top-pp.getBoundingClientRect().top+pp.scrollTop;
@@ -592,7 +611,7 @@ function renderChrome(){
  $('#mprev').disabled=S.day===0;$('#mnext').disabled=S.day===N();
  document.documentElement.classList.toggle('cover',S.day===0);
  ['#rainMap','#rainM'].forEach(s=>$(s).setAttribute('aria-pressed',S.rain));
- $('#rainMap').hidden=S.panel||!S.day;$('#rainM').hidden=!S.day;
+ $('#rainMap').hidden=S.panel||!S.day;$('#rainM').hidden=!S.day||!S.rain; // 手機的雨天安排在「⋯」裡；打開時才留在上面，方便關掉
  $('#panel').hidden=layout==='desk'&&!S.panel&&S.day!==0;
  const tp=$('#togglePanel');tp.setAttribute('aria-expanded',S.panel);tp.setAttribute('aria-label',S.panel?$t('收合行程清單'):$t('顯示行程清單'));$('#tpFill').setAttribute('fill',S.panel?'var(--soft)':'none');
  ['#editT','#editM'].forEach(s=>{const b=$(s);if(b)b.setAttribute('aria-pressed',S.edit)});
@@ -877,11 +896,10 @@ async function lockAction(a){if(!guard())return;
  if(a==='unlock'){await unlock();return}
  if(a==='viewon'||a==='viewoff'){if(a==='viewoff'&&!confirm($t('關掉後，任何拿到網址的人都能看到行程、旅費和附件（修改還是要密碼）。確定要關掉嗎？')))return;pwEnable=a==='viewon';await pwDialog('view');return}
  if(a==='logout'){setToken('');if(window.caches)caches.delete('files-v1').catch(()=>{});fetch(API+'/api/auth?op=logout',{method:'POST',headers:authH(),credentials:'same-origin'}).catch(()=>{}).finally(()=>{if(LK.vlocked)lockout()});LK.ok=!LK.locked;if(S.edit){S.edit=false;lsSet('bali-edit','0');renderChrome();renderPanel();drawMap()}renderLock();toast(LK.vlocked?$t('這台裝置已登出，下次打開要再輸入密碼'):$t('這台裝置已鎖定，下次修改要再輸入密碼'))}}
-const lockSub=()=>!LK.locked?$t('還沒設定，任何人都能看也能修改'):LK.vlocked?(LK.ok?$t('看網站和修改都要密碼・這台裝置已解鎖'):$t('看網站和修改都要密碼')):LK.ok?$t('修改要密碼・這台裝置已解鎖'):$t('修改時要輸入密碼');
 const lockBox=()=>`<section class="aibox lockbox" id="lockBox"><h2>${$t('網站密碼')}</h2>${!LK.locked?`<p>${$t('還沒設定：任何拿到網址的人都能看、也能修改行程。設定後，在網站或用 AI 修改要先輸入一次密碼（每台裝置、每個 AI 只要一次）；也可以勾選「看網站也要密碼」，保護行程、旅費和附件。')}</p><div class="prow"><button type="button" class="chip pri" data-lock="set">${$t('設定網站密碼')}</button></div>`
  :LK.ok?`<p>${$t('已設定，這台裝置已解鎖。{0}',LK.vlocked?$t('看網站也要密碼：旅伴第一次打開網站或附件時輸入一次就會記住；AI 要在連接器設定按「連線」輸入一次。'):$t('目前瀏覽是公開的，只有修改要密碼。要放落地簽、觀光稅這類私人文件前，先打開「看網站也要密碼」。'))}</p><div class="prow">${LK.vlocked?`<button type="button" class="chip" data-lock="viewoff">${$t('瀏覽改回公開')}</button>`:`<button type="button" class="chip pri" data-lock="viewon">${$t('看網站也要密碼')}</button>`}<button type="button" class="chip" data-lock="change">${$t('修改密碼')}</button><button type="button" class="chip" data-lock="logout">${$t('這台裝置登出')}</button></div>`
  :`<p>${$t('已設定，這台裝置還沒解鎖。要修改時會請你輸入密碼，輸入一次就會記住。')}</p><div class="prow"><button type="button" class="chip pri" data-lock="unlock">${$t('輸入密碼解鎖')}</button></div>`}</section>`;
-function renderLock(){document.querySelectorAll('#lockBox').forEach(b=>{b.outerHTML=lockBox()});const r=$('#lockRow small');if(r)r.textContent=lockSub()}
+function renderLock(){document.querySelectorAll('#lockBox').forEach(b=>{b.outerHTML=lockBox()});repaintMore()}
 
 function nextPos(list){return list.length?Math.max(...list.map(r=>r.position))+10:0}
 async function moveItem(id,dir){const x=findItem(id);if(!x)return;const its=x.day.items,i=its.indexOf(x),j=i+dir;if(j<0||j>=its.length)return;const y=its[j];
@@ -1067,20 +1085,22 @@ async function restore(h){await writeApi({action:'undo',history_id:h.id});raw=aw
 /* ---------- events ---------- */
 document.addEventListener('click',e=>{
  const lb=e.target.closest('[data-lang]');if(lb){setLang(lb.dataset.lang);return}
- const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-lock],[data-off],[data-psclose],[data-psedit],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-dup],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
+ const t=e.target.closest('[data-pick],[data-step],[data-photo],[data-showmap],[data-rain],[data-all],[data-go],[data-edit],[data-move],[data-del],[data-add],[data-editday],[data-editcheck],[data-delcheck],[data-addcheck],[data-editnote],[data-delnote],[data-addnote],[data-addexp],[data-bcat],[data-psheet],[data-pgjump],[data-push],[data-lock],[data-off],[data-psclose],[data-psedit],[data-editexp],[data-delexp],[data-editbudget],[data-addday],[data-restore],[data-copyai],[data-share],[data-copylink],[data-more],[data-psback],[data-copy],[data-aitab],[data-ptab],[data-edittrip],[data-scrollto]');
  if(!e.target.closest('.search,.msearch,#msBtn'))$$('.results').forEach(r=>r.classList.remove('show'));
  if(!e.target.closest('.dpick'))setDayMenu(false);else if(e.target.closest('#dmenu a'))setDayMenu(false);
  if(!t)return;const ds=t.dataset;
  if(ds.copyai!==undefined){copyAI();return}
  if(ds.share!==undefined){shareSite();return}
- if(ds.dup!==undefined){goDup();return}
+ if(ds.copylink!==undefined){copyLink();return}
+ if(ds.more!==undefined){setDayMenu(false);S.sheet='more';openSheet();return}
+ if(ds.psback!==undefined){backToMore();return}
  if(ds.copy){copyText(ds.copy,ds.copymsg||$t('已複製網址'));return}
  if(ds.aitab){S.aiTab=ds.aitab;renderPanel();return}
  if(ds.pgjump!==undefined){pgJump(ds.pgjump);return}
  if(ds.push){if(!PUSH.busy)(ds.push==='on'?pushOn:pushOff)();return}
  if(ds.lock){lockAction(ds.lock);return}
- if(ds.off){({go:offGo,save:()=>offSave(),again:()=>offSave({force:true}),del:offRemove})[ds.off]();return}
- if(ds.psheet){S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
+ if(ds.off){({sw:offToggle,del:offRemove})[ds.off]();return}
+ if(ds.psheet){S.sheetBack=$('#ps').open&&$('#ps').dataset.kind==='more';S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.psedit!==undefined){sheetEdit();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
@@ -1229,10 +1249,10 @@ function fitApp(){const r=document.documentElement;if(!(navigator.standalone||ma
 function relayout(){fitApp();const nl=L_(),changed=nl!==layout;layout=nl;document.documentElement.classList.toggle('touch',layout!=='desk');document.documentElement.classList.toggle('tab',layout==='tab');document.documentElement.classList.toggle('phone',layout==='phone');if(changed&&S._init){S.snap=defSnap();renderChrome();renderPanel()}applySnap(false);if(map){const before=map.getSize();map.invalidateSize(false);const after=map.getSize();if(changed||before.x!==after.x||before.y!==after.y)S.day?fitDay():fitAll()}}
 let rt;const onResize=()=>{clearTimeout(rt);rt=setTimeout(relayout,120)};addEventListener('resize',onResize);if(window.visualViewport)visualViewport.addEventListener('resize',onResize);
 addEventListener('hashchange',()=>{closeSheet(true,true);route()});
-addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps))closeSheet(true)});
+addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps)){if(S.sheetBack&&!sideL()&&!d.classList.contains('closing')){backToMore();history.pushState({...(history.state||{}),ps:1},'');return}closeSheet(true)}});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
- d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(sideL()?e.clientX<b.left:e.clientY<b.top)closeSheet()});
+ d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeSheet()});
  // 往下拖關閉：標題列隨時可拖；內容捲到最上面時往下拉也可以
  let y0=0,t0=0,dy=0,on=false,moved=false;
  const start=y=>{if(layout!=='phone')return;y0=y;t0=performance.now();dy=0;on=true;moved=false;d.style.transition='none'};
@@ -1252,12 +1272,15 @@ addEventListener('offline',()=>{online=false;vmCheck();if(S.edit){S.edit=false;r
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&navigator.onLine)refresh(0)});
 
 /* ---------- 離線瀏覽 / PWA ----------
-   按一次，把沒有網路時會用到的東西都存進這台裝置：行程內容（本機快取）、文件、照片、峇里島地圖、檔案檢視器與字體。
+   「⋯」選單裡的開關。打開時把沒有網路時會用到的東西都存進這台裝置：行程內容（本機快取）、文件、照片、峇里島地圖、檔案檢視器與字體。
    文件跟平常一樣向 /file/ 拿（伺服器先檢查密碼），只存在已經解鎖的裝置；登出、密碼改了就跟行程一起清掉。
    地圖用自己做的 offline/bali-map.bin（OpenStreetMap／Overture 開放資料）：線上圖磚的供應商不允許整批下載。 */
 const OFFC='offline-v1',OFF_META='bali-offline',OFF_MAP='offline/bali-map.bin',OFF_VER='2026-12-16.1',OFF_BOX=[114.43,-8.93,115.74,-8.04];
-const OFF={busy:false,pct:0,step:'',scan:null,auto:0,wait:60000,reg:null};
+const OFF={busy:false,stop:false,pct:0,scan:null,auto:0,wait:60000,fail:false};
+// 這台裝置的離線紀錄：on 開關、at 上次全部存好的時間、bytes 大小、gone 伺服器上已經沒有的檔案（不再提醒）。舊版的紀錄沒有 on，存過就算打開
 const offMeta=()=>{try{return JSON.parse(lsGet(OFF_META)||'null')}catch(e){return null}};
+const offSet=p=>lsSet(OFF_META,JSON.stringify({...(offMeta()||{}),...p}));
+const offOn=()=>{const m=offMeta();return !!m&&m.on!==false},offHas=()=>{const m=offMeta();return !!(m&&m.at)};
 const offOK=()=>/^https?:$/.test(location.protocol)&&'serviceWorker' in navigator&&!!window.caches;
 const inOffBox=ll=>ll[0]>=OFF_BOX[1]&&ll[0]<=OFF_BOX[3]&&ll[1]>=OFF_BOX[0]&&ll[1]<=OFF_BOX[2];
 const offPins=()=>data.days.flatMap(d=>d.pins);
@@ -1269,26 +1292,33 @@ function offPlan(){const files=new Set(),pics=new Set();
  for(const m of txt.matchAll(/https?:\/\/[^\s"'<>\\)\]|]+\/storage\/v1\/object\/public\/(?!files\/)[^\s"'<>\\)\]|]+/g))pics.add(m[0]);
  const add=u=>{if(u&&typeof u==='string')try{pics.add(new URL(u,document.baseURI).href)}catch(e){}};
  add(coverOf(raw));((raw||{}).items||[]).forEach(x=>(x.photos||[]).forEach(p=>add(p&&p.image)));
- const jobs=[{k:'app',id:'app'}];if(offPins().some(x=>inOffBox(x.pt.latlng)))jobs.push({k:'map',id:'map'});
+ const jobs=[{k:'app',id:'app'},{k:'data',id:'data'}];if(offPins().some(x=>inOffBox(x.pt.latlng)))jobs.push({k:'map',id:'map'});
  files.forEach(p=>jobs.push({k:'file',id:p,name:decodeURIComponent(p.split('/').pop())}));pics.forEach(u=>jobs.push({k:'pic',id:u}));
  return jobs}
 const offHit=async j=>{
  if(j.k==='app')return !!(await caches.match(new URL('index.html',document.baseURI).href,{ignoreSearch:true})&&await caches.match(new URL('app.js',document.baseURI).href,{ignoreSearch:true})&&await caches.match(new URL('offline-map.mjs',document.baseURI).href));
+ if(j.k==='data')return cacheOK&&!!lsGet(CACHE_KEY);
  if(j.k==='map')return !!await(await caches.open(OFFC)).match(mapKey());
  if(j.k==='file')return !!await(await caches.open('files-v1')).match(j.id);
  return !!await caches.match(j.id,{ignoreVary:true})};
 // 現在到底存了哪些：每次都看快取裡真的有沒有，不只看上次的紀錄（iPhone 空間不夠時系統可能會清掉）
-async function offScan(){if(!offOK()||!raw)return null;const jobs=offPlan();await Promise.all(jobs.map(async j=>{j.ok=await offHit(j).catch(()=>false)}));OFF.scan=jobs;offPaint();return jobs}
-const offMiss=()=>(OFF.scan||[]).filter(j=>!j.ok);
-// none 沒存過｜busy 下載中｜ready 都存好了｜part 存過但有缺（上次失敗，或行程後來加了新檔案）
-const offState=()=>OFF.busy?'busy':!offMeta()||!OFF.scan?'none':offMiss().length?'part':'ready';
+async function offScan(){if(!offOK()||!raw)return null;const jobs=offPlan(),gone=new Set((offMeta()||{}).gone||[]);await Promise.all(jobs.map(async j=>{j.ok=await offHit(j).catch(()=>false);if(!j.ok&&gone.has(j.id))j.gone=true}));OFF.scan=jobs;offPaint();return jobs}
+const offMiss=()=>(OFF.scan||[]).filter(j=>!j.ok&&!j.gone);
+// none 關著、沒存過｜kept 關著、之前存的還在｜busy 下載中｜scan 還在檢查｜ready 都存好了｜part 打開著但有缺（行程加了新檔案、上次沒存完，或被系統清掉）
+const offState=()=>OFF.busy&&!OFF.stop?'busy':!offOn()?offHas()?'kept':'none':!OFF.scan?'scan':offMiss().length?'part':'ready';
 const offWho=k=>(OFF.scan||[]).filter(j=>j.k===k);
 const mb=n=>n>=1e6?(n/1e6).toFixed(1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
-const offLabel=()=>{const s=offState();return s==='busy'?$t('下載中 {0}%',OFF.pct):!navigator.onLine?s==='none'?$t('離線中'):$t('離線中・可照常查看'):s==='ready'?$t('✓ 可離線瀏覽'):s==='part'?$t('離線資料缺 {0} 個',offMiss().length):$t('☁ 離線瀏覽')};
-const offShort=()=>{const s=offState();return s==='busy'?$t('下載中 {0}%',OFF.pct):!navigator.onLine?$t('離線中'):s==='ready'?$t('✓ 可離線'):$t('離線瀏覽')}; // 封面上的按鈕空間小，用短的
-const offSub=()=>{const s=offState(),m=offMeta();return s==='busy'?$t('下載中 {0}%',OFF.pct):s==='ready'?$t('已存好・{0}',fmtTime(m.at)):s==='part'?$t('有 {0} 個還沒存到，點這裡補存',offMiss().length):$t('按一次，沒有網路也看得到行程、文件和地圖')};
-function offPaint(){document.querySelectorAll('.offbtn').forEach(b=>{const s=offState();b.textContent=offLabel();b.dataset.s=s==='ready'?'done':s});const r=$('#offRow small');if(r)r.textContent=offSub();const h=$('#offHero');if(h)h.textContent=offShort();
- const d=$('#ps');if(d&&d.open&&d.dataset.kind==='off')syncSheet()}
+// 還沒下載的有哪些，例如「2 份文件、1 張照片」
+const offWhat=()=>{const m=offMiss(),n=k=>m.filter(j=>j.k===k).length,f=n('file'),p=n('pic');return[n('data')||n('app')?$t('行程與網站'):'',f?$t('{0} 份文件',f):'',p?$t('{0} 張照片',p):'',n('map')?$t('地圖'):''].filter(Boolean).join($t('、'))};
+const offSub=()=>{const s=offState(),m=offMeta(),net=navigator.onLine;
+ return s==='busy'?$t('下載中 {0}%，完成前先不要關掉網站',OFF.pct):s==='scan'?$t('檢查中…')
+  :s==='part'?(net?$t('有內容還沒下載：{0}。請關掉再打開，重新下載一次。',offWhat()):$t('有內容還沒下載：{0}。連上網路後，關掉再打開就會重新下載。',offWhat()))
+  :s==='ready'?(net?$t('已下載，{0}',fmtTime(m.at)):$t('現在沒有網路，看的是存好的內容'))
+  :s==='kept'?$t('已關閉。{0} 存的還留著，打開會重新下載。',fmtTime(m.at)):$t('打開後，沒有網路也看得到行程、文件、照片和地圖。建議連 Wi-Fi。')};
+function offRow(){const s=offState();return mRow('mOff','off',$t('離線瀏覽'),'data-off="sw"',{sw:s==='busy'||offOn(),sub:offSub(),warn:s==='part',bar:s==='busy'?OFF.pct:null})}
+// 有東西沒下載時，「⋯」按鈕上也亮一個小點，不用打開選單才知道
+function offPaint(){const p=offState()==='part';document.querySelectorAll('[data-more]').forEach(b=>{b.classList.toggle('dot',p);b.setAttribute('aria-label',p?$t('更多，有內容還沒下載'):$t('更多'))});
+ const d=$('#ps');if(d&&d.open&&(d.dataset.kind==='off'||d.dataset.kind==='more'))syncSheet()}
 const getBlob=async(u,o={},ms=45000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{...o,signal:c.signal});if(r.type==='opaque')return{r,b:null};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return{r,b:await r.blob()}}finally{clearTimeout(t)}};
 const clean=(b,ct)=>new Response(b,{headers:{'Content-Type':ct||b.type||'application/octet-stream'}}); // 不帶 Vary 等標頭，離線時才一定對得上
 // 等 service worker 接手這一頁：離線時由它從快取拿網站本身
@@ -1298,8 +1328,9 @@ async function offWorker(){const sw=navigator.serviceWorker,reg=await Promise.ra
  if(!sw.controller)await Promise.race([new Promise(r=>sw.addEventListener('controllerchange',r,{once:true})),wait(6000)])}
 const offJob={
  app:async()=>{await offWorker();for(let i=0;i<20&&!await offHit({k:'app'});i++)await wait(500);if(!await offHit({k:'app'}))throw new Error('shell');await loadPdf();await offFonts().catch(()=>{});return 0},
- map:async()=>{const{b}=await getBlob(mapKey(),{cache:'no-cache'},180000);if(b.size<1e5)throw new Error('map');const c=await caches.open(OFFC);for(const k of await c.keys())if(k.url!==mapKey())await c.delete(k);await c.put(mapKey(),clean(b));VM.D=null;return b.size},
- file:async j=>{const{r,b}=await getBlob(API+j.id,{credentials:'same-origin',cache:'no-store'});const ct=r.headers.get('Content-Type')||b.type;await(await caches.open('files-v1')).put(j.id,new Response(b,{headers:{'Content-Type':ct||'application/octet-stream','Cache-Control':'private, no-store'}}));if(/\.pdf$/i.test(j.id)||/pdf/.test(ct))await Promise.race([offPdf(b),wait(15000)]).catch(()=>{});return b.size},
+ data:async()=>{cacheRaw();if(!cacheOK){const e=new Error('storage');e.name='QuotaExceededError';throw e}return 0},
+ map:async()=>{const{b}=await getBlob(mapKey()+'&fresh=1',{cache:'no-cache'},180000);if(b.size<1e5)throw new Error('map');const c=await caches.open(OFFC);for(const k of await c.keys())if(k.url!==mapKey())await c.delete(k);await c.put(mapKey(),clean(b));VM.D=null;return b.size},
+ file:async j=>{const{r,b}=await getBlob(API+j.id+'?fresh=1',{credentials:'same-origin',cache:'no-store'});const ct=r.headers.get('Content-Type')||b.type;await(await caches.open('files-v1')).put(j.id,new Response(b,{headers:{'Content-Type':ct||'application/octet-stream','Cache-Control':'private, no-store'}}));if(/\.pdf$/i.test(j.id)||/pdf/.test(ct))await Promise.race([offPdf(b),wait(15000)]).catch(()=>{});return b.size},
  pic:async j=>{let g;try{g=await getBlob(j.id,{mode:'cors',credentials:'omit'})}catch(e){if(e.status)throw e;g=await getBlob(j.id,{mode:'no-cors'})}await(await caches.open('photos-v1')).put(j.id,g.b?clean(g.b,g.r.headers.get('Content-Type')):g.r);return g.b?g.b.size:0}};
 // PDF 存好後先在背景讀過一遍：需要的中文字型對照表會跟著存下來，離線打開才不會缺字
 async function offPdf(b){const L=await loadPdf(),base=new URL(PDFLIB,document.baseURI).href,task=L.getDocument({data:await b.arrayBuffer(),...pdfOpt(base)});try{const d=await task.promise;for(let i=1;i<=d.numPages;i++)await(await d.getPage(i)).getOperatorList()}finally{task.destroy()}}
@@ -1309,55 +1340,57 @@ async function offFonts(){const ln=$('#themeFonts');if(!ln)return;const{b}=await
  for(const m of css.matchAll(/@font-face\s*\{([^}]*)\}/g)){const u=(m[1].match(/url\(([^)]+)\)/)||[])[1],rg=(m[1].match(/unicode-range:\s*([^;]+)/)||[])[1];if(!u)continue;
   if(!rg||rg.split(',').some(p=>{const[a,z]=p.trim().slice(2).split('-').map(h=>parseInt(h.replace(/\?/g,'0'),16)),e=z||parseInt(p.trim().slice(2).split('-')[0].replace(/\?/g,'F'),16);for(const x of ch)if(x>=a&&x<=e)return true;return false}))us.add(u.replace(/["']/g,''))}
  const q=[...us];await Promise.all(Array.from({length:6},async()=>{while(q.length){const u=q.pop();if(await c.match(u))continue;const g=await getBlob(u,{mode:'cors',credentials:'omit'},20000).catch(()=>null);if(g&&g.b)await c.put(u,clean(g.b,'font/woff2'))}}))}
-/* force：重新下載全部；auto：背景補存行程新增的檔案，不跳提示 */
+/* force：全部重新下載（照片的網址換了才會是新照片，已經有的不重抓）；auto：背景補存行程新增的檔案，不跳提示。
+   每一個都是抓到新的才蓋掉舊的，所以下載到一半斷線或關掉，之前存好的都還在 */
 async function offSave({force=false,auto=false}={}){if(OFF.busy)return;if(!offOK()){toast($t('這個瀏覽器不支援離線瀏覽，請改用 Safari 或 Chrome'));return}
  if(!navigator.onLine){toast($t('目前離線，連上網路後再下載'));return}
- OFF.busy=true;OFF.pct=0;offPaint();const W={app:4,map:8,file:2,pic:1};let locked=false,full=false,bytes=0;
+ OFF.busy=true;OFF.stop=false;OFF.fail=false;OFF.pct=0;offPaint();const W={app:4,data:1,map:8,file:2,pic:1},had=offHas();let locked=false,full=false,bad=0;
  try{
   if(!auto){if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
    try{const nr=await fetchRemote();if(JSON.stringify(nr)!==JSON.stringify(raw)){raw=nr;synced=new Date();cacheRaw();rebuild()}else synced=new Date();updateStatus()}catch(e){if(e.locked){locked=true;return}if(sb)throw e}}
   const jobs=offPlan();await Promise.all(jobs.map(async j=>{j.ok=!(force&&j.k!=='pic')&&await offHit(j).catch(()=>false)}));OFF.scan=jobs;
   const todo=jobs.filter(j=>!j.ok),tot=todo.reduce((a,j)=>a+W[j.k],0)||1;let done=0,i=0;todo.sort((a,b)=>(b.k==='app')-(a.k==='app'));
   const tick=()=>{OFF.pct=Math.min(99,Math.round(done/tot*100));offPaint()};tick();
-  const work=async one=>{while(i<todo.length&&!locked){const j=todo[i++];
-   for(let n=0;n<3;n++){try{await offJob[j.k](j);j.ok=true;break}catch(e){if(e.status===401){locked=true;break}if(e.name==='QuotaExceededError'){full=true;break}if(e.status===404){j.gone=true;break}if(n<2)await wait(600*(n+1));else console.warn('offline',j.id,e)}}
+  const work=async one=>{while(i<todo.length&&!locked&&!OFF.stop){const j=todo[i++];
+   for(let n=0;n<3;n++){try{await offJob[j.k](j);j.ok=true;break}catch(e){if(e.status===401){locked=true;break}if(e.name==='QuotaExceededError'){full=true;break}if(e.status===404||e.status===410){j.gone=true;break}if(n<2)await wait(600*(n+1));else console.warn('offline',j.id,e)}}
    done+=W[j.k];tick();if(one)return}};
   if(todo.length&&todo[0].k==='app')await work(true); // 先把網站本身存好，後面的才存得穩
-  await Promise.all(Array.from({length:4},()=>work()));
-  if(locked)return;
+  do await Promise.all(Array.from({length:4},()=>work()));while(i<todo.length&&!locked&&!OFF.stop);
+  if(locked||OFF.stop)return;
   // 離線地圖改用自己的檔案後，舊版整批下載的圖磚用不到了
   if(jobs.some(j=>j.k==='map'&&j.ok))caches.delete('tiles-v1').catch(()=>{});
-  bytes=await offBytes(jobs);lsSet(OFF_META,JSON.stringify({at:Date.now(),bytes}));OFF.fail=false}
- catch(e){console.error(e);if(!auto)toast($t('下載沒有完成，請確認網路後再試一次'));OFF.fail=true}
- finally{OFF.busy=false;if(locked){lockout();return}if($('#gate')){caches.delete('files-v1').catch(()=>{});return}await offScan()}
+  bad=todo.filter(j=>!j.ok&&!j.gone).length;
+  offSet({bytes:await offBytes(jobs),gone:jobs.filter(j=>j.gone).map(j=>j.id),...(bad&&had?{}:{at:Date.now()})})}
+ catch(e){console.error(e);if(!auto)toast(had?$t('沒有下載完成，之前存好的還在。確認網路後，關掉再打開一次'):$t('沒有下載完成。確認網路後，關掉再打開一次'));OFF.fail=true}
+ finally{const stop=OFF.stop;OFF.busy=OFF.stop=false;if(stop)OFF.fail=true;if(locked){lockout();return}if($('#gate')){caches.delete('files-v1').catch(()=>{});return}await offScan()}
  const miss=offMiss().length;if(miss)OFF.wait=Math.min(OFF.wait*3,36e5);else OFF.wait=60000;
- if(!auto&&!OFF.fail)toast(full?$t('這台裝置空間不夠，有 {0} 個沒存到',miss):miss?$t('有 {0} 個沒存到，可以再試一次',miss):$t('存好了，沒有網路也看得到'))}
-async function offBytes(jobs){let n=0;for(const j of jobs)if(j.ok&&j.k!=='app'){const r=j.k==='map'?await(await caches.open(OFFC)).match(mapKey()):j.k==='file'?await(await caches.open('files-v1')).match(j.id):await caches.match(j.id,{ignoreVary:true});if(r&&r.type!=='opaque')n+=(await r.blob()).size}return n}
+ if(auto){if(miss)offTick()}else if(!OFF.fail)toast(full&&miss?$t('這台裝置空間不夠，有 {0} 個沒存到',miss):miss?$t('有 {0} 個沒存到，關掉再打開會再試一次',miss):bad?$t('網路不穩，有 {0} 個沒有重新下載，之前存好的還在',bad):$t('存好了，沒有網路也看得到'))}
+async function offBytes(jobs){let n=0;for(const j of jobs)if(j.ok&&j.k!=='app'&&j.k!=='data'){const r=j.k==='map'?await(await caches.open(OFFC)).match(mapKey()):j.k==='file'?await(await caches.open('files-v1')).match(j.id):await caches.match(j.id,{ignoreVary:true});if(r&&r.type!=='opaque')n+=(await r.blob()).size}return n}
 async function offRemove(){if(OFF.busy||!confirm($t('刪除這台裝置上存好的地圖、文件和照片？網站上的內容不受影響。')))return;
  try{localStorage.removeItem(OFF_META)}catch(e){}await Promise.all([OFFC,'files-v1','photos-v1','tiles-v1'].map(k=>caches.delete(k).catch(()=>{})));VM.D=null;vmCheck();await offScan();toast($t('已刪除這台裝置上的離線資料'))}
+/* 開關。關掉只是停止更新，存好的先留著（飛機上誤按也不會變成什麼都沒有）；再打開就全部重新下載。要清空間在「離線內容」裡刪除 */
+function offToggle(){if(OFF.busy&&!OFF.stop){OFF.stop=true;offSet({on:false});offPaint();return}
+ if(offOn()){offSet({on:false});offPaint();return}
+ if(!offOK()){toast($t('這個瀏覽器不支援離線瀏覽，請改用 Safari 或 Chrome'));return}
+ if(!navigator.onLine){if(!offHas()){toast($t('目前離線，連上網路後再打開'));return}offSet({on:true});offScan();toast($t('目前離線，先用之前存好的內容'));return}
+ offSet({on:true});if(OFF.busy){OFF.stop=false;offPaint();return}offSave({force:true})}
 // 存過的裝置：行程後來加了檔案或照片，連上網時在背景補存
-let offT=null;function offTick(){if(!offOK())return;clearTimeout(offT);offT=setTimeout(async()=>{if(OFF.busy||$('#gate'))return;await offScan();if(offState()==='part'&&navigator.onLine&&Date.now()-OFF.auto>OFF.wait){OFF.auto=Date.now();offSave({auto:true})}},2500)}
-function offGo(){S.sheet='off';openSheet();const s=offState();if(s==='none'||s==='part'){if(navigator.onLine)offSave();else if(s==='none')toast($t('目前離線，連上網路後再下載'))}}
-function offSheet(){const s=offState(),m=offMeta(),net=navigator.onLine,n=k=>offWho(k).length,ok=k=>offWho(k).filter(j=>j.ok).length,miss=offMiss(),far=[...new Map(offPins().filter(x=>!inOffBox(x.pt.latlng)).map(x=>[x.pt.latlng.join(),x])).values()];
- const head={none:[$t('還沒存到這台裝置'),$t('出發前連著 Wi-Fi 按一次，沒有網路也看得到。')],busy:[$t('正在存到這台裝置…'),$t('先不要關掉網站或鎖定手機。')],ready:[net?$t('都存好了，沒有網路也看得到'):$t('現在沒有網路，看的是存好的內容'),m?$t('{0} 存好・共 {1}',fmtTime(m.at),mb(m.bytes||0)):''],part:[$t('有 {0} 個還沒存到',miss.length),net?$t('其他的已經可以離線看。按「補存」只會下載缺的。'):$t('其他的都可以看。連上網路後再補存。')]}[s];
- const st=k=>{const a=ok(k),b=n(k);return !b?'':s==='none'&&!a?'':a===b?'ok':s==='busy'?'go':a?'part':'no'};
+let offT=null;function offTick(ms=2500){if(!offOK())return;clearTimeout(offT);offT=setTimeout(async()=>{if(OFF.busy||$('#gate'))return;await offScan();if(offState()!=='part'||!navigator.onLine)return;const left=OFF.wait-(Date.now()-OFF.auto);if(left>0){offTick(left+500);return}OFF.auto=Date.now();offSave({auto:true})},ms)}
+// 「離線內容」：這台裝置存了什麼、什麼時候存的
+function offSheet(){const s=offState(),n=k=>offWho(k).length,ok=k=>offWho(k).filter(j=>j.ok).length,far=[...new Map(offPins().filter(x=>!inOffBox(x.pt.latlng)).map(x=>[x.pt.latlng.join(),x])).values()];
+ const st=k=>{const a=ok(k),b=n(k);return !b?'':s==='none'&&a<b?'':a===b?'ok':s==='busy'?'go':a?'part':'no'};
  const li=(state,t,sub,val='')=>`<li data-s="${state}"><i aria-hidden="true">${state==='ok'?'✓':state==='go'?'…':state==='part'||state==='no'?'!':'·'}</i><span><b>${t}</b><small>${sub}</small></span><em>${val}</em></li>`;
  const cnt=k=>n(k)?`${ok(k)} / ${n(k)}`:'—',sy=+lsGet('bali-synced')||0,D=data.days.length;
- const bad=s==='part'?miss.map(j=>j.k==='file'?j.name:j.k==='map'?$t('峇里島地圖'):j.k==='app'?$t('網站與檔案檢視器'):'').filter(Boolean):[];
- const body=`<section class="aibox offbox"><div class="offst" data-s="${s}"><b role="status">${head[0]}</b><p>${esc(head[1])}</p>${s==='busy'?`<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${OFF.pct}"><i style="width:${OFF.pct}%"></i></div>`:''}</div>
- ${s==='busy'?'':`<div class="prow">${s==='ready'?`<button type="button" class="chip" data-off="again"${net?'':' disabled'}>${$t('重新下載')}</button>`:`<button type="button" class="chip pri" data-off="save"${net?'':' disabled'}>${s==='part'?$t('補存'):$t('全部存到這台裝置')}</button>`}${m?`<button type="button" class="chip" data-off="del">${$t('刪除離線資料')}</button>`:''}</div>`}
- <ul class="offl">${li(raw&&(s!=='none'||sy)?'ok':'',$t('行程、待辦、須知與旅費'),sy?$t('內容更新到 {0}',fmtTime(sy)):$t('包含地址、電話與兩種語言'),$t('{0} 天',D))}${li(st('file'),$t('文件與憑證'),$t('簽證、票券、付款證明等附件'),cnt('file'))}${li(n('map')?st('map'):'',$t('峇里島地圖'),n('map')?$t('全島與佩尼達島的道路、診所、藥局、超商、提款機'):$t('這個目的地還沒有離線地圖'),'')}${li(st('pic'),$t('照片'),$t('每一站的照片'),cnt('pic'))}${li(st('app'),$t('網站與檔案檢視器'),$t('沒有網路也能直接打開'),'')}</ul>
- ${bad.length?`<p class="offbad">${$t('還沒存到：')}${esc(bad.join($t('、')))}</p>`:''}
- <h3>${$t('離線時')}</h3><ul class="offn"><li>${$t('只能查看，不能修改或勾選，所以不會有改了卻沒存到的情況。')}</li><li>${$t('導航還是要靠 Google 地圖：先在 Google 地圖 App 下載峇里島的離線地圖。')}</li>${far.length&&n('map')?`<li>${$t('不在離線地圖裡的地點：{0}',esc(far.map(x=>x.pt.name).join($t('、'))))}</li>`:''}${isIOS()&&!standalone()?`<li>${$t('這裡存的只有這個瀏覽器能用。如果平常從主畫面圖示打開，請在那邊也按一次。')}</li>`:''}<li>${$t('登出，或密碼改了之後連上網，存好的行程和文件會從這台裝置清掉。')}</li></ul></section>`;
- return{kind:'off',title:$t('離線瀏覽'),body:`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="off">${body}</div>`}}
+ const names=s==='part'?offMiss().filter(j=>j.k==='file').map(j=>j.name):[];
+ return{kind:'off',title:$t('離線內容'),body:sheetBody('off',`<section class="aibox offbox">${mCard(offRow())}
+ <ul class="offl">${li(st('data'),$t('行程、待辦、須知與旅費'),sy?$t('內容更新到 {0}',fmtTime(sy)):$t('包含地址、電話與兩種語言'),$t('{0} 天',D))}${li(st('file'),$t('文件與憑證'),$t('簽證、票券、付款證明等附件'),cnt('file'))}${li(n('map')?st('map'):'',$t('峇里島地圖'),n('map')?$t('全島與佩尼達島的道路、診所、藥局、超商、提款機'):$t('這個目的地還沒有離線地圖'),'')}${li(st('pic'),$t('照片'),$t('每一站的照片'),cnt('pic'))}${li(st('app'),$t('網站與檔案檢視器'),$t('沒有網路也能直接打開'),'')}</ul>
+ ${names.length?`<p class="offbad">${$t('還沒存到：')}${esc(names.join($t('、')))}</p>`:''}
+ ${offHas()&&s!=='busy'?`<div class="prow"><button type="button" class="chip" data-off="del">${$t('刪除離線資料')}</button></div>`:''}
+ <h3>${$t('離線時')}</h3><ul class="offn"><li>${$t('只能查看，不能修改或勾選，所以不會有改了卻沒存到的情況。')}</li><li>${$t('導航還是要靠 Google 地圖：先在 Google 地圖 App 下載峇里島的離線地圖。')}</li>${far.length&&n('map')?`<li>${$t('不在離線地圖裡的地點：{0}',esc(far.map(x=>x.pt.name).join($t('、'))))}</li>`:''}${isIOS()&&!standalone()?`<li>${$t('這裡存的只有這個瀏覽器能用。如果平常從主畫面圖示打開，請在那邊也打開一次。')}</li>`:''}<li>${$t('登出，或密碼改了之後連上網，存好的行程和文件會從這台裝置清掉。')}</li></ul></section>`)}}
 function initOffline(){
  if(!/^https?:$/.test(location.protocol))return;
  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(()=>pushSync()).catch(()=>{});navigator.serviceWorker.addEventListener('message',e=>{if(e.data&&e.data.type==='trip-updated')refresh(0,true)})}
- vmCheck();offScan().catch(()=>{});offTick();
- if(!map||!offOK()||!window.L)return;
- const C=L.control({position:'bottomleft'});
- C.onAdd=()=>{const b=L.DomUtil.create('button','offbtn'),w=L.DomUtil.create('div','offctl');b.type='button';b.setAttribute('aria-haspopup','dialog');w.appendChild(b);L.DomEvent.disableClickPropagation(w);b.textContent=offLabel();w._check=offPaint;b.onclick=offGo;return w};
- C.addTo(map)}
+ vmCheck();offScan().catch(()=>{});offTick()}
 addEventListener('online',()=>{offPaint();offTick()});addEventListener('offline',offPaint);
 
 /* ---------- 禁用頁面縮放（iOS Safari 會忽略 viewport 設定，需攔截手勢；地圖用 touch 事件，不受影響） ---------- */

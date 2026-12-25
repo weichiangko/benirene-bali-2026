@@ -1,4 +1,4 @@
-const VERSION = 'v99';
+const VERSION = 'v100';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
@@ -80,6 +80,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // 離線瀏覽重新下載（?fresh=1）：一定要拿到伺服器上的，不要拿存好的那份充數
+  if (url.origin === location.origin && url.searchParams.has('fresh')) return;
   if (url.hostname === TILE_HOST) return e.respondWith(cacheFirst(req, TILES, true));
   if (url.pathname.includes('/storage/v1/object/public/')) return e.respondWith(cacheFirst(req, PHOTOS, false));
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return e.respondWith(cacheFirst(req, FONTS, false));
