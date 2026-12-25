@@ -221,6 +221,14 @@ const TITLES = {
   duplicate_site: '複製一份自己的網站', get_edit_status: '查看修改權限', set_edit_password: '設定修改密碼', check_update: '檢查公版更新', update_site: '更新到公版最新版', set_github_token: '設定 GitHub 權杖',
 };
 const LOCKED_HINT = () => `請使用者在 AI 的連接器／MCP 伺服器設定按「連線（Connect）」或「登入」，在跳出的頁面輸入這個網站的密碼（輸入一次就會記住），不要請使用者把密碼貼在對話裡。收不到登入回呼的雲端 AI：照 ${T.SITE}/ai 的「雲端配對」取得權杖。`;
+// 帶著失效的權杖來：說清楚為什麼、接下來怎麼做。狀態碼與標頭維持標準的 401，AI 用戶端照常處理
+const ENDED = {
+  password: ['這個連線已失效：網站密碼已經更改。', 'The site password was changed. Ask the user to connect again.'],
+  expired: ['這個連線已失效：權杖已過期。', 'The token has expired. Refresh it or ask the user to connect again.'],
+  removed: ['這個連線已被網站的使用者移除，不能再使用。請停止使用這個網站，不要自行重新連線；使用者要求時才重新配對。', 'This connection was removed by a user of the site. Do not reconnect unless the user asks.'],
+};
+async function ended(req) { try { const w = await AUTH.endedReason(req); return w ? { why: w, note: ENDED[w][0], hint: w === 'removed' ? '' : LOCKED_HINT(), en: ENDED[w][1] } : { note: '', hint: LOCKED_HINT() }; } catch { return { note: '', hint: LOCKED_HINT() }; } }
+const deny = (res, x) => res.setHeader('WWW-Authenticate', OA.challenge() + (x.why ? `, error="invalid_token", error_description="${x.en}"` : ''));
 const GUIDE_URI = 'trip://guide';
 const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const ICON = `${T.SITE}/icon-192.png`;
@@ -254,9 +262,9 @@ async function callTool(name, args, req) {
       return { ...out, message: out.view_locked ? '已打開：看網站、附件和 AI 讀取都要輸入網站密碼。' : '已關掉：瀏覽改回公開，只有修改要密碼。' };
     }
   }
-  if (!t[4] || !PUBLIC_READ.has(name)) { if (!(await AUTH.canView(req || { headers: {}, query: {} }))) throw AUTH.viewLockedError(); }
+  if (!t[4] || !PUBLIC_READ.has(name)) { if (!(await AUTH.canView(req || { headers: {}, query: {} }))) throw AUTH.viewLockedError(req ? (await ended(req)).note : ''); }
   if (name === 'set_edit_password') return AUTH.setPassword(args || {}, req).then(r => { delete r.token; return { ...r, next: r.locked ? '之後用 AI 修改時，AI 會請使用者輸入一次修改密碼（在連接器設定按「連線」或「登入」）。' : undefined }; });
-  if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError();
+  if (needsKey(name) && !(await AUTH.canEdit(req || { headers: {}, query: {} }))) throw AUTH.lockedError(req ? (await ended(req)).note : '');
   const result = await t[3](args || {}, req);
   if (!t[4] && name !== 'create_upload_url') { try { const r = await syncRoutes(); if (r.length) result.route_updated = true; } catch (e) { /* 路線失敗不影響修改本身 */ } if (name !== 'save_translations') P.notifySoon();
     if (result && result.pending === undefined) { try { const n = await L.pendingCount(); if (n) { result.translations_pending = n; result.translations_next = '還有內容沒翻譯：用 get_translation_tasks 取得清單，翻好後用 save_translations 補上' + RECONNECT; } } catch (e) { /* 不影響修改本身 */ } } }
@@ -306,7 +314,7 @@ module.exports = async function handler(req, res) {
     if (req.query.tool) { // 只讀工具可用 GET，方便只能讀網頁的 AI
       const t = TOOLS.find(t => t[0] === req.query.tool && t[4]);
       if (!t) return res.status(400).json({ error: '只有讀取類工具可用 GET；修改請用 POST（見 /llms.txt）' });
-      if (!PUBLIC_READ.has(t[0]) && !(await AUTH.canView(req))) { res.setHeader('WWW-Authenticate', OA.challenge()); return res.status(401).json({ error: `這個網站需要密碼才能瀏覽。${LOCKED_HINT()}` }); }
+      if (!PUBLIC_READ.has(t[0]) && !(await AUTH.canView(req))) { const x = await ended(req); deny(res, x); return res.status(401).json({ error: `${x.note}這個網站需要密碼才能瀏覽。${x.hint}` }); }
       const { tool, ...args } = req.query;
       for (const k of ['day', 'limit']) if (args[k] !== undefined) args[k] = Number(args[k]);
       try { return res.status(200).json(await t[3](args)); } catch (e) { return res.status(400).json({ error: String(e.message || e) }); }
@@ -326,15 +334,15 @@ module.exports = async function handler(req, res) {
   const onlyPublic = msgs.every(m => !m || m.method !== 'tools/call' || PUBLIC_READ.has(m.params && m.params.name));
   const needView = msgs.some(m => m && ['tools/call', 'resources/read'].includes(m.method)) && !onlyPublic;
   if ((init || needView) && await AUTH.isViewLocked() && !(await AUTH.canView(req))) {
-    res.setHeader('WWW-Authenticate', OA.challenge());
+    const x = await ended(req); deny(res, x);
     const m = msgs.find(m => m && m.id !== undefined);
-    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `這個網站需要密碼才能瀏覽。${LOCKED_HINT()}` } });
+    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `${x.note}這個網站需要密碼才能瀏覽。${x.hint}` } });
   }
   // 有修改密碼、這個連線還沒解鎖，又要執行修改工具：回 401，支援標準登入的 AI 會跳出這個網站的密碼頁（輸入一次就記住）
   if (msgs.some(m => m && m.method === 'tools/call' && m.params && needsKey(m.params.name)) && !(await AUTH.canEdit(req))) {
-    res.setHeader('WWW-Authenticate', OA.challenge());
+    const x = await ended(req); deny(res, x);
     const m = msgs.find(m => m && m.method === 'tools/call');
-    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `需要網站密碼才能修改。${LOCKED_HINT()}` } });
+    return res.status(401).json({ jsonrpc: '2.0', id: m ? m.id : null, error: { code: -32001, message: `${x.note}需要網站密碼才能修改。${x.hint}` } });
   }
   const out = (await A.run(A.fromRequest(req, 'mcp', ci), () => Promise.all(msgs.map(m => handle(m, req))))).filter(Boolean);
   if (!out.length) return res.status(202).end();

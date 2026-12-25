@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const { SITE, MCP_NAME } = require('./env');
 const AUTH = require('./auth');
 const DEV = require('./device');
+const CONN = require('./conn');
 
 const now = () => Math.floor(Date.now() / 1000);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -145,14 +146,17 @@ async function authorize(req, res) {
   const ai = aiLabel(c, f.redirect_uri);
   if (req.method !== 'POST') return htmlOut(res, 200, page({ title, ai, fields: f, locked }));
   if (locked && !(await AUTH.checkPassword(src.password))) return htmlOut(res, 401, page({ title, ai, fields: f, locked, error: '密碼不對，再試一次。' }));
-  const code = await AUTH.sign({ t: 'code', c: clientHash(c.id), r: f.redirect_uri, ch: f.code_challenge, exp: now() + 300 });
+  const code = await AUTH.sign({ t: 'code', c: clientHash(c.id), r: f.redirect_uri, ch: f.code_challenge, i: CONN.newId(), n: CONN.clean(ai), exp: now() + 300 });
   sendRedirect(res, f.redirect_uri, { code, state: f.state, iss: SITE });
 }
 
-async function issueTokens(via) {
-  const access = await AUTH.issueEdit({ via });
-  const ver = (await AUTH.unsign(access)).v;
-  return { access_token: access, token_type: 'Bearer', expires_in: 400 * 86400, refresh_token: await AUTH.sign({ t: 'refresh', v: ver, exp: now() + REFRESH_TTL }), scope: 'edit' };
+// 每個連線有自己的代號（i），換新權杖時沿用，網站上才能單獨移除它（見 conn.js）
+async function issueTokens(via, { id = CONN.newId(), name = '' } = {}) {
+  const who = { via, i: id, ...(name ? { n: name } : {}) };
+  const access = await AUTH.issueEdit(who);
+  const ver = (await AUTH.unsign(access)).v, exp = now() + REFRESH_TTL;
+  await CONN.record(id, { via, n: name, ver, exp: String(exp) });
+  return { access_token: access, token_type: 'Bearer', expires_in: 400 * 86400, refresh_token: await AUTH.sign({ t: 'refresh', v: ver, ...who, exp }), scope: 'edit' };
 }
 
 async function token(body = {}) {
@@ -165,14 +169,19 @@ async function token(body = {}) {
     if (body.redirect_uri && body.redirect_uri !== p.r) fail('invalid_grant', 'redirect_uri 不符');
     const ch = crypto.createHash('sha256').update(String(body.code_verifier || '')).digest('base64url');
     if (ch !== p.ch) fail('invalid_grant', 'PKCE 驗證失敗');
+    if (p.i && await CONN.isGone(p.i, true)) fail('invalid_grant', '這個連線已被移除');
+    return issueTokens('oauth', { id: p.i, name: p.n });
   } else if (body.grant_type === 'refresh_token') {
     const p = await AUTH.unsign(body.refresh_token);
     if (!p || p.t !== 'refresh') fail('invalid_grant', '請重新登入');
     // 換新通行證前確認密碼沒改過（refresh 也帶 ver）
     const probe = await AUTH.sign({ t: 'edit', v: p.v });
     if (!(await AUTH.validEdit(probe))) fail('invalid_grant', '修改密碼已變更，請重新輸入');
-  } else fail('unsupported_grant_type');
-  return issueTokens('oauth');
+    const c = await CONN.idOfRefresh(p);
+    if (c.gone) fail('invalid_grant', '這個連線已被網站的使用者移除，不能再使用。使用者要求時才重新配對，不要自行重連');
+    return issueTokens(p.via || 'oauth', { id: c.id, name: p.n });
+  }
+  return fail('unsupported_grant_type');
 }
 
 // 雲端配對：AI 發起、使用者核准（細節在 device.js）

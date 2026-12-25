@@ -96,7 +96,7 @@ async function redeem(body, clientHash, issue) {
   const gone = await AUTH.svc(`app_secrets?k=eq.${enc(k)}&v->>st=eq.approved`, { method: 'DELETE', prefer: 'return=representation' });
   if (!Array.isArray(gone) || gone.length !== 1) fail('invalid_grant', '這次配對已經兌換過，請重新配對');
   if (gone[0].v.ver !== await AUTH.passwordVersion(true)) fail('invalid_grant', '網站密碼已變更，請重新配對');
-  return issue('device');
+  return issue('device', { name: v.n });
 }
 
 // ---- 2. 使用者核准頁 ----

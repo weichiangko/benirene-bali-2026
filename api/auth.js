@@ -7,7 +7,9 @@
 //   GET  /api/auth?op=history           修改紀錄（同上）
 //   GET  /api/auth?op=file&p=<路徑>     附件：確認可以看之後，轉到幾分鐘內有效的私人下載網址
 //   POST /api/auth?op=viewlock {enabled}  打開／關掉「看網站也要密碼」（要有修改權限）
-//   POST /api/auth?op=logout            這台裝置登出（清掉瀏覽用的 cookie）
+//   POST /api/auth?op=logout            這台裝置登出（清掉瀏覽用的 cookie，也從連線名單拿掉）
+//   GET  /api/auth?op=conns             已連線的 AI 與裝置（要有修改權限）
+//   POST /api/auth?op=conn {action:'label'|'remove', id, label?, current_password?}  取名稱、移除（移除有效的連線要輸入密碼）
 //   /.well-known/oauth-*、/oauth/register|authorize|token          MCP 的標準登入（AI 跳出密碼輸入）
 //   /oauth/device_authorization、/api/pair                          雲端配對：給收不到 localhost 回呼的雲端 AI
 const AUTH = require('./_lib/auth');
@@ -16,6 +18,7 @@ const A = require('./_lib/actor');
 const P = require('./_lib/push');
 const { SB_URL, SB_WRITE, SB_SERVICE } = require('./_lib/env');
 const F = require('./_lib/files');
+const CONN = require('./_lib/conn');
 
 const TABLES = ['days', 'items', 'checks', 'notes', 'trip', 'expenses'];
 
@@ -105,18 +108,30 @@ module.exports = async function handler(req, res) {
       const locked = await AUTH.isLocked(), viewLocked = await AUTH.isViewLocked();
       const canEdit = locked ? await AUTH.canEdit(req) : true;
       // 之前已經在這台裝置解鎖修改的人：補發瀏覽用的 cookie，不用再輸入一次
-      if (viewLocked && canEdit && !(await AUTH.hasViewCookie(req))) await AUTH.setViewCookie(res, true);
-      return json(res, 200, { locked, view_locked: viewLocked, can_edit: canEdit, can_view: canEdit || await AUTH.canView(req) });
+      // 以前發的 cookie 沒有寫屬於哪個連線：r=1（記住這台裝置）或 r=0 時換一張有寫的，移除這台裝置時才會一起失效
+      const conn = locked && canEdit ? await AUTH.connOf(req) : null, id = conn && conn.ok ? conn.id : '';
+      if (viewLocked && canEdit && !(await AUTH.hasViewCookie(req))) await AUTH.setViewCookie(res, req.query.r !== '0', id);
+      else if (viewLocked && id && /^[01]$/.test(req.query.r || '') && (await AUTH.cookieConn(req)) !== id) await AUTH.setViewCookie(res, req.query.r === '1', id);
+      const why = locked && !canEdit ? await AUTH.endedReason(req) : '';
+      if (why === 'removed') AUTH.clearViewCookie(res);
+      return json(res, 200, { locked, view_locked: viewLocked, can_edit: canEdit, can_view: canEdit || await AUTH.canView(req), ...(why ? { ended: why } : {}) });
     }
     if (op === 'data' || op === 'history' || op === 'file') {
       if (!(await AUTH.canView(req))) {
         if (op === 'file') { res.setHeader('Content-Type', 'text/html; charset=utf-8'); return res.status(401).send('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>需要密碼</title><p style="font:17px system-ui;padding:24px">這個檔案需要網站密碼才能打開。請先<a href="/">回到網站</a>輸入密碼，再點一次檔案。</p>'); }
-        return json(res, 401, { error: '需要網站密碼', locked: true, view_locked: true });
+        const why = await AUTH.endedReason(req);
+        if (why === 'removed') AUTH.clearViewCookie(res);
+        return json(res, 401, { error: '需要網站密碼', locked: true, view_locked: true, ...(why ? { ended: why } : {}) });
       }
       if (op === 'data') return json(res, 200, await allData());
       if (op === 'history') return json(res, 200, await rest(`history?select=*&order=at.desc&limit=${Math.min(200, parseInt(req.query.limit, 10) || 60)}`));
       res.setHeader('Cache-Control', 'private, no-store');
       return res.redirect(302, await signedFile(req.query.p));
+    }
+    if (op === 'conns') {
+      if (!(await AUTH.isLocked())) return json(res, 200, { locked: false, rows: [] });
+      if (!(await AUTH.canEdit(req))) return json(res, 401, { error: '需要網站密碼', locked: true });
+      return json(res, 200, { locked: true, rows: await AUTH.connList(req) });
     }
     if (req.method !== 'POST') return json(res, 405, { error: '請用 POST' });
     const b = body(req);
@@ -124,20 +139,43 @@ module.exports = async function handler(req, res) {
     if (op === 'login') {
       if (!(await AUTH.isLocked())) return json(res, 200, { locked: false, token: '' });
       if (!(await AUTH.checkPassword(b.password))) return json(res, 401, { error: '密碼不對' });
-      await AUTH.setViewCookie(res, remember);
-      return json(res, 200, { locked: true, view_locked: await AUTH.isViewLocked(), token: await AUTH.issueEdit({ via: 'web' }) });
+      const id = await AUTH.webConn(req);
+      await AUTH.setViewCookie(res, remember, id);
+      return json(res, 200, { locked: true, view_locked: await AUTH.isViewLocked(), token: await AUTH.issueWeb(req, id) });
     }
-    if (op === 'logout') { AUTH.clearViewCookie(res); return json(res, 200, { ok: true }); }
+    if (op === 'logout') {
+      const c = await AUTH.connOf(req).catch(() => null);
+      if (c && c.ok && !CONN.isAI(c.p.via)) await CONN.remove(c.id, { push: false }).catch(() => {});
+      AUTH.clearViewCookie(res);
+      return json(res, 200, { ok: true });
+    }
+    if (op === 'conn') {
+      if (!(await AUTH.isLocked())) return json(res, 400, { error: '要先設定網站密碼' });
+      if (!(await AUTH.canEdit(req))) return json(res, 401, { error: '需要網站密碼', locked: true });
+      const row = (await AUTH.connList(req)).find(r => r.id === b.id);
+      if (!row) return json(res, 404, { error: '名單上已經沒有這個連線' });
+      if (b.action === 'label') { await CONN.rename(row.id, b.label); return json(res, 200, { ok: true }); }
+      if (b.action !== 'remove') return json(res, 400, { error: '不明的動作' });
+      if (row.state === 'ok') {
+        if (row.kind === 'pw') return json(res, 400, { error: '直接使用密碼的連線不能單獨移除，要更改網站密碼' });
+        // 移除有效的連線要輸入密碼：已連上的 AI 或裝置不能自己把別人踢掉
+        if (!(b.current_password && await AUTH.checkPassword(b.current_password))) return json(res, 401, { error: b.current_password ? '目前的密碼不對' : '要先輸入目前的網站密碼', locked: true });
+      }
+      await CONN.remove(row.id);
+      return json(res, 200, { ok: true });
+    }
     if (op === 'password') {
+      const cur = await AUTH.connOf(req).catch(() => null), keep = cur && cur.ok && !CONN.isAI(cur.p.via) ? cur.id : ''; // 改密碼的這台裝置沿用原來那一列
       const out = await AUTH.setPassword(b, req);
-      if (out.locked) await AUTH.setViewCookie(res, remember); else AUTH.clearViewCookie(res);
+      if (out.locked) { const id = keep || await AUTH.webConn(req); await AUTH.setViewCookie(res, remember, id); out.token = await AUTH.issueWeb(req, id); }
+      else AUTH.clearViewCookie(res);
       return json(res, 200, out);
     }
     if (op === 'viewlock') {
       if (!(await AUTH.isLocked())) return json(res, 400, { error: '要先設定網站密碼' });
       if (!(b.current_password && await AUTH.checkPassword(b.current_password))) return json(res, 401, { error: b.current_password ? '目前的密碼不對' : '要先輸入目前的網站密碼', locked: true });
       const out = await AUTH.setViewLock(!!b.enabled);
-      if (out.view_locked) await AUTH.setViewCookie(res, remember);
+      if (out.view_locked) { const c = await AUTH.connOf(req); await AUTH.setViewCookie(res, remember, c && c.ok ? c.id : ''); }
       return json(res, 200, out);
     }
     if (op === 'write') {
