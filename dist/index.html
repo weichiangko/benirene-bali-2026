@@ -1748,6 +1748,28 @@ html.phone.rainon .mright .pill,html.phone.rainon .mright .mbtn,html.phone.raino
 .mlang button[aria-pressed=true] b,.mlang button[aria-pressed=true] span{color:var(--green)}
 .mlang button[aria-pressed=true] span{font-weight:600}
 dialog#ps.ptool{background:var(--bg)}
+/* 已連線的 AI 與裝置 */
+.cnl{display:flex;flex-direction:column;gap:24px}
+.cnsum{margin:0;font-size:16px;font-weight:600;line-height:1.5}
+.cns h3{margin:0 0 8px;font-size:15px;font-weight:600}
+.cns h3 small{margin-left:8px;font-size:14px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.cns>.simple{margin:-2px 0 10px;font-size:14px}
+.cns ul,.cnn{list-style:none;margin:0;padding:0}
+.cnr{padding:14px 16px 8px}
+.cnr+.cnr{border-top:1px solid var(--line)}
+.cnh{display:flex;align-items:baseline;gap:10px}
+.cnh b{min-width:0;font-size:16px;font-weight:600;line-height:1.4;overflow-wrap:anywhere}
+.cnh em{flex:none;font-style:normal;font-size:13px;font-weight:600;color:var(--green)}
+.cnr p{margin:2px 0 0;font-size:14px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.cnr.off .cnt{color:var(--brown);font-weight:600}
+.cna{display:flex;flex-wrap:wrap;gap:0 20px;margin-top:2px}
+.cnb{min-height:44px;padding:0;border:0;background:none;color:var(--ink);font:inherit;font-size:14px;font-weight:500;text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px;cursor:pointer}
+.cnb.pri{color:var(--green);font-weight:600}
+.cnb:focus-visible{outline:2px solid var(--gold);outline-offset:2px;border-radius:6px}
+.cne label{display:block;font-size:14px;font-weight:600;margin-bottom:6px}
+.cne input{width:100%;box-sizing:border-box;height:46px;padding:0 14px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:inherit;font-size:16px}
+.cne input:focus{outline:none;border-color:var(--green)}
+.cnn{display:flex;flex-direction:column;gap:6px;font-size:14px;line-height:1.6;color:var(--muted)}
 dialog#ps[data-kind=more] .ppanel{gap:16px}
 html.phone dialog#ps[data-kind=more]{height:auto;max-height:calc(100dvh - env(safe-area-inset-top) - 28px)}
 html.phone dialog#ps[data-kind=more] .ppanel{flex:0 1 auto;padding-top:6px}
