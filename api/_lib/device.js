@@ -104,7 +104,7 @@ const T = {
   zh: {
     lang: 'zh-Hant', other: ['en', 'English'], tab: '連接 AI',
     enterH: '連接 AI', enterP: '輸入 AI 提供的 8 碼代碼。', codeL: '代碼', next: '繼續',
-    who: n => (n ? `「${n}」` : '這個 AI'), h: n => `允許${n}連線？`, p: t => `允許後可檢視及編輯「${t}」，包含旅費與附件。`,
+    who: n => (n ? `「${n}」` : '這個 AI'), h: n => `連接${n}？`, p: t => `允許後可檢視及編輯「${t}」，包含旅費與附件。`,
     check: '核對代碼', same: n => `須與${n}提供的代碼相同。`, pw: '輸入網站密碼', show: '顯示', hide: '隱藏', yes: '允許', no: '拒絕',
     warn: '如果這不是你發起的連線，請選擇「拒絕」。',
     okH: '已連線', okP: n => `請返回${n}。如果沒有自動繼續，請回覆「已允許」。`, noH: '已拒絕連線', noP: n => `${n}未取得存取權限。你可以關閉此頁。`,
@@ -139,7 +139,7 @@ function view({ esc, style, title }, lang, { h, p = '', body = '', code }) {
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><title>${esc(t.tab)}｜${esc(title)}</title><link rel="icon" href="/icon-192.png">
 <style>${style}
-h1{overflow-wrap:anywhere}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
+h1{overflow-wrap:anywhere;text-wrap:balance}main p{text-wrap:pretty}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
 .hint{margin:0 0 8px;text-align:left;font-size:14px;overflow-wrap:anywhere}
 .code{margin:0 0 20px;padding:14px;border-radius:14px;background:var(--bg);font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
 .warn{font-size:14px;color:var(--ink)}
