@@ -611,7 +611,7 @@ function renderChrome(){
  $('#mprev').disabled=S.day===0;$('#mnext').disabled=S.day===N();
  document.documentElement.classList.toggle('cover',S.day===0);
  ['#rainMap','#rainM'].forEach(s=>$(s).setAttribute('aria-pressed',S.rain));
- $('#rainMap').hidden=S.panel||!S.day;$('#rainM').hidden=!S.day||!S.rain; // 手機的雨天安排在「⋯」裡；打開時才留在上面，方便關掉
+ $('#rainMap').hidden=S.panel||!S.day;$('#rainM').hidden=!S.day||!S.rain;document.documentElement.classList.toggle('rainon',!!S.day&&S.rain); // 手機的雨天安排在「⋯」裡；打開時才留在上面，方便關掉
  $('#panel').hidden=layout==='desk'&&!S.panel&&S.day!==0;
  const tp=$('#togglePanel');tp.setAttribute('aria-expanded',S.panel);tp.setAttribute('aria-label',S.panel?$t('收合行程清單'):$t('顯示行程清單'));$('#tpFill').setAttribute('fill',S.panel?'var(--soft)':'none');
  ['#editT','#editM'].forEach(s=>{const b=$(s);if(b)b.setAttribute('aria-pressed',S.edit)});
