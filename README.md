@@ -10,6 +10,7 @@ https://benirene-bali-2026.vercel.app
 - `docs/`：依部署環境產生的文字範本（`{{SITE}}` 等變數換成這個網站的網址與旅程名稱），由 `api/site.js` 提供：`/ai`（`llms.txt`，給 AI 的說明）、`/install.sh`、`/duplicate`（複製網站的步驟）、`/manifest.webmanifest`；`/config.js` 也由它依環境變數產生。
 - `api/`：Vercel 函式。
   - `mcp.js`：MCP 伺服器（`/mcp`，Streamable HTTP，免登入），Claude 聊天、ChatGPT、Grok Bot、Claude Code、Codex 等都能接。包含 `duplicate_site` 工具。
+  - `_lib/device.js`：雲端配對（RFC 8628），給收不到 localhost 登入回呼的雲端 AI；核准頁在 `/api/pair`，狀態存在既有的 `app_secrets`。
   - `tools.js`、`openapi.js`：同一組工具的 REST 版（`/api/tools/<名稱>`、`/openapi.json`），給 ChatGPT 自訂 GPT 的動作使用。
   - `upload.js`、`resolve.js`、`route.js`：照片上傳、Google 地圖連結解析、路線計算。
   - `export.js`：整份行程的原始資料（`/api/export`），複製網站時當初始內容。

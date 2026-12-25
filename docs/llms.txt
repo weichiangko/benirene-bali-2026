@@ -1,6 +1,6 @@
 # 連上「{{LABEL}}」（給 AI 助理的完整說明）
 
-> 這是「{{LABEL}}」的旅行行程網站 {{SITE}}/ （{{DATES}}）。使用者請你「連上行程」時，照下面步驟把行程的 MCP 伺服器接到你自己身上，接好後使用者就能直接用一般對話叫你查看或修改行程。行程開放編輯，不需要登入、帳號或金鑰。
+> 這是「{{LABEL}}」的旅行行程網站 {{SITE}}/ （{{DATES}}）。使用者請你「連上行程」時，照下面步驟把行程的 MCP 伺服器接到你自己身上，接好後使用者就能直接用一般對話叫你查看或修改行程。不需要帳號；網站有設密碼時，使用者在網站的頁面輸入一次就好。
 
 MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
@@ -21,55 +21,156 @@ MCP 伺服器：`{{SITE}}/mcp`（Streamable HTTP，名稱 `{{NAME}}`）
 
 ### A. 你有自己的雲端電腦或持久工作區（Muse、Claude Duet、Grok Bot、ChatGPT Dots 等）：寫一個小 client 直接連（最快、最穩）
 
-雲端 Agent 不必等平台裝連接器，也**不要執行 install.sh**（它是給使用者自己電腦上的 Claude Code、Cursor 等工具用的，在你的雲端電腦上沒有用處）。MCP 伺服器本身就是一個 HTTP 網址，直接呼叫就好：
+雲端 Agent 不必等平台裝連接器，也**不要執行 install.sh**（它是給使用者自己電腦上的 Claude Code、Cursor 等工具用的，在你的雲端電腦上沒有用處）。MCP 伺服器本身就是一個 HTTP 網址，直接呼叫就好；網站有密碼時用「雲端配對」拿權杖，**不需要 localhost 回呼，也不需要使用者的電腦開著**：
 
-1. **放在會保留的資料夾**：在你的平台換機器、開新對話後還在的地方建一個資料夾，例如 Muse 的 `~/workspace/custom-connectors/{{NAME}}/`、Claude Duet 的 `/mnt/project-files/connectors/{{NAME}}/`。不要放 `/tmp` 或每次都會清掉的位置。
-2. **寫下 client**：把下面的程式存成這個資料夾裡的 `trip.py`（只用 Python 內建模組，不用安裝套件）。它用 JSON-RPC 呼叫 `tools/list` 和 `tools/call`，不需要先 `initialize`；伺服器回 JSON，若回成 SSE（`text/event-stream`）也會自動讀出來。
-3. **列出工具、建白名單**：執行 `python3 trip.py list`，看過每個工具的說明，把要開放的工具名稱一行一個寫進同一個資料夾的 `allowed.txt`（例如先開放讀取類 `get_itinerary`、`get_item`、`get_guide`，使用者要修改時再加修改類）。網站之後新增的工具會標「新」，不會自動開放，看過再加。
-4. **確認連上**：`python3 trip.py call get_itinerary`，讀到每天的行程就算連上。
-5. **記進你的長期記憶**：寫一行例如「{{LABEL}}行程網站：<資料夾>/trip.py，`list` 列工具、`call <工具> '<JSON 參數>'` 呼叫，修改前先讀 get_guide」，之後開新對話直接用，不用重做。
-6. 之後要查或改行程就執行 `call`。刪除類工具（`delete_*`、`remove_*`）照第 4 節的規則，先跟使用者確認。
+1. **放在會保留的資料夾**：在你的平台換機器、開新對話後還在的地方建一個資料夾，例如 Muse 的 `~/workspace/custom-connectors/{{NAME}}/`、Claude Duet 的 `/mnt/project-files/connectors/{{NAME}}/`、ChatGPT Dots 自己雲端電腦的家目錄 `~/trip-connector/`。不要放 `/tmp`、每次都會清掉的位置，或別人也打得開的共用資料夾。
+2. **寫下 client**：把下面的程式存成這個資料夾裡的 `trip.py`（只用 Python 內建模組，不用安裝套件）。
+3. **配對（網站有密碼時，只要一次）**：執行 `python3 trip.py pair "ChatGPT Dot"`（換成你自己的名稱）。把印出的**連結和代碼**傳給使用者，請他打開、確認代碼一樣、輸入網站密碼、按「允許」。不要請使用者把密碼貼在對話裡，也不要替他輸入。接著執行 `python3 trip.py finish`，它會等到核准，再把權杖存進同一個資料夾的 `token.json`（只有你的帳號讀得到，不會印出來）。連結 15 分鐘內有效；`finish` 顯示還沒核准就再執行一次。
+4. **確認連上**：`python3 trip.py check` 會實測 `initialize`、`tools/list`、`get_edit_status`、`get_itinerary` 和修改權限（不會改到任何資料），逐項印出 PASS／FAIL。
+5. **列出工具、建白名單**：執行 `python3 trip.py list`，看過每個工具的說明，把要開放的工具名稱一行一個寫進同一個資料夾的 `allowed.txt`（例如先開放讀取類 `get_itinerary`、`get_item`、`get_guide`，使用者要修改時再加修改類）。網站之後新增的工具會標「新」，不會自動開放，看過再加。
+6. **記進你的長期記憶**：寫一行例如「{{LABEL}}行程網站：<資料夾>/trip.py，`list` 列工具、`call <工具> '<JSON 參數>'` 呼叫，修改前先讀 get_guide」，之後開新對話直接用，不用重做。**只記資料夾位置，不要把權杖寫進記憶、對話或日誌。**
+7. 之後要查或改行程就執行 `call`，新的對話、新的連線都沿用同一份 `token.json`。刪除類工具（`delete_*`、`remove_*`）照第 4 節的規則，先跟使用者確認。
 
 ```python
 #!/usr/bin/env python3
-"""行程 MCP client。用法：python3 trip.py list ｜ python3 trip.py call <工具> '<JSON 參數>'"""
-import json, os, sys, urllib.error, urllib.request
+"""行程 MCP client（只用 Python 內建模組）
+python3 trip.py pair "你的名稱"            產生核准連結，傳給使用者
+python3 trip.py finish                     等使用者核准，把權杖存在同一個資料夾
+python3 trip.py check                      實測連線、讀取與修改權限（不改資料）
+python3 trip.py list                       列出工具
+python3 trip.py call <工具> '<JSON 參數>'  呼叫 allowed.txt 裡的工具"""
+import json, os, sys, time, urllib.error, urllib.request
 
-URL = os.environ.get("TRIP_MCP_URL", "{{SITE}}/mcp")
-ALLOW = os.path.join(os.path.dirname(os.path.abspath(__file__)), "allowed.txt")  # 看過才開放的工具，一行一個
+SITE = os.environ.get("TRIP_SITE", "{{SITE}}")
+HERE = os.path.dirname(os.path.abspath(__file__))
+TOKEN, PAIRING, ALLOW = (os.path.join(HERE, f) for f in ("token.json", "pairing.json", "allowed.txt"))
+DEVICE = "urn:ietf:params:oauth:grant-type:device_code"
 
-def rpc(method, params=None):
-    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}).encode()
-    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-    if os.environ.get("TRIP_EDIT_KEY"):  # 網站有修改密碼時，由使用者設在環境變數或密鑰設定，不要寫進檔案
-        headers["Authorization"] = "Bearer " + os.environ["TRIP_EDIT_KEY"]
+def load(path):
     try:
-        with urllib.request.urlopen(urllib.request.Request(URL, body, headers), timeout=60) as r:
-            text, ctype = r.read().decode("utf-8"), r.headers.get("Content-Type", "")
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+def save(path, data):  # 只有自己讀得到（0600）
+    with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    os.chmod(path, 0o600)
+
+def post(path, data, token=None):
+    name = load(TOKEN).get("name") or load(PAIRING).get("name") or "AI"
+    headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
+               "User-Agent": "trip-client/2 (" + name.encode("ascii", "ignore").decode() + ")"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    try:
+        with urllib.request.urlopen(urllib.request.Request(SITE + path, json.dumps(data).encode(), headers), timeout=60) as r:
+            status, text, ctype = r.status, r.read().decode("utf-8"), r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:
-        sys.exit(f"HTTP {e.code}：{e.read().decode('utf-8', 'replace')[:400]}")
+        status, text, ctype = e.code, e.read().decode("utf-8", "replace"), ""
     except urllib.error.URLError as e:
-        sys.exit(f"連不到 {URL}（{e.reason}）。若是 403 或 Tunnel 失敗，多半是網路允許清單擋住了這個網域。")
+        sys.exit(f"連不到 {SITE}（{e.reason}）。若是 403 或 Tunnel 失敗，多半是網路允許清單擋住了這個網域。")
     if "text/event-stream" in ctype:  # Streamable HTTP 可能用 SSE 回覆：取最後一個 data: 行
         text = [l[5:].strip() for l in text.splitlines() if l.startswith("data:")][-1]
-    msg = json.loads(text)
-    if "error" in msg:
-        sys.exit("錯誤：" + json.dumps(msg["error"], ensure_ascii=False))
+    try:
+        return status, json.loads(text) if text else {}
+    except ValueError:
+        return status, {"error": text[:300]}
+
+def pair(name):
+    status, c = post("/oauth/register", {"client_name": name, "grant_types": [DEVICE, "refresh_token"], "token_endpoint_auth_method": "none"})
+    if status != 201:
+        sys.exit(f"註冊失敗：{c}")
+    status, d = post("/oauth/device_authorization", {"client_id": c["client_id"]})
+    if status != 200:
+        sys.exit(f"配對失敗：{d}")
+    save(PAIRING, {"name": name, "client_id": c["client_id"], "device_code": d["device_code"], "interval": d["interval"], "until": time.time() + d["expires_in"]})
+    print(f"請使用者打開：{d['verification_uri_complete']}\n確認代碼：{d['user_code']}（{d['expires_in'] // 60} 分鐘內有效）\n核准後執行：python3 trip.py finish")
+
+def finish(wait=240):
+    p, stop = load(PAIRING), time.time() + wait
+    if not p:
+        sys.exit("還沒有配對，先執行 pair")
+    while time.time() < min(stop, p["until"] + 10):
+        status, r = post("/oauth/token", {"grant_type": DEVICE, "device_code": p["device_code"], "client_id": p["client_id"]})
+        if status == 200:
+            save(TOKEN, {**r, "name": p["name"], "saved_at": int(time.time())})
+            os.remove(PAIRING)
+            return print("已連上，權杖已存在這個資料夾。接著執行：python3 trip.py check")
+        if r.get("error") == "slow_down":
+            p["interval"] += 5
+        elif r.get("error") != "authorization_pending" and status < 500:
+            os.remove(PAIRING)
+            sys.exit(f"配對沒有完成（{r.get('error')}）：{r.get('error_description', '')}")
+        time.sleep(p["interval"])
+    save(PAIRING, p)
+    sys.exit("使用者還沒核准：再執行一次 finish，過期就重新 pair")
+
+def rpc(method, params=None, auth=True):
+    body = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
+    saved = load(TOKEN)
+    token = (saved.get("access_token") or os.environ.get("TRIP_EDIT_KEY")) if auth else None  # TRIP_EDIT_KEY：平台的密鑰設定（選用）
+    status, msg = post("/mcp", body, token)
+    if status == 401 and auth and saved.get("refresh_token"):  # 權杖到期：換一張新的再試一次
+        ok, new = post("/oauth/token", {"grant_type": "refresh_token", "refresh_token": saved["refresh_token"]})
+        if ok != 200:
+            sys.exit("權杖已失效（網站密碼可能改過），請重新配對：python3 trip.py pair \"你的名稱\"")
+        save(TOKEN, {**saved, **new, "saved_at": int(time.time())})
+        status, msg = post("/mcp", body, new["access_token"])
+    return status, msg
+
+def must(method, params=None):
+    status, msg = rpc(method, params)
+    if status == 401:
+        sys.exit("這個網站要密碼，還沒配對：python3 trip.py pair \"你的名稱\"")
+    if status != 200 or "error" in msg:
+        sys.exit(f"HTTP {status}：{json.dumps(msg.get('error', msg), ensure_ascii=False)}")
     return msg["result"]
+
+def check():
+    call = lambda tool, args=None, auth=True: rpc("tools/call", {"name": tool, "arguments": args or {}}, auth)
+    data = lambda m: (m.get("result") or {}).get("structuredContent") or {}
+    probe = {"item_id": "write-permission-check-not-a-real-id", "time": "00:00"}  # 不存在的項目：有權限也只會回「找不到項目」，不會改到資料
+    bad = 0
+    def line(name, ok, note=""):
+        nonlocal bad
+        bad += not ok
+        print(("PASS " if ok else "FAIL ") + name + (f"｜{note}" if note else ""))
+    s, m = rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": load(TOKEN).get("name", "AI"), "version": "2"}})
+    line("initialize", s == 200 and "result" in m, f"HTTP {s}")
+    s, m = rpc("tools/list")
+    line("tools/list", s == 200 and bool(m.get("result", {}).get("tools")), f"{len(m.get('result', {}).get('tools', []))} 個工具")
+    s, m = call("get_edit_status")
+    line("get_edit_status", data(m).get("can_edit") is True, f"can_view={data(m).get('can_view')} can_edit={data(m).get('can_edit')}")
+    s, m = call("get_itinerary")
+    line("get_itinerary", bool(data(m).get("days")), f"HTTP {s}，{len(data(m).get('days', []))} 天")
+    s, m = call("update_item", probe)
+    text = " ".join(c.get("text", "") for c in (m.get("result") or {}).get("content", []))
+    line("修改權限（不改資料）", s == 200 and "找不到項目" in text, f"HTTP {s}")
+    if data(call("get_edit_status", auth=False)[1]).get("locked"):
+        line("沒有權杖不能修改", call("update_item", probe, auth=False)[0] == 401)
+    sys.exit(1 if bad else 0)
 
 def allowed():
     return set(open(ALLOW, encoding="utf-8").read().split()) if os.path.exists(ALLOW) else set()
 
 if __name__ == "__main__":
     cmd = sys.argv[1:] or ["list"]
-    if cmd[0] == "list":
+    if cmd[0] == "pair":
+        pair(cmd[1] if len(cmd) > 1 else "AI")
+    elif cmd[0] == "finish":
+        finish(int(cmd[1]) if len(cmd) > 1 else 240)
+    elif cmd[0] == "check":
+        check()
+    elif cmd[0] == "list":
         ok = allowed()
-        for t in rpc("tools/list")["tools"]:
+        for t in must("tools/list")["tools"]:
             print(("✓ " if t["name"] in ok else "新 ") + t["name"] + "｜" + (t.get("description") or "").split("\n")[0][:70])
     elif cmd[0] == "call" and len(cmd) >= 2:
         if cmd[1] not in allowed():
             sys.exit(f"{cmd[1]} 不在 allowed.txt：先用 list 看過說明，確定要用再加進去。")
-        res = rpc("tools/call", {"name": cmd[1], "arguments": json.loads(cmd[2]) if len(cmd) > 2 else {}})
+        res = must("tools/call", {"name": cmd[1], "arguments": json.loads(cmd[2]) if len(cmd) > 2 else {}})
         print("\n".join(c.get("text", "") for c in res.get("content", [])))
         if res.get("isError"):
             sys.exit(1)
@@ -77,7 +178,63 @@ if __name__ == "__main__":
         sys.exit(__doc__)
 ```
 
-沒有 Python 的話，用 curl 也一樣（`tools/list` 列出所有工具與參數格式）：
+#### 雲端配對 API（不能用上面的程式，或想自己實作時）
+
+標準的 OAuth 2.0 Device Authorization Grant（RFC 8628）。三個端點都收 JSON 或 `application/x-www-form-urlencoded` 的 POST，也列在 `{{SITE}}/.well-known/oauth-authorization-server`。
+
+**1. 註冊**（`client_id` 可以留著重複用）
+
+```
+POST {{SITE}}/oauth/register
+{"client_name": "ChatGPT Dot", "grant_types": ["urn:ietf:params:oauth:grant-type:device_code", "refresh_token"], "token_endpoint_auth_method": "none"}
+→ 201 {"client_id": "…", …}
+```
+
+**2. 發起配對**
+
+```
+POST {{SITE}}/oauth/device_authorization
+{"client_id": "…"}
+→ 200 {"device_code": "…", "user_code": "BCDF-GHJK", "verification_uri": "{{SITE}}/api/pair",
+       "verification_uri_complete": "{{SITE}}/api/pair?code=BCDF-GHJK", "expires_in": 900, "interval": 5}
+```
+
+把 `verification_uri_complete` 和 `user_code` 傳給使用者。`device_code` 是秘密，自己留著，不要傳給使用者、寫進網址或日誌。
+
+**3. 輪詢，拿權杖**（每 `interval` 秒一次）
+
+```
+POST {{SITE}}/oauth/token
+{"grant_type": "urn:ietf:params:oauth:grant-type:device_code", "device_code": "…", "client_id": "…"}
+→ 200 {"access_token": "…", "token_type": "Bearer", "expires_in": 34560000, "refresh_token": "…", "scope": "edit"}
+```
+
+還沒好或失敗時回 HTTP 400，`error` 是：
+
+- `authorization_pending`：使用者還沒按，照間隔繼續問。
+- `slow_down`：問太快，之後的間隔多加 5 秒。
+- `access_denied`：使用者按了拒絕，或密碼錯太多次。停止輪詢，不要自動重試。
+- `expired_token`：超過 15 分鐘，從第 2 步重來。
+- `invalid_grant`：`device_code` 不對、已經兌換過（只能兌換一次），或核准後網站密碼改了。從第 2 步重來。
+- `invalid_client`、`unauthorized_client`：`client_id` 不對，或註冊時沒有寫上面的 `grant_types`。從第 1 步重來。
+- 發起配對時的 HTTP 429 `temporarily_unavailable`：同一個來源 10 分鐘內最多 10 次，照 `Retry-After` 等。
+
+**4. 使用**：每個 MCP 請求都帶 `Authorization: Bearer <access_token>`，POST 到 `{{SITE}}/mcp`。`initialize`、`tools/list`、`tools/call` 都一樣；沒有 session 也能呼叫。沒帶、過期或密碼改過會回 HTTP 401。
+
+**5. 續用**：`access_token` 有效約 400 天。到期前後都可以用 `{"grant_type": "refresh_token", "refresh_token": "…"}` 向同一個 `/oauth/token` 換新的，不用再找使用者。網站密碼一改，所有權杖和 refresh token 立刻失效，要重新配對。
+
+**測試修改權限但不改資料**：`tools/call` 呼叫 `update_item`，`arguments` 用 `{"item_id": "write-permission-check-not-a-real-id", "time": "00:00"}`。有權限回 HTTP 200 和「找不到項目」；沒有權限回 HTTP 401。
+
+**前提與限制（看你的平台）**
+
+- 你的雲端電腦要能執行程式、對 `{{SITE}}` 發 HTTPS POST，並自訂 `Authorization` 標頭。只有瀏覽器、不能執行程式的環境用不了，改用下面 C。
+- 能不能沿用，取決於你的平台會不會保留資料夾。清掉了就重新配對一次，不會影響行程。
+- 權杖等於這個網站的完整讀寫權限。同一台雲端電腦上的其他程式可能讀得到檔案；平台有密鑰保管功能時優先用它。
+- 要停掉單一 AI 的權限，目前只能更改網站密碼，其他 AI 和裝置也要重新輸入。
+
+**In English:** if you cannot receive a localhost OAuth callback, register with the device_code grant, POST to `/oauth/device_authorization`, give the user `verification_uri_complete` and `user_code`, and poll `/oauth/token` every `interval` seconds. The user approves on this site with the site password; never ask for it in chat. Store the returned tokens privately in storage that survives new sessions, and send `Authorization: Bearer <access_token>` with every request to `{{SITE}}/mcp`.
+
+沒有 Python 的話，用 curl 也一樣（`tools/list` 列出所有工具與參數格式；網站有密碼時加上 `-H "Authorization: Bearer $TRIP_TOKEN"`）：
 
 ```
 curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
@@ -86,11 +243,11 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: app
 
 **連不到（網路被擋）**：如果請求被拒（403、`Tunnel connection failed`、`connect_rejected`，或你的平台說這個網域不在允許清單），是你的雲端電腦的網路允許清單擋住了。不要換別的網址或繞路，用一句話請使用者到你的平台的網路存取設定（例如 Claude Duet 的 Network access）把這個網站的網域（`{{SITE}}` 去掉 `https://`）加進允許清單；使用者加好後**馬上就能連，不用重開機器**，直接重跑 `list`。使用者不想開放網路時，改請他加自訂連接器（見 C 的 Claude 步驟）。
 
-**網站有修改密碼**：讀取照常，修改會回「需要修改密碼」（HTTP 401）。不要請使用者把密碼貼在對話裡。請使用者把修改密碼存進你的平台的密鑰或環境變數設定，名稱 `TRIP_EDIT_KEY`（client 會自動帶上，不要把密碼寫進檔案或記憶）；平台沒有這種設定時，改請他加自訂連接器，第一次修改會跳出網站的密碼頁。
+**網站有密碼**：用上面的 `pair`、`finish` 配對一次。不要請使用者把密碼貼在對話裡，也不要把密碼寫進檔案或記憶。（平台有密鑰設定時，使用者也可以自己把密碼存成 `TRIP_EDIT_KEY`，client 會自動帶上。）
 
 **平台有內建「新增 MCP 伺服器」工具時**也可以用它，兩種擇一即可：名稱 `{{NAME}}`（顯示名稱「{{SHORT}}」）、網址 `{{SITE}}/mcp`、傳輸方式 Streamable HTTP（只能選 SSE 或 HTTP 時選 HTTP）、驗證：無。
 
-**Claude Duet**：使用者的 Claude 帳號若已加了這個網站的連接器，你會直接有行程工具（第 1 步），不用寫 client。沒有的話照上面 1–6 步，資料夾用 `/mnt/project-files/`。不要在雲端電腦執行 install.sh 或 `claude mcp add`，那不會加到使用者的帳號。使用者想在手機 App 或 claude.ai 也能用，再給他這個連結按「新增」：{{ADD_LINK}}
+**Claude Duet**：使用者的 Claude 帳號若已加了這個網站的連接器，你會直接有行程工具（第 1 步），不用寫 client。沒有的話照上面 1–7 步，資料夾用 `/mnt/project-files/`。不要在雲端電腦執行 install.sh 或 `claude mcp add`，那不會加到使用者的帳號。使用者想在手機 App 或 claude.ai 也能用，再給他這個連結按「新增」：{{ADD_LINK}}
 
 連上之後直接進行第 3 步；打開網站時把網址 {{SITE}}/ 傳給使用者請他點開。
 
@@ -148,6 +305,7 @@ curl -s -X POST {{SITE}}/mcp -H 'Content-Type: application/json' -H 'Accept: app
 網站主人可以設定網站密碼：**修改要密碼**（網站、MCP、REST、上傳都一樣）。網站主人也可以打開「看網站也要密碼」（`view_lock`），用同一組密碼保護瀏覽、旅費、附件和 AI 讀取；打開後，讀取工具同樣要先解鎖。
 - 用 `get_edit_status` 查看有沒有密碼（`locked`）、看網站要不要密碼（`view_locked`）、這個連線能不能修改。
 - 修改工具回「需要修改密碼」（HTTP 401）時：支援標準登入的 AI 用戶端會自己跳出這個網站的密碼頁；沒有跳出時，請使用者到 AI 的連接器／MCP 設定按「連線（Connect）」或「登入」，在網站的頁面輸入密碼。**輸入一次就會記住**，之後不用再輸入。
+- 收不到登入回呼的雲端 AI（登入卡在 `localhost` 或 `127.0.0.1`）：用第 2 節 A 的「雲端配對」。
 - 不支援登入的環境：MCP 網址改成 `{{SITE}}/mcp?key=<修改密碼>`，或每個請求加 `Authorization: Bearer <修改密碼>`。
 - **不要請使用者把密碼貼在對話裡**；只有使用者要設定或修改密碼時才用 `set_edit_password`（不要在回覆中重複密碼）。
 
