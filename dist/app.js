@@ -511,15 +511,15 @@ function panelCover(){const t=data.trip||DEFAULT_TRIP,C=data.checks,done=C.filte
 ${foot(null,'cv-in')}</div>`}
 
 /* ---------- render ---------- */
-/* 右上角「⋯」選單（參考 Notion 的頁面選單）：分組卡片、一列一件事。手機是底部面板，其他寬度是按鈕下方的小選單；
-   說明、紀錄這類內容多的，從選單再打開一層。每一頁都能用，不只封面 */
+/* 右上角「⋯」選單（參考 Notion 的頁面選單）：分組卡片、一列一件事。手機是底部面板，其他寬度是右側抽屜；
+   說明、紀錄這類內容多的，在同一片面板裡往下一層，標題列有返回。每一頁都能用，不只封面 */
 const TOOL_SHEETS=new Set(['more','off','ai','dup','push','lock','hist']);
 const sheetBody=(k,b)=>`<div class="ppanel" id="pp" role="region" aria-labelledby="psT" data-tab="${k}">${b}</div>`;
 const MIC={off:'<circle cx="12" cy="12" r="9"/><path d="M12 7.5v8.5"/><path d="M8.5 12.5L12 16l3.5-3.5"/>',box:'<path d="M4 8l1.6-3.4A1 1 0 0 1 6.5 4h11a1 1 0 0 1 .9.6L20 8v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M4 8h16"/><path d="M10 12h4"/>',link:'<path d="M10 13.5a4 4 0 0 0 6 .4l3-3a4 4 0 0 0-5.7-5.7l-1.4 1.4"/><path d="M14 10.5a4 4 0 0 0-6-.4l-3 3a4 4 0 0 0 5.7 5.7l1.4-1.4"/>',rain:'<path d="M12 3v1"/><path d="M4 12a8 8 0 0 1 16 0z"/><path d="M12 12v6a2 2 0 0 1-4 0"/>',lock:'<rect x="5" y="11" width="14" height="10" rx="2.5"/><path d="M8 11V7.5a4 4 0 0 1 8 0V11"/>',ai:'<path d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9z"/><path d="M18.5 15.5l.8 1.9 1.9.8-1.9.8-.8 1.9-.8-1.9-1.9-.8 1.9-.8z"/>',dup:'<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',bell:'<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',hist:'<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3.5 4v4h4"/><path d="M12 7.5V12l3 2"/>',share:'<path d="M12 3v12"/><path d="M8 7l4-4 4 4"/><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1"/>'};
 // 一列：圖示＋名稱（下面可以有一行說明）＋右邊的值／箭頭／開關
 const mRow=(id,ic,title,attr,{sub='',val='',sw=null,warn=false,go=false,bar=null}={})=>`<button type="button" class="mrow${warn?' warn':''}" id="${id}" ${attr}${sw===null?'':` role="switch" aria-checked="${!!sw}"`}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${MIC[ic]}</svg><span class="mrt"><b>${title}</b>${sub?`<small>${sub}</small>`:''}${bar===null?'':`<span class="bar" aria-hidden="true"><i style="width:${bar}%"></i></span>`}</span>${val?`<em>${val}</em>`:''}${sw!==null?'<span class="msw" aria-hidden="true"></span>':go?'<span class="mgo" aria-hidden="true"></span>':''}</button>`;
 const mCard=(...rows)=>{const r=rows.filter(Boolean);return r.length?`<div class="mcard">${r.join('')}</div>`:''};
-const mGo=(id,ic,title,k,o={})=>mRow(id,ic,title,`data-psheet="${k}" aria-haspopup="dialog"`,{go:true,...o});
+const mGo=(id,ic,title,k,o={})=>mRow(id,ic,title,`data-psheet="${k}"`,{go:true,...o});
 function moreSheet(){const d=day(),easy=pushEasy();
  const lang=LANGS_ON.length<2?'':`<div class="mcard mlang" role="group" aria-label="${$t('語言')}">${LANGS_ON.map(l=>`<button type="button" id="mLang-${l}" data-lang="${l}" lang="${l}" aria-pressed="${l===LANG}"><b aria-hidden="true">${I18.LANGS[l].short}</b><span>${I18.LANGS[l].label}</span></button>`).join('')}</div>`;
  return{kind:'more',title:$t('更多'),body:sheetBody('more',lang
@@ -535,10 +535,9 @@ const toolSheet=k=>k==='more'?moreSheet():k==='off'?offSheet():k==='ai'?{kind:k,
  :{kind:'hist',title:$t('修改紀錄'),meta:$t('可還原'),body:sheetBody('hist',`<div class="hlist" id="histList"><p class="simple">${$t('載入中…')}</p></div>`)};
 const moreBtn=()=>[...document.querySelectorAll('[data-more]')].find(b=>b.offsetParent);
 function repaintMore(){const d=$('#ps');if(d&&d.open&&d.dataset.kind==='more')syncSheet()}
-// 小選單貼在「⋯」按鈕下方、右緣對齊
-function placeMore(){const b=moreBtn(),d=$('#ps');if(!b||!d)return;const r=b.getBoundingClientRect();d.style.setProperty('--mt',Math.round(r.bottom+8)+'px');d.style.setProperty('--mr',Math.max(12,Math.round(document.documentElement.clientWidth-r.right))+'px')}
-// 從選單打開的那一層：手機標題左邊有返回，回到選單
-function backToMore(){S.sheetBack=false;S.sheet='more';renderPanel()}
+// 同一片面板裡換層：進去時焦點放在返回，回來時放回剛才那一列、捲到原來的位置
+function intoTool(k){const d=$('#ps'),pp=$('#pp');if(d.open&&d.dataset.kind==='more'){S.moreTop=pp?pp.scrollTop:0;S.sheetBack=true;S.sheetDir='in'}S.sheet=k}
+function backToMore(){const k=S.sheet;S.sheetBack=false;S.sheet='more';S.sheetDir='out';renderPanel();const pp=$('#pp'),b=document.querySelector(`#ps .mrow[data-psheet="${k}"]`);if(pp)pp.scrollTop=S.moreTop||0;if(b)b.focus({preventScroll:true})}
 let SHEET=null;
 // 行前資料的面板：<dialog>，手機是底部面板（可往下拖）、其他寬度是右側抽屜；點背景、Esc 或返回鍵關閉
 // 面板會蓋住頁面右上角的編輯按鈕，所以有可編輯內容的面板，標題列也放一顆（同一個狀態）
@@ -566,9 +565,12 @@ function morphKids(a,b){const old=new Map();for(const n of a.childNodes){const k
  skip();while(at){const x=at.nextSibling;if(at!==TOAST)at.remove();at=x}}
 const toFrag=h=>{const t=document.createElement('template');t.innerHTML=h;return t.content};
 function syncSheet(){const d=$('#ps');if(!d||!d.open)return;const tool=TOOL_SHEETS.has(S.sheet);if(tool)SHEET=toolSheet(S.sheet);if((S.day&&!tool)||!SHEET){closeSheet(false,true);return}
- if(SHEET.kind==='more')placeMore();
+ d.classList.toggle('tools',tool);const dir=S.sheetDir,h0=dir?d.offsetHeight:0;S.sheetDir='';
  if(SHEET.kind==='hist'&&d.dataset.kind==='hist'&&$('#histList'))return;const same=d.dataset.kind===SHEET.kind;d.dataset.kind=SHEET.kind;
- const html=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr">${S.sheetBack?`<button type="button" class="psb" data-psback aria-label="${$t('返回')}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`:''}<h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;if(same&&d.querySelector('.psh'))morphKids(d,toFrag(html));else d.innerHTML=html;placeToast();if(SHEET.kind==='hist')loadHistory()}
+ const html=`<div class="psh"><span class="psbar" aria-hidden="true"></span><div class="pshr">${S.sheetBack?`<button type="button" class="psb" data-psback aria-label="${$t('返回')}" title="${$t('更多')}"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button>`:''}<h2 id="psT">${SHEET.title}${SHEET.meta?`<small>${SHEET.meta}</small>`:''}</h2><button type="button" class="psx" data-psclose aria-label="${$t('關閉')}"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>${ED_KINDS.has(SHEET.kind)?`<button type="button" class="psed${S.edit?' on':''}" data-psedit><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${S.edit?'<path d="M5 12.5l4.5 4.5L19 7.5"/>':'<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'}</svg><span>${S.edit?$t('完成'):$t('編輯')}</span></button>`:''}</div></div>${SHEET.body}`;if(same&&d.querySelector('.psh'))morphKids(d,toFrag(html));else d.innerHTML=html;placeToast();if(SHEET.kind==='hist')loadHistory();
+ if(!dir)return;const pp=$('#pp'),b=d.querySelector('.psb');if(b)b.focus({preventScroll:true});if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+ pp.animate([{opacity:0,transform:`translateX(${dir==='in'?28:-28}px)`},{opacity:1,transform:'none'}],{duration:220,easing:'cubic-bezier(.2,.8,.2,1)'});
+ const h1=d.offsetHeight;if(h1!==h0)d.animate([{height:h0+'px'},{height:h1+'px'}],{duration:260,easing:'cubic-bezier(.2,.8,.2,1)'})}
 function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d._end();if(d.open){renderPanel();return}d.classList.remove('closing');d.style.transform='';d.style.transition='';
  d.showModal();renderPanel();const pp=$('#pp');if(pp)pp.scrollTop=0;
  if(push)history.pushState({...(history.state||{}),ps:1},'')}
@@ -576,9 +578,8 @@ function openSheet(push=true){const d=$('#ps');if(!d)return;if(d.open&&d._end)d.
 let psSkip=false;
 function closeSheet(fromPop=false,instant=false){const d=$('#ps');if(!d||!d.open)return;if(d.classList.contains('closing')){if(instant&&d._end)d._end();return}
  if(!fromPop&&history.state&&history.state.ps){psSkip=true;history.back()}
- const kind=d.dataset.kind,pop=kind==='more'&&sideL();S.sheetBack=false;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing');d.style.transform='';d.style.transition='';d.innerHTML='';placeToast();if(!S.day)renderPanel();if(TOOL_SHEETS.has(kind)){const b=moreBtn();if(b)b.focus({preventScroll:true})}else if(sideL()&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
+ const kind=d.dataset.kind;S.sheetBack=false;let fin=false;const end=d._end=()=>{if(fin)return;fin=true;d._end=null;d.close();d.dataset.kind='';d.classList.remove('closing','tools');d.style.transform='';d.style.transition='';d.innerHTML='';placeToast();if(!S.day)renderPanel();if(TOOL_SHEETS.has(kind)){const b=moreBtn();if(b)b.focus({preventScroll:true})}else if(sideL()&&!S.day){const b=document.querySelector(`.pent[data-psheet="${kind}"]`);if(b)b.focus({preventScroll:true})}};
  if(instant||matchMedia('(prefers-reduced-motion: reduce)').matches){end();return}
- if(pop){d.classList.add('closing');setTimeout(end,130);return}
  d.classList.add('closing');d.style.transition='transform .24s cubic-bezier(.4,0,1,1)';requestAnimationFrame(()=>{d.style.transform=sideL()?'translateX(100%)':'translateY(100%)'});d.addEventListener('transitionend',end,{once:true});setTimeout(end,320)}
 // 待辦的日期跳轉列：在面板內捲到那一組；捲動時標示目前所在的日期
 function pgJump(k){const pp=$('#ps[open] #pp')||$('#pp'),g=pp&&pp.querySelector(`.pg[data-pg="${k}"]`);if(!g)return;const nav=pp.querySelector('.pjump'),off=(nav?nav.offsetHeight:0)+8;const gy=g.getBoundingClientRect().top-pp.getBoundingClientRect().top+pp.scrollTop;
@@ -1100,7 +1101,7 @@ document.addEventListener('click',e=>{
  if(ds.push){if(!PUSH.busy)(ds.push==='on'?pushOn:pushOff)();return}
  if(ds.lock){lockAction(ds.lock);return}
  if(ds.off){({sw:offToggle,del:offRemove})[ds.off]();return}
- if(ds.psheet){S.sheetBack=$('#ps').open&&$('#ps').dataset.kind==='more';S.sheet=ds.psheet;if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
+ if(ds.psheet){intoTool(ds.psheet);if(['prep','notes','budget'].includes(ds.psheet)){S.ptab=ds.psheet;lsSet('bali-ptab',ds.psheet)}openSheet();return}
  if(ds.psclose!==undefined){closeSheet();return}
  if(ds.psedit!==undefined){sheetEdit();return}
  if(ds.bcat!==undefined){S.bcat=ds.bcat&&S.bcat!==ds.bcat?ds.bcat:null;renderPanel();const b=[...$$('.blegend [data-bcat]')].find(x=>x.dataset.bcat===(S.bcat||ds.bcat));if(b)b.focus({preventScroll:true});return}
@@ -1135,7 +1136,7 @@ document.addEventListener('change',e=>{const c=e.target.closest('[data-check]');
 document.addEventListener('keydown',e=>{
  const menu=$('#dmenu'),open=menu&&!menu.hidden;
  if(e.key==='Escape'&&S.picking){$('#pickX').click();return}
- if(e.key==='Escape'&&!$('#lb').open&&!$('#ed').open){const sOpen=S.search||document.querySelector('.results.show')!==null||!!$('#q').value||!!$('#mq').value;closeSearch();if(open){setDayMenu(false);$('#mlabel').focus()}else if(!sOpen&&!e.target.closest('input,textarea,select'))deselect()}
+ if(e.key==='Escape'&&!$('#lb').open&&!$('#ed').open&&!$('#ps').open){const sOpen=S.search||document.querySelector('.results.show')!==null||!!$('#q').value||!!$('#mq').value;closeSearch();if(open){setDayMenu(false);$('#mlabel').focus()}else if(!sOpen&&!e.target.closest('input,textarea,select'))deselect()}
  if(e.key!=='ArrowDown'&&e.key!=='ArrowUp'&&e.key!=='Home'&&e.key!=='End')return;
  if(!open){if((e.key==='ArrowDown'||e.key==='ArrowUp')&&document.activeElement===$('#mlabel')){e.preventDefault();setDayMenu(true);const cur=$('#dmenu a[aria-current=page]')||$('#dmenu a');if(cur)cur.focus()}return}
  const items=[...menu.querySelectorAll('a')];if(!items.length)return;e.preventDefault();
@@ -1249,9 +1250,9 @@ function fitApp(){const r=document.documentElement;if(!(navigator.standalone||ma
 function relayout(){fitApp();const nl=L_(),changed=nl!==layout;layout=nl;document.documentElement.classList.toggle('touch',layout!=='desk');document.documentElement.classList.toggle('tab',layout==='tab');document.documentElement.classList.toggle('phone',layout==='phone');if(changed&&S._init){S.snap=defSnap();renderChrome();renderPanel()}applySnap(false);if(map){const before=map.getSize();map.invalidateSize(false);const after=map.getSize();if(changed||before.x!==after.x||before.y!==after.y)S.day?fitDay():fitAll()}}
 let rt;const onResize=()=>{clearTimeout(rt);rt=setTimeout(relayout,120)};addEventListener('resize',onResize);if(window.visualViewport)visualViewport.addEventListener('resize',onResize);
 addEventListener('hashchange',()=>{closeSheet(true,true);route()});
-addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps)){if(S.sheetBack&&!sideL()&&!d.classList.contains('closing')){backToMore();history.pushState({...(history.state||{}),ps:1},'');return}closeSheet(true)}});
+addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps)){if(S.sheetBack&&!d.classList.contains('closing')){backToMore();history.pushState({...(history.state||{}),ps:1},'');return}closeSheet(true)}});
 (()=>{const d=$('#ps');if(!d)return;
- d.addEventListener('cancel',e=>{e.preventDefault();closeSheet()});
+ d.addEventListener('cancel',e=>{e.preventDefault();if(S.sheetBack&&!d.classList.contains('closing'))backToMore();else closeSheet()}); // Esc：先回選單，再關閉
  d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeSheet()});
  // 往下拖關閉：標題列隨時可拖；內容捲到最上面時往下拉也可以
  let y0=0,t0=0,dy=0,on=false,moved=false;
