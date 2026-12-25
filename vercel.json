@@ -65,6 +65,14 @@
       "destination": "/api/auth?op=token"
     },
     {
+      "source": "/oauth/device_authorization",
+      "destination": "/api/auth?op=device"
+    },
+    {
+      "source": "/api/pair",
+      "destination": "/api/auth?op=pair"
+    },
+    {
       "source": "/api/tools/:name",
       "destination": "/api/tools?name=:name"
     },

@@ -95,6 +95,15 @@ async function unsign(token) {
   } catch { return null; }
 }
 
+// 伺服器金鑰做的雜湊：短代碼、IP 只存這個，不存原文
+const mac = async s => crypto.createHmac('sha256', await key()).update(String(s)).digest('hex');
+// 目前密碼的版本（沒設密碼是空字串）；fresh=true 先丟掉幾秒的快取
+async function passwordVersion(fresh) {
+  if (fresh) pwCache = null;
+  const info = await pwInfo();
+  return info ? info.ver : '';
+}
+
 const now = () => Math.floor(Date.now() / 1000);
 // 修改用的通行證；ver 對不上（密碼改過）就失效
 async function issueEdit(extra = {}) {
@@ -213,4 +222,4 @@ function lockedError() {
   return e;
 }
 
-module.exports = { issueUpload, useUpload, isLocked, isViewLocked, setViewLock, canView, issueView, setViewCookie, clearViewCookie, hasViewCookie, viewLockedError, checkPassword, canEdit, issueEdit, validEdit, setPassword, sign, unsign, lockedError, getSecret, setSecret, delSecret, credentials, MIN_LEN };
+module.exports = { svc, mac, passwordVersion, issueUpload, useUpload, isLocked, isViewLocked, setViewLock, canView, issueView, setViewCookie, clearViewCookie, hasViewCookie, viewLockedError, checkPassword, canEdit, issueEdit, validEdit, setPassword, sign, unsign, lockedError, getSecret, setSecret, delSecret, credentials, MIN_LEN };

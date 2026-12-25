@@ -3,6 +3,7 @@
 const crypto = require('crypto');
 const { SITE, MCP_NAME } = require('./env');
 const AUTH = require('./auth');
+const DEV = require('./device');
 
 const now = () => Math.floor(Date.now() / 1000);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -21,8 +22,9 @@ const serverMetadata = () => ({
   authorization_endpoint: `${SITE}/oauth/authorize`,
   token_endpoint: `${SITE}/oauth/token`,
   registration_endpoint: `${SITE}/oauth/register`,
+  device_authorization_endpoint: `${SITE}/oauth/device_authorization`,
   response_types_supported: ['code'],
-  grant_types_supported: ['authorization_code', 'refresh_token'],
+  grant_types_supported: ['authorization_code', 'refresh_token', DEV.GRANT],
   code_challenge_methods_supported: ['S256'],
   token_endpoint_auth_methods_supported: ['none'],
   scopes_supported: ['edit'],
@@ -37,12 +39,13 @@ const okRedirect = u => { try { const x = new URL(u); if (/^(javascript|data|fil
 // 動態註冊：client_id 本身就是簽章過的 redirect_uris（不用存資料庫）
 async function register(body = {}) {
   const uris = Array.isArray(body.redirect_uris) ? body.redirect_uris.map(String).filter(okRedirect).slice(0, 10) : [];
-  if (!uris.length) { const e = new Error('invalid_redirect_uri'); e.oauth = 'invalid_redirect_uri'; throw e; }
+  const device = Array.isArray(body.grant_types) && body.grant_types.includes(DEV.GRANT); // 雲端配對不需要 redirect_uris
+  if (!uris.length && !device) { const e = new Error('invalid_redirect_uri'); e.oauth = 'invalid_redirect_uri'; throw e; }
   const name = String(body.client_name || '').slice(0, 60);
-  const client_id = await AUTH.sign({ t: 'client', r: uris, n: name });
+  const client_id = await AUTH.sign({ t: 'client', r: uris, n: name, ...(device ? { d: 1 } : {}) });
   return {
     client_id, client_id_issued_at: now(), redirect_uris: uris, client_name: name || undefined,
-    token_endpoint_auth_method: 'none', grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'],
+    token_endpoint_auth_method: 'none', grant_types: [...(uris.length ? ['authorization_code'] : []), 'refresh_token', ...(device ? [DEV.GRANT] : [])], response_types: uris.length ? ['code'] : [],
   };
 }
 
@@ -55,11 +58,11 @@ async function client(id) {
       if (!r.ok) return null;
       const doc = await r.json();
       if (doc.client_id !== id) return null;
-      return { id, uris: (doc.redirect_uris || []).map(String), name: String(doc.client_name || new URL(id).hostname).slice(0, 60) };
+      return { id, uris: (doc.redirect_uris || []).map(String), name: String(doc.client_name || new URL(id).hostname).slice(0, 60), device: Array.isArray(doc.grant_types) && doc.grant_types.includes(DEV.GRANT) };
     } catch { return null; }
   }
   const p = await AUTH.unsign(id);
-  return p && p.t === 'client' ? { id, uris: p.r || [], name: p.n || '' } : null;
+  return p && p.t === 'client' ? { id, uris: p.r || [], name: p.n || '', device: !!p.d } : null;
 }
 const clientHash = id => crypto.createHash('sha256').update(String(id)).digest('base64url').slice(0, 16);
 
@@ -79,12 +82,8 @@ async function tripInfo() {
   } catch { return { title: '旅行行程' }; }
 }
 
-// 解鎖頁（和網站一樣的米白底、深綠按鈕）
-function page({ title, ai, fields, error, locked }) {
-  const hidden = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
-  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="robots" content="noindex"><title>解鎖修改｜${esc(title)}</title><link rel="icon" href="/icon-192.png">
-<style>
+// 解鎖頁與配對頁共用的樣式（和網站一樣的米白底、深綠按鈕）
+const STYLE = `
 :root{--bg:#f5f2ea;--paper:#fffdf8;--ink:#223c35;--muted:#5d6c65;--green:#214f43;--line:#dce1d6;--err:#a3402c}
 *{box-sizing:border-box}html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,system-ui,'PingFang TC','Noto Sans TC',sans-serif;-webkit-font-smoothing:antialiased}
 main{min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:max(24px,env(safe-area-inset-top)) 20px max(24px,env(safe-area-inset-bottom))}
@@ -106,7 +105,13 @@ button.go:active{transform:scale(.98)}button.go[disabled]{opacity:.6}
 @keyframes shake{0%,100%{transform:none}20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
 .err .pw{animation:shake .35s}
 @media (prefers-reduced-motion:reduce){.err .pw{animation:none}}
-</style></head><body><main><form class="card${error ? ' err' : ''}" method="post" action="/oauth/authorize" autocomplete="on">
+`;
+// 解鎖頁
+function page({ title, ai, fields, error, locked }) {
+  const hidden = Object.entries(fields).map(([k, v]) => `<input type="hidden" name="${esc(k)}" value="${esc(v)}">`).join('');
+  return `<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex"><title>解鎖修改｜${esc(title)}</title><link rel="icon" href="/icon-192.png">
+<style>${STYLE}</style></head><body><main><form class="card${error ? ' err' : ''}" method="post" action="/oauth/authorize" autocomplete="on">
 <img class="icon" src="/apple-touch-icon.png" alt="">
 <h1>${locked ? '輸入修改密碼' : '允許修改'}</h1>
 <p><b>${esc(ai)}</b> 想要修改「${esc(title)}」。${locked ? '輸入一次密碼，之後這個 AI 就會記住。' : '這個網站還沒有設定修改密碼。'}</p>
@@ -143,7 +148,14 @@ async function authorize(req, res) {
   sendRedirect(res, f.redirect_uri, { code, state: f.state, iss: SITE });
 }
 
+async function issueTokens(via) {
+  const access = await AUTH.issueEdit({ via });
+  const ver = (await AUTH.unsign(access)).v;
+  return { access_token: access, token_type: 'Bearer', expires_in: 400 * 86400, refresh_token: await AUTH.sign({ t: 'refresh', v: ver, exp: now() + REFRESH_TTL }), scope: 'edit' };
+}
+
 async function token(body = {}) {
+  if (body.grant_type === DEV.GRANT) return DEV.redeem(body, clientHash, issueTokens);
   const fail = (error, d) => { const e = new Error(d || error); e.oauth = error; throw e; };
   if (body.grant_type === 'authorization_code') {
     const p = await AUTH.unsign(body.code);
@@ -159,9 +171,11 @@ async function token(body = {}) {
     const probe = await AUTH.sign({ t: 'edit', v: p.v });
     if (!(await AUTH.validEdit(probe))) fail('invalid_grant', '修改密碼已變更，請重新輸入');
   } else fail('unsupported_grant_type');
-  const access = await AUTH.issueEdit({ via: 'oauth' });
-  const ver = (await AUTH.unsign(access)).v;
-  return { access_token: access, token_type: 'Bearer', expires_in: 400 * 86400, refresh_token: await AUTH.sign({ t: 'refresh', v: ver, exp: now() + REFRESH_TTL }), scope: 'edit' };
+  return issueTokens('oauth');
 }
 
-module.exports = { resourceMetadata, serverMetadata, challenge, register, authorize, token };
+// 雲端配對：AI 發起、使用者核准（細節在 device.js）
+const deviceStart = (req, body) => DEV.start(req, body, client, clientHash);
+const devicePair = async (req, res, body) => DEV.pair(req, res, body, { esc, htmlOut, style: STYLE, title: (await tripInfo()).title });
+
+module.exports = { resourceMetadata, serverMetadata, challenge, register, authorize, token, deviceStart, devicePair };

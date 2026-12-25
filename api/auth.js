@@ -9,6 +9,7 @@
 //   POST /api/auth?op=viewlock {enabled}  打開／關掉「看網站也要密碼」（要有修改權限）
 //   POST /api/auth?op=logout            這台裝置登出（清掉瀏覽用的 cookie）
 //   /.well-known/oauth-*、/oauth/register|authorize|token          MCP 的標準登入（AI 跳出密碼輸入）
+//   /oauth/device_authorization、/api/pair                          雲端配對：給收不到 localhost 回呼的雲端 AI
 const AUTH = require('./_lib/auth');
 const OA = require('./_lib/oauth');
 const A = require('./_lib/actor');
@@ -92,6 +93,12 @@ module.exports = async function handler(req, res) {
     if (op === 'register') { try { return json(res, 201, await OA.register(body(req))); } catch (e) { return json(res, 400, { error: e.oauth || 'invalid_client_metadata', error_description: e.message }); } }
     if (op === 'authorize') return await OA.authorize(req, res);
     if (op === 'token') { try { return json(res, 200, await OA.token(body(req))); } catch (e) { return json(res, 400, { error: e.oauth || 'invalid_request', error_description: e.message }); } }
+    if (op === 'device') { // 雲端配對：AI 發起
+      if (req.method !== 'POST') return json(res, 405, { error: 'invalid_request', error_description: '請用 POST' });
+      try { return json(res, 200, await OA.deviceStart(req, body(req))); }
+      catch (e) { if (!e.oauth) throw e; if (e.retry) res.setHeader('Retry-After', String(e.retry)); return json(res, e.status, { error: e.oauth, error_description: e.message }); }
+    }
+    if (op === 'pair') return await OA.devicePair(req, res, body(req)); // 雲端配對：使用者核准頁
 
     // ---- 網站 ----
     if (op === 'status') {
