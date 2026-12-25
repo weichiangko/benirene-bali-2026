@@ -1317,7 +1317,7 @@ const offSub=()=>{const s=offState(),m=offMeta(),net=navigator.onLine;
   :s==='kept'?$t('已關閉。{0} 存的還留著，打開會重新下載。',fmtTime(m.at)):$t('打開後，沒有網路也看得到行程、文件、照片和地圖。建議連 Wi-Fi。')};
 function offRow(){const s=offState();return mRow('mOff','off',$t('離線瀏覽'),'data-off="sw"',{sw:s==='busy'||offOn(),sub:offSub(),warn:s==='part',bar:s==='busy'?OFF.pct:null})}
 // 有東西沒下載時，「⋯」按鈕上也亮一個小點，不用打開選單才知道
-function offPaint(){const p=offState()==='part';document.querySelectorAll('[data-more]').forEach(b=>{b.classList.toggle('dot',p);b.setAttribute('aria-label',p?$t('更多，有內容還沒下載'):$t('更多'))});
+function offPaint(){const p=offState()==='part';document.querySelectorAll('[data-more]').forEach(b=>{b.classList.toggle('offdue',p);b.setAttribute('aria-label',p?$t('更多，有內容還沒下載'):$t('更多'))});
  const d=$('#ps');if(d&&d.open&&(d.dataset.kind==='off'||d.dataset.kind==='more'))syncSheet()}
 const getBlob=async(u,o={},ms=45000)=>{const c=new AbortController(),t=setTimeout(()=>c.abort(),ms);try{const r=await fetch(u,{...o,signal:c.signal});if(r.type==='opaque')return{r,b:null};if(!r.ok){const e=new Error('HTTP '+r.status);e.status=r.status;throw e}return{r,b:await r.blob()}}finally{clearTimeout(t)}};
 const clean=(b,ct)=>new Response(b,{headers:{'Content-Type':ct||b.type||'application/octet-stream'}}); // 不帶 Vary 等標頭，離線時才一定對得上
