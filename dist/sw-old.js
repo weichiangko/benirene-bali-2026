@@ -10,6 +10,7 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url),img=e.request.d
   if(op==='status')return Response.json({locked:true,view_locked:true,can_edit:true,can_view:true});
   if(op==='history')return Response.json([]);
   if(op==='data'){const d=await _t('data');if(d)return new Response(d,{headers:{'Content-Type':'application/json'}})}return _f(e.request)})());return}
+ if(u.origin===location.origin&&u.searchParams.has('fresh')){e.stopImmediatePropagation();e.respondWith(self.fetch(e.request));return}
  if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_t('off').then(o=>o?Response.error():_f(e.request)))}});
 const VERSION = 'v99';
 const SHELL = `shell-${VERSION}`;

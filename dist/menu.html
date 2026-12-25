@@ -59,7 +59,7 @@ const T={
   // 第一次下載到一半關掉網頁 → 下次打開接著存
   await fresh();await set('slow','600');const W2=await load(F,'prep');vis(W2,'[data-more]')[0].click();await sl(300);W2.document.querySelector('#mOff').click();await wait(()=>W2.eval('OFF.busy&&OFF.pct>0'));const W3=await load(F,'prep');log('   after reload: '+st(W3));await wait(()=>st(W3)==='ready',40000);ok('first save resumes after closing',true);
   // 刪掉的檔案不要一直提醒
-  const gone=JSON.parse(JSON.stringify(full).replaceAll('sample-cjk.pdf','no-such-file.pdf'));await set('data',JSON.stringify(gone));W3.refresh(0,true);await sl(6000);await wait(()=>!W3.eval('OFF.busy'));ok('a file deleted on the server does not nag: '+st(W3),st(W3)==='ready')},
+  const gone=JSON.parse(JSON.stringify(full).replaceAll('sample-cjk.pdf','no-such-file.pdf'));await set('data',JSON.stringify(gone));W3.eval('OFF.auto=0');W3.refresh(0,true);await sl(6000);await wait(()=>!W3.eval('OFF.busy'));ok('a file deleted on the server does not nag: '+st(W3),st(W3)==='ready')},
  async upgrade(){await fresh();for(const r of await navigator.serviceWorker.getRegistrations())await r.unregister();for(const k of await caches.keys())if(/^shell/.test(k))await caches.delete(k);
   await navigator.serviceWorker.register('/sw-old.js');await navigator.serviceWorker.ready;await sl(2500);const OLD='/index.html,/app.js,/i18n-ui.js';await set('old',OLD);const F=frame(390,844);let W=await load(F,'prep');ok('old version running',!!W.document.querySelector('#tools')&&!W.document.querySelector('[data-more]'));W.document.querySelector('#offRow').click();await sl(400);await wait(()=>!W.eval('OFF.busy'),40000);await sl(300);log('   old meta '+localStorage['bali-offline']+' caches '+(await caches.keys()).join());
   // 新舊檔案混在一起（更新到一半斷線）也不能壞

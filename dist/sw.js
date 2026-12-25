@@ -10,6 +10,7 @@ self.addEventListener('fetch',e=>{const u=new URL(e.request.url),img=e.request.d
   if(op==='status')return Response.json({locked:true,view_locked:true,can_edit:true,can_view:true});
   if(op==='history')return Response.json([]);
   if(op==='data'){const d=await _t('data');if(d)return new Response(d,{headers:{'Content-Type':'application/json'}})}return _f(e.request)})());return}
+ if(u.origin===location.origin&&u.searchParams.has('fresh')){e.stopImmediatePropagation();e.respondWith(self.fetch(e.request));return}
  if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_t('off').then(o=>o?Response.error():_f(e.request)))}});
 const VERSION = 'v100';
 const SHELL = `shell-${VERSION}`;
@@ -93,6 +94,8 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // 離線瀏覽重新下載（?fresh=1）：一定要拿到伺服器上的，不要拿存好的那份充數
+  if (url.origin === location.origin && url.searchParams.has('fresh')) return;
   if (url.hostname === TILE_HOST) return e.respondWith(cacheFirst(req, TILES, true));
   if (url.pathname.includes('/storage/v1/object/public/')) return e.respondWith(cacheFirst(req, PHOTOS, false));
   if (url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') return e.respondWith(cacheFirst(req, FONTS, false));
