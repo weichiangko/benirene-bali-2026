@@ -78,7 +78,8 @@ async function tripInfo() {
   try {
     const ST = require('./settings');
     const t = await ST.tripBrief();
-    return { title: [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程' };
+    const en = (t && t.translations && t.translations.en) || {};
+    return { title: [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程', titleEn: en.title ? [en.travelers || t.travelers, en.title].filter(Boolean).join(' ') : '' };
   } catch { return { title: '旅行行程' }; }
 }
 
@@ -176,6 +177,6 @@ async function token(body = {}) {
 
 // 雲端配對：AI 發起、使用者核准（細節在 device.js）
 const deviceStart = (req, body) => DEV.start(req, body, client, clientHash);
-const devicePair = async (req, res, body) => DEV.pair(req, res, body, { esc, htmlOut, style: STYLE, title: (await tripInfo()).title });
+const devicePair = async (req, res, body) => DEV.pair(req, res, body, { esc, htmlOut, style: STYLE, ...(await tripInfo()) });
 
 module.exports = { resourceMetadata, serverMetadata, challenge, register, authorize, token, deviceStart, devicePair };

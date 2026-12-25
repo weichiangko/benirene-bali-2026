@@ -102,24 +102,24 @@ async function redeem(body, clientHash, issue) {
 // ---- 2. 使用者核准頁 ----
 const T = {
   zh: {
-    lang: 'zh-Hant', other: ['en', 'English'], tab: '連接 AI', enterH: '輸入配對代碼', enterP: '輸入 AI 給你的 8 碼代碼。', codeL: '配對代碼', next: '下一步',
-    h: '讓這個 AI 連上行程？', p: (n, t) => `<b>${n}</b> 想要讀取和修改「${t}」。這個名稱是它自己填的，網站沒有查證。`, unnamed: '沒有填名稱的 AI',
-    same: '代碼要和 AI 給你的一樣', when: (m, c) => `${m < 1 ? '剛剛' : `${m} 分鐘前`}發起${c ? `，來自${c}` : ''}`,
-    warn: '不是你要求的，或代碼不一樣，請按「拒絕」。', pw: '網站密碼', show: '顯示', hide: '隱藏', yes: '允許', no: '拒絕',
-    foot: '允許後，它可以看和修改整份行程，包括旅費和附件，約 400 天內不用再輸入。更改網站密碼就會停止它的權限。',
-    okH: '已經連上', okP: '可以關掉這一頁，回到 AI 繼續。', noH: '已拒絕', noP: '這個 AI 沒有拿到權限。',
-    badCode: '找不到這組代碼，可能打錯或已經過期。請 AI 重新產生一組。', badPw: '密碼不對，再試一次。',
-    tooMany: '試太多次了，請 10 分鐘後再試。', dead: '密碼錯太多次，這次配對已取消。請 AI 重新產生一組。', err: '網站暫時出錯，請再試一次。', cross: '請從 AI 給你的連結重新打開這一頁。',
+    lang: 'zh-Hant', other: ['en', 'English'], tab: '連接 AI',
+    enterH: '連接 AI', enterP: '輸入 AI 提供的 8 碼代碼。', codeL: '代碼', next: '繼續',
+    who: n => (n ? `「${n}」` : '這個 AI'), h: n => `允許${n}連線？`, p: t => `允許後可檢視及編輯「${t}」，包含旅費與附件。`,
+    check: '核對代碼', same: n => `須與${n}提供的代碼相同。`, pw: '輸入網站密碼', show: '顯示', hide: '隱藏', yes: '允許', no: '拒絕',
+    warn: '如果這不是你發起的連線，請選擇「拒絕」。',
+    okH: '已連線', okP: n => `請返回${n}。如果沒有自動繼續，請回覆「已允許」。`, noH: '已拒絕連線', noP: n => `${n}未取得存取權限。你可以關閉此頁。`,
+    badCode: '代碼無效或已過期。請重新輸入，或向 AI 索取新代碼。', badPw: '密碼錯誤，請重新輸入。',
+    tooMany: '嘗試次數過多，請於 10 分鐘後再試。', dead: '密碼錯誤次數過多，這次連線已取消。請向 AI 索取新代碼。', err: '發生錯誤，請稍後再試。', cross: '無法驗證這次連線，請重新開啟 AI 提供的連結。',
   },
   en: {
-    lang: 'en', other: ['zh', '中文'], tab: 'Connect an AI', enterH: 'Enter the pairing code', enterP: 'Enter the 8-letter code your AI gave you.', codeL: 'Pairing code', next: 'Next',
-    h: 'Let this AI connect to the trip?', p: (n, t) => `<b>${n}</b> wants to read and edit “${t}”. It chose this name itself; the site has not verified it.`, unnamed: 'An unnamed AI',
-    same: 'This must match the code your AI shows', when: (m, c) => `Started ${m < 1 ? 'just now' : `${m} min ago`}${c ? ` from ${c}` : ''}`,
-    warn: 'If you did not ask for this, or the code is different, press Deny.', pw: 'Site password', show: 'Show', hide: 'Hide', yes: 'Allow', no: 'Deny',
-    foot: 'Once allowed, it can view and edit the whole trip, including costs and files, for about 400 days without asking again. Changing the site password ends its access.',
-    okH: 'Connected', okP: 'You can close this page and go back to your AI.', noH: 'Denied', noP: 'This AI did not get access.',
-    badCode: 'That code was not found. It may be mistyped or expired. Ask your AI for a new one.', badPw: 'Wrong password. Try again.',
-    tooMany: 'Too many attempts. Try again in 10 minutes.', dead: 'Too many wrong passwords. This pairing was cancelled. Ask your AI for a new one.', err: 'The site had a problem. Please try again.', cross: 'Please reopen this page from the link your AI gave you.',
+    lang: 'en', other: ['zh', '中文'], tab: 'Connect an AI',
+    enterH: 'Connect an AI', enterP: 'Enter the 8-letter code from your AI.', codeL: 'Code', next: 'Continue',
+    who: n => (n ? `“${n}”` : 'this AI'), h: n => `Allow ${n} to connect?`, p: t => `It will be able to view and edit “${t}”, including costs and attachments.`,
+    check: 'Check the code', same: n => `It must match the code from ${n}.`, pw: 'Enter the site password', show: 'Show', hide: 'Hide', yes: 'Allow', no: 'Deny',
+    warn: 'If you didn’t start this connection, select Deny.',
+    okH: 'Connected', okP: n => `Return to ${n}. If it doesn’t continue on its own, reply “Allowed”.`, noH: 'Connection denied', noP: n => `Access was not granted to ${n}. You can close this page.`,
+    badCode: 'This code is invalid or has expired. Enter it again, or ask your AI for a new one.', badPw: 'Incorrect password. Try again.',
+    tooMany: 'Too many attempts. Try again in 10 minutes.', dead: 'Too many incorrect passwords. This connection was cancelled. Ask your AI for a new code.', err: 'Something went wrong. Try again later.', cross: 'This connection could not be verified. Open the link from your AI again.',
   },
 };
 function langOf(req, q) {
@@ -127,7 +127,6 @@ function langOf(req, q) {
   const first = String(req.headers['accept-language'] || 'zh').split(',')[0].trim().toLowerCase();
   return first.startsWith('zh') || first === '*' ? 'zh' : 'en';
 }
-const country = (cc, lang) => { if (!/^[A-Z]{2}$/.test(cc || '')) return ''; try { return new Intl.DisplayNames([lang], { type: 'region' }).of(cc) || ''; } catch { return ''; } };
 
 async function findPending(code) {
   const rows = await AUTH.svc(`app_secrets?k=like.device%3A*&v->>uc=eq.${await hashUser(code)}&v->>st=eq.pending&v->>exp=gt.${now()}&select=k,v`);
@@ -140,8 +139,10 @@ function view({ esc, style, title }, lang, { h, p = '', body = '', code }) {
   return `<!doctype html><html lang="${t.lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex"><title>${esc(t.tab)}｜${esc(title)}</title><link rel="icon" href="/icon-192.png">
 <style>${style}
-.code{margin:0 0 6px;padding:14px;border-radius:14px;background:var(--bg);font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
-.hint{margin:0 0 4px;font-size:14px}.warn{margin:14px 0 18px;font-size:14px;color:var(--ink)}
+h1{overflow-wrap:anywhere}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
+.hint{margin:0 0 8px;text-align:left;font-size:14px;overflow-wrap:anywhere}
+.code{margin:0 0 20px;padding:14px;border-radius:14px;background:var(--bg);font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
+.warn{font-size:14px;color:var(--ink)}
 .pw input[name=code]{text-transform:uppercase;letter-spacing:.08em;padding-right:14px}
 button.no{width:100%;margin-top:10px;font:inherit;font-weight:600;font-size:16px;padding:13px;border:1.5px solid var(--line);border-radius:999px;background:none;color:var(--ink);cursor:pointer}
 :is(button,a):focus-visible{outline:3px solid var(--green);outline-offset:2px}
@@ -175,16 +176,17 @@ async function pair(req, res, body, ui) {
     if (!row) return enter(404, t.badCode, String(q.code || '').slice(0, 12));
     await untake(lim);
     const v = row.v, locked = await AUTH.isLocked();
-    const confirm = (status, error) => out(status, { h: t.h, code: show(code), p: t.p(esc(v.n || t.unnamed), esc(ui.title)), body: `<div class="code">${show(code)}</div>
-<p class="hint">${t.same}</p><p class="hint">${esc(t.when(Math.floor((now() - +v.iat) / 60), country(v.cc, t.lang)))}</p><p class="warn">${t.warn}</p>
+    const name = t.who(v.n), n = locked ? ['1. ', '2. '] : ['', ''];
+    const confirm = (status, error) => out(status, { h: t.h(name), code: show(code), p: esc(t.p((lang === 'en' && ui.titleEn) || ui.title)), body: `<h2>${n[0]}${t.check}</h2>
+<p class="hint">${esc(t.same(name))}</p><div class="code">${show(code)}</div>
 <form class="${error ? 'err' : ''}" method="post" action="/api/pair"><input type="hidden" name="code" value="${show(code)}"><input type="hidden" name="lang" value="${lang}">
-${locked ? `<label for="pw">${t.pw}</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" required enterkeyhint="go"><button type="button" class="show" onclick="var i=document.getElementById('pw'),s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'${t.hide}':'${t.show}'">${t.show}</button></div>` : ''}
+${locked ? `<label for="pw">${n[1]}${t.pw}</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" required enterkeyhint="go"><button type="button" class="show" onclick="var i=document.getElementById('pw'),s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'${t.hide}':'${t.show}'">${t.show}</button></div>` : ''}
 <div class="msg" role="alert">${error ? esc(error) : ''}</div>
 <button class="go" type="submit" name="action" value="approve">${t.yes}</button><button class="no" type="submit" name="action" value="deny" formnovalidate>${t.no}</button></form>
-<p class="foot">${t.foot}</p>` });
+<p class="foot warn">${t.warn}</p>` });
     if (!post) return confirm(200);
     const deny = () => update(row.k, { st: 'pending' }, { ...v, st: 'denied' });
-    if (q.action === 'deny') { await deny(); return out(200, { h: t.noH, p: t.noP }); }
+    if (q.action === 'deny') { await deny(); return out(200, { h: t.noH, p: esc(t.noP(name)) }); }
     if (q.action !== 'approve') return confirm(400);
     let a, b;
     if (locked) {
@@ -197,7 +199,7 @@ ${locked ? `<label for="pw">${t.pw}</label><div class="pw"><input id="pw" name="
     }
     const ok = await update(row.k, { st: 'pending' }, { ...v, st: 'approved', ver: await AUTH.passwordVersion() });
     await untake(a, b);
-    return ok.length ? out(200, { h: t.okH, p: t.okP }) : enter(409, t.badCode);
+    return ok.length ? out(200, { h: t.okH, p: esc(t.okP(name)) }) : enter(409, t.badCode);
   } catch (e) { return enter(500, t.err); }
 }
 
