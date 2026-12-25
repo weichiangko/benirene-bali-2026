@@ -23,7 +23,7 @@ button.go:active{transform:scale(.98)}button.go[disabled]{opacity:.6}
 .err .pw{animation:shake .35s}
 @media (prefers-reduced-motion:reduce){.err .pw{animation:none}}
 
-h1{overflow-wrap:anywhere}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
+h1{overflow-wrap:anywhere;text-wrap:balance}main p{text-wrap:pretty}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
 .hint{margin:0 0 8px;text-align:left;font-size:14px;overflow-wrap:anywhere}
 .code{margin:0 0 20px;padding:14px;border-radius:14px;background:var(--bg);font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
 .warn{font-size:14px;color:var(--ink)}
@@ -33,14 +33,14 @@ button.no{width:100%;margin-top:10px;font:inherit;font-weight:600;font-size:16px
 .foot a{color:inherit;display:inline-block;padding:8px}
 </style></head><body><main><div class="card">
 <img class="icon" src="/apple-touch-icon.png" alt="">
-<h1>允許「ChatGPT Dot」連線？</h1>
+<h1>連接「ChatGPT Dot」？</h1>
 <p>允許後可檢視及編輯「Ben &amp; Irene 峇里島跨年」，包含旅費與附件。</p>
 <h2>1. 核對代碼</h2>
-<p class="hint">須與「ChatGPT Dot」提供的代碼相同。</p><div class="code">LVBX-KLRD</div>
-<form class="err" method="post" action="/api/pair"><input type="hidden" name="code" value="LVBX-KLRD"><input type="hidden" name="lang" value="zh">
+<p class="hint">須與「ChatGPT Dot」提供的代碼相同。</p><div class="code">RTVK-TRWD</div>
+<form class="err" method="post" action="/api/pair"><input type="hidden" name="code" value="RTVK-TRWD"><input type="hidden" name="lang" value="zh">
 <label for="pw">2. 輸入網站密碼</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" required enterkeyhint="go"><button type="button" class="show" onclick="var i=document.getElementById('pw'),s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'隱藏':'顯示'">顯示</button></div>
 <div class="msg" role="alert">密碼錯誤，請重新輸入。</div>
 <button class="go" type="submit" name="action" value="approve">允許</button><button class="no" type="submit" name="action" value="deny" formnovalidate>拒絕</button></form>
 <p class="foot warn">如果這不是你發起的連線，請選擇「拒絕」。</p>
-<p class="foot"><a href="/api/pair?code=LVBX-KLRD&amp;lang=en" lang="en">English</a></p>
+<p class="foot"><a href="/api/pair?code=RTVK-TRWD&amp;lang=en" lang="en">English</a></p>
 </div></main></body></html>

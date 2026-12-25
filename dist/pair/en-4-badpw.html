@@ -23,7 +23,7 @@ button.go:active{transform:scale(.98)}button.go[disabled]{opacity:.6}
 .err .pw{animation:shake .35s}
 @media (prefers-reduced-motion:reduce){.err .pw{animation:none}}
 
-h1{overflow-wrap:anywhere}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
+h1{overflow-wrap:anywhere;text-wrap:balance}main p{text-wrap:pretty}h2{margin:0 0 2px;text-align:left;font-size:15px;font-weight:600}form label{font-size:15px}
 .hint{margin:0 0 8px;text-align:left;font-size:14px;overflow-wrap:anywhere}
 .code{margin:0 0 20px;padding:14px;border-radius:14px;background:var(--bg);font:600 26px/1.2 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.08em}
 .warn{font-size:14px;color:var(--ink)}
@@ -36,11 +36,11 @@ button.no{width:100%;margin-top:10px;font:inherit;font-weight:600;font-size:16px
 <h1>Allow “ChatGPT Dot” to connect?</h1>
 <p>It will be able to view and edit “Ben &amp; Irene 峇里島跨年”, including costs and attachments.</p>
 <h2>1. Check the code</h2>
-<p class="hint">It must match the code from “ChatGPT Dot”.</p><div class="code">JCSQ-ZTDF</div>
-<form class="err" method="post" action="/api/pair"><input type="hidden" name="code" value="JCSQ-ZTDF"><input type="hidden" name="lang" value="en">
+<p class="hint">It must match the code from “ChatGPT Dot”.</p><div class="code">WRFK-JKCD</div>
+<form class="err" method="post" action="/api/pair"><input type="hidden" name="code" value="WRFK-JKCD"><input type="hidden" name="lang" value="en">
 <label for="pw">2. Enter the site password</label><div class="pw"><input id="pw" name="password" type="password" autocomplete="current-password" required enterkeyhint="go"><button type="button" class="show" onclick="var i=document.getElementById('pw'),s=i.type==='password';i.type=s?'text':'password';this.textContent=s?'Hide':'Show'">Show</button></div>
 <div class="msg" role="alert">Incorrect password. Try again.</div>
 <button class="go" type="submit" name="action" value="approve">Allow</button><button class="no" type="submit" name="action" value="deny" formnovalidate>Deny</button></form>
 <p class="foot warn">If you didn’t start this connection, select Deny.</p>
-<p class="foot"><a href="/api/pair?code=JCSQ-ZTDF&amp;lang=zh" lang="zh-Hant">中文</a></p>
+<p class="foot"><a href="/api/pair?code=WRFK-JKCD&amp;lang=zh" lang="zh-Hant">中文</a></p>
 </div></main></body></html>
