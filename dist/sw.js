@@ -7,17 +7,12 @@ self.fetch=async(...a)=>{const url=new URL(typeof a[0]==='string'?a[0]:a[0].url,
  return _f(...a)};
 self.addEventListener('fetch',e=>{const u=new URL(e.request.url),img=e.request.destination==='image';
  if(u.origin===location.origin&&u.pathname==='/api/auth'){e.stopImmediatePropagation();e.respondWith((async()=>{if(await _t('off'))return Response.error();const op=u.searchParams.get('op');
-  if(op==='status'&&!(await _t('why')))return Response.json({locked:true,view_locked:true,can_edit:true,can_view:true});
-  const J=(o,s=200)=>Response.json(o,{status:s}),why=await _t('why');
-  if(op==='status'&&why)return J({locked:true,view_locked:true,can_edit:false,can_view:false,ended:why});if(op==='data'&&why)return J({error:'x',locked:true,ended:why},401);
-  if(op==='conns'){const v=await _t('conns');return v?J({locked:true,rows:JSON.parse(v)}):J({error:'x'},+(await _t('connerr'))||500)}
-  if(op==='conn'){const b=await e.request.json(),v=JSON.parse(await _t('conns')),r=v.find(x=>x.id===b.id),c=await caches.open('__test'),put=x=>c.put('/__conns',new Response(JSON.stringify(x)));if(!r)return J({error:'x'},404);if(b.action==='label'){r.label=b.label;await put(v);return J({ok:true})}if(r.state==='ok'&&b.current_password!=='test')return J({error:'x'},401);await put(v.filter(x=>x!==r));return J({ok:true})}
-  if(op==='logout')return J({ok:true});
+  if(op==='status')return Response.json({locked:true,view_locked:true,can_edit:true,can_view:true});
   if(op==='history')return Response.json([]);
   if(op==='data'){const d=await _t('data');if(d)return new Response(d,{headers:{'Content-Type':'application/json'}})}return _f(e.request)})());return}
  if(u.origin===location.origin&&u.searchParams.has('fresh')){e.stopImmediatePropagation();e.respondWith(self.fetch(e.request));return}
  if(e.request.method!=='GET'||(u.origin===location.origin&&/^\/(api\/|mcp$|ai$)/.test(u.pathname))||(u.origin!==location.origin&&!img&&!/arcgisonline|fonts\.g|\/storage\/v1/.test(u.href))){e.stopImmediatePropagation();e.respondWith(_t('off').then(o=>o?Response.error():_f(e.request)))}});
-const VERSION = 'v102';
+const VERSION = 'v103';
 const SHELL = `shell-${VERSION}`;
 const TILES = 'tiles-v1'; // 圖磚快取跨版本保留
 const PHOTOS = 'photos-v1';
