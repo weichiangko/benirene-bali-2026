@@ -1227,7 +1227,7 @@ function photoReady(o){const im=o.box.querySelector('img'),ready=()=>{if(!im.nat
  bad=()=>fileMsg(o,$t('這張照片打不開，可能是網路不穩。'),()=>{o.box.innerHTML='<div class="lbpgs raw"></div>';const n=im.cloneNode();n.loading='eager';o.box.firstChild.append(n);n.src=o.p.image;photoReady(o)});
  if(im.complete&&im.naturalWidth)ready();else{im.onload=ready;im.onerror=bad}}
 const lbBare=on=>$('#lb').classList.toggle('bare',on); // 收起浮動小框
-function lbCap(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?' · ':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
+function lbCap(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?' ·\u00a0':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
 function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,LB.i+k));if(j===LB.i)return;st.scrollTo({left:j*st.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 $('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){const old=LB.list[LB.i];LB.i=j;if(old)fileZoom(old,1);lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
@@ -1290,7 +1290,7 @@ async function pageDraw(o,p){const want=o.base*o.z*p.w/o.w*Math.min(3,devicePixe
  try{await job.promise;if(p.job!==job)return;p.job=null;const old=p.el.firstChild;p.el.replaceChildren(c);if(old)old.width=old.height=0}catch(e){if(p.job===job){p.job=null;p.s=0}}}
 // 1 倍：單頁整張放進畫面，照片和文件都一樣；多頁或特別長的配合寬度往下捲（long：頭尾多留一段，捲到底時不會被浮動小框壓住）
 function fileFit(o){if(!o||!o.pgs)return;const b=o.box,cs=getComputedStyle(b),w=b.clientWidth,h=b.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),r=o.w/o.h,one=o.pages.length<2&&(o.photo||r>=.45);b.classList.toggle('long',!one);
- o.base=one?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
+ o.base=one?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w*1.6);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
 function fileSharp(o){clearTimeout(o.rt);o.rt=setTimeout(()=>o.pages.forEach(p=>{if(p.on)pageDraw(o,p)}),160)}
 // 以手指或游標的位置為中心縮放
 function fileZoom(o,z,x,y){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
