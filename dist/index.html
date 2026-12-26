@@ -1286,7 +1286,7 @@ dialog#lb.zoomed .lbstage{overflow-x:hidden}
 .lbpgs{flex:none;margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
 .lbpg{position:relative;flex:none;background:#fff;border-radius:4px;overflow:hidden}
 .lbpg canvas{display:block;width:100%;height:100%}
-dialog#lb .lbpgs>img{display:block;width:100%;height:auto;object-fit:contain;background:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+dialog#lb .lbpgs>img{display:block;width:100%;height:auto;max-width:none;max-height:none;object-fit:contain;background:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
 .lbpgs.raw{width:100%;height:100%;justify-content:center}
 dialog#lb .lbpgs.raw>img{width:auto;max-width:100%;max-height:100%}
 html:not(.touch) .lbpgs{cursor:zoom-in}
@@ -1300,11 +1300,11 @@ dialog#lb .lbx:hover,.lbnav:hover{background:rgba(18,23,21,.92)}
 .lbnav.prev{left:20px}.lbnav.next{right:20px}
 html.touch .lbnav{display:none}
 dialog#lb .lbf{position:absolute;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + var(--sab,0px));box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 12px 16px;border-radius:18px}
-html:not(.phone) dialog#lb .lbf{right:auto;width:max-content;max-width:min(440px,calc(100vw - 24px))}
+html:not(.phone) dialog#lb .lbf{right:auto;width:max-content;max-width:min(500px,calc(100vw - 24px))}
 dialog#lb .lbf>div{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0;max-height:30vh;max-height:30dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
 dialog#lb .lbf small{font-size:12px;line-height:1.4;letter-spacing:.06em;color:rgba(255,255,255,.86)}
 dialog#lb .lbf h3{margin:0;font-family:var(--sans);font-size:16px;line-height:1.35;font-weight:600;color:#fff;overflow-wrap:anywhere}
-dialog#lb .lbf p{margin:0;font-size:14px;line-height:1.45;color:rgba(255,255,255,.86);overflow-wrap:anywhere}
+dialog#lb .lbf p{margin:0;white-space:pre-line;font-size:14px;line-height:1.45;color:rgba(255,255,255,.86);overflow-wrap:anywhere}
 dialog#lb .lbf p:empty,dialog#lb .lbf small:empty{display:none}
 dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 dialog#lb .lbf .chip[hidden]{display:none}
