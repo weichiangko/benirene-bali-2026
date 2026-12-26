@@ -1269,41 +1269,50 @@ html.touch .pgrid{grid-template-columns:1fr;gap:40px}
 /* 網頁版「工具與紀錄」：AI 與複製網站並排，修改紀錄在下 */
 
 
-/* ===== 照片相簿（全螢幕，左右滑動／方向鍵） ===== */
-dialog#lb{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#0c0e0d;color:#fff;box-shadow:none;overflow:hidden}
-dialog#lb[open]{display:flex;flex-direction:column}
+/* ===== 照片與文件檢視器：內容用滿整個畫面，頁數、說明、按鈕是浮在上面的半透明小框（.bare 時收起） ===== */
+dialog#lb{--glass:rgba(18,23,21,.74);width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;border-radius:0;background:#0c0e0d;color:#fff;box-shadow:none;overflow:hidden}
 dialog#lb::backdrop{background:#0c0e0d}
-.lbstage{flex:1;min-height:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain;outline:none}
+.lbstage{position:absolute;inset:0;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior:contain;outline:none}
 .lbstage::-webkit-scrollbar{display:none}
-.lbslide{flex:0 0 100%;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:calc(64px + env(safe-area-inset-top)) 88px 8px;scroll-snap-align:center;scroll-snap-stop:always}
-html.phone .lbslide{padding-left:0;padding-right:0}
-dialog#lb .lbslide img{display:block;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;background:none;border-radius:4px;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
-.lbn{position:absolute;left:24px;top:calc(26px + env(safe-area-inset-top));font-size:var(--fs-label,13px);letter-spacing:.14em;opacity:.75;font-variant-numeric:tabular-nums}
-dialog#lb .lbx{position:absolute;right:16px;top:calc(14px + env(safe-area-inset-top));width:44px;height:44px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer}
-.lbnav{position:absolute;top:50%;width:52px;height:52px;margin-top:-26px;border:0;border-radius:50%;background:rgba(255,255,255,.12);color:#fff;font-size:30px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;transition:background .2s,opacity .2s}
-.lbnav:hover{background:rgba(255,255,255,.22)}
-.lbnav:disabled{opacity:.2;cursor:default}
-.lbnav.prev{left:20px}.lbnav.next{right:20px}
-html.touch .lbnav{display:none}
-dialog#lb .lbf{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:14px 24px calc(20px + env(safe-area-inset-bottom));background:none;border:0}
-dialog#lb .lbf>div{display:flex;flex-direction:column;gap:3px;min-width:0}
-dialog#lb .lbf small{font-size:var(--fs-label,11px);letter-spacing:.14em;opacity:.65}
-dialog#lb .lbf h3{margin:0;font-family:var(--serif);font-size:var(--fs-heading,20px);font-weight:500;color:#fff}
-dialog#lb .lbf p{margin:0;font-size:var(--fs-body,13px);line-height:1.5;color:#fff;opacity:.75}
-dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.35)}
-dialog#lb .lbf .chip[hidden]{display:none}
-/* 文件（PDF、截圖）用同一個檢視器：整頁先放進畫面，可以放大；多頁往下捲 */
-.lbslide.lbfile{min-width:0;align-items:stretch;justify-content:stretch}
-.lbdoc{flex:1;min-width:0;display:flex;overflow:auto;overscroll-behavior:contain;outline:none;touch-action:pan-x pan-y;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-user-select:none;user-select:none}
-html.phone .lbdoc{scrollbar-width:none}
-html.phone .lbdoc::-webkit-scrollbar{display:none}
+.lbslide{flex:0 0 100%;min-width:0;display:flex;scroll-snap-align:center;scroll-snap-stop:always}
+.lbdoc{flex:1;min-width:0;display:flex;box-sizing:border-box;padding:var(--sat,0px) 0 var(--sab,0px);overflow:auto;overscroll-behavior:contain;outline:none;touch-action:pan-x pan-y;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-user-select:none;user-select:none}
+.lbdoc.long{flex-direction:column}
+.lbdoc.long::before,.lbdoc.long::after{content:"";flex:none;height:72px}
+.lbdoc.long::after{height:calc(var(--lbi,104px) + 24px)}
+html.touch .lbdoc{scrollbar-width:none}
+html.touch .lbdoc::-webkit-scrollbar{display:none}
+dialog#lb:not(.zoomed) .lbdoc{overscroll-behavior-x:auto}
+dialog#lb.zoomed .lbstage{overflow-x:hidden}
 .lbpgs{flex:none;margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
 .lbpg{position:relative;flex:none;background:#fff;border-radius:4px;overflow:hidden}
 .lbpg canvas{display:block;width:100%;height:100%}
-dialog#lb .lbpgs>img{width:100%;max-width:none;max-height:none}
-dialog#lb.zoomed .lbstage{overflow-x:hidden}
+dialog#lb .lbpgs>img{display:block;width:100%;height:auto;max-width:none;max-height:none;object-fit:contain;background:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
+.lbpgs.raw{width:100%;height:100%;justify-content:center}
+dialog#lb .lbpgs.raw>img{width:auto;max-width:100%;max-height:100%}
 html:not(.touch) .lbpgs{cursor:zoom-in}
 html:not(.touch) dialog#lb.zoomed .lbpgs{cursor:grab}
+.lbn,dialog#lb .lbx,.lbnav,dialog#lb .lbf{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.14);color:#fff;transition:opacity .2s,visibility .2s}
+.lbn{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + var(--sat,0px));height:44px;box-sizing:border-box;display:flex;align-items:center;padding:0 16px;border-radius:999px;font-size:14px;letter-spacing:.06em;font-variant-numeric:tabular-nums;pointer-events:none}
+dialog#lb .lbx{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(12px + var(--sat,0px));width:44px;height:44px;border-radius:50%;font-size:24px;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.lbnav{position:absolute;top:50%;width:52px;height:52px;margin-top:-26px;border-radius:50%;font-size:30px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer}
+dialog#lb .lbx:hover,.lbnav:hover{background:rgba(18,23,21,.92)}
+.lbnav:disabled{opacity:.35;cursor:default}
+.lbnav.prev{left:20px}.lbnav.next{right:20px}
+html.touch .lbnav{display:none}
+dialog#lb .lbf{position:absolute;left:calc(12px + env(safe-area-inset-left));right:calc(12px + env(safe-area-inset-right));bottom:calc(12px + var(--sab,0px));box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 14px 12px 16px;border-radius:18px}
+html:not(.phone) dialog#lb .lbf{right:auto;width:max-content;max-width:min(500px,calc(100vw - 24px))}
+dialog#lb .lbf>div{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0;max-height:30vh;max-height:30dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none}
+dialog#lb .lbf small{font-size:12px;line-height:1.4;letter-spacing:.06em;color:rgba(255,255,255,.86)}
+dialog#lb .lbf h3{margin:0;font-family:var(--sans);font-size:16px;line-height:1.35;font-weight:600;color:#fff;overflow-wrap:anywhere}
+dialog#lb .lbf p{margin:0;white-space:pre-line;font-size:14px;line-height:1.45;color:rgba(255,255,255,.86);overflow-wrap:anywhere}
+dialog#lb .lbf p:empty,dialog#lb .lbf small:empty{display:none}
+dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+dialog#lb .lbf .chip[hidden]{display:none}
+@media (max-width:359px){dialog#lb .lbf{flex-direction:column;align-items:flex-start}dialog#lb .lbf>div{width:100%}}
+dialog#lb.bare .lbn,dialog#lb.bare .lbx,dialog#lb.bare .lbnav,dialog#lb.bare .lbf{opacity:0;visibility:hidden}
+/* 滑鼠操作沒有「點一下叫回」，關閉和左右箭頭一直留著 */
+@media (hover:hover) and (pointer:fine){dialog#lb.bare .lbx,dialog#lb.bare .lbnav{opacity:1;visibility:visible}dialog#lb.bare .lbnav:disabled{opacity:.35}}
+@media (prefers-reduced-motion:reduce){.lbn,dialog#lb .lbx,.lbnav,dialog#lb .lbf{transition:none}}
 .lbst{margin:auto;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;font-size:var(--fs-body,15px);line-height:1.6;color:rgba(255,255,255,.8)}
 .lbst i{width:28px;height:28px;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:lbSpin .8s linear infinite}
 .lbst .chip{background:transparent;color:#fff;border-color:rgba(255,255,255,.35);cursor:pointer}
@@ -1601,11 +1610,8 @@ dialog#ed::backdrop{background:color-mix(in srgb,var(--green-d) 55%,transparent)
 .edfoot .ederr{flex:1;margin:0;color:#9a3b2a;font-size:var(--fs-body,13px)}
 .edfoot .chip{cursor:pointer;height:44px;padding:0 22px;font-size:var(--fs-button,15px)}
 @media(max-width:699px){dialog#ed{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0;margin:0}.edw{max-height:100dvh;height:100%}.edh{padding-top:calc(18px + env(safe-area-inset-top))}.edb{flex:1}}
-.toast{position:fixed;left:50%;top:84px;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:14px;max-width:calc(100vw - 32px);padding:12px 16px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:var(--fs-body,14px);box-shadow:0 8px 30px rgba(0,0,0,.25)}
-.toast button{font:inherit;font-weight:600;border:0;background:transparent;color:#f2c9a5;cursor:pointer;padding:6px 4px;white-space:nowrap}
-/* 手機／平板：放在上方浮動按鈕的正下方，不蓋住按鈕、地圖按鈕或底部清單 */
-html.touch .toast{top:calc(env(safe-area-inset-top) + 78px)}
-html.tab .toast{top:calc(env(safe-area-inset-top) + 90px)}
+.toast{position:fixed;left:16px;top:84px;z-index:3000;display:flex;align-items:center;gap:14px;width:max-content;box-sizing:border-box;min-height:40px;padding:8px 14px;border-radius:14px;background:var(--ink);color:var(--paper);font-size:var(--fs-body,14px);line-height:1.3;box-shadow:0 8px 30px rgba(0,0,0,.25);pointer-events:none} /* 位置由 placeToast 決定 */
+.toast button{font:inherit;font-weight:600;border:0;background:transparent;color:#f2c9a5;cursor:pointer;padding:6px 4px;white-space:nowrap;pointer-events:auto}
 .pickbar{position:fixed;left:50%;top:calc(84px + env(safe-area-inset-top));transform:translateX(-50%);z-index:2500;display:flex;align-items:center;gap:12px;padding:10px 12px 10px 16px;border-radius:999px;background:var(--fill);color:var(--on);font-size:var(--fs-button,14px);box-shadow:0 8px 30px rgba(0,0,0,.25);white-space:nowrap}
 .pickbar button{font:inherit;border:0;border-radius:999px;height:34px;padding:0 14px;background:var(--paper);color:var(--ink);cursor:pointer}
 html.picking #map{cursor:crosshair}
@@ -1777,13 +1783,13 @@ html.phone dialog#ps[data-kind=more] .psh{border-bottom:0}
 .psb{flex:none;width:36px;height:36px;margin:0 -4px 0 -8px;border:0;border-radius:50%;background:none;color:var(--ink);display:grid;place-items:center;cursor:pointer}
 .psb:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
 dialog#ps.ptool .offl{border:0;background:var(--paper)}
-html:not(.phone) .psb{order:1;width:44px;height:44px;margin:0 -8px}
-html:not(.phone) .ptool .psx{order:2}
+/* 細節頁：左邊只有返回，放在選單叉叉的同一格，標題不會跳動；叉叉移到最右邊（跟手機一樣） */
+html:not(.phone) .psb{order:2;width:44px;height:44px;margin:0}
+html:not(.phone) .psb~.psx{order:-1;margin-left:auto}
 html:not(.phone) .psb:hover{background:var(--soft)}
 html:not(.phone) dialog#ps.ptool{width:min(480px,calc(100vw - 160px))}
 html:not(.phone) dialog#ps.ptool .ppanel{padding:20px 24px calc(32px + var(--sab,0px))}
 html:not(.phone) .mrow:hover{background-color:var(--soft)}
-html:not(.phone) dialog#ps.ptool .toast{left:auto;right:240px;top:auto;bottom:calc(24px + var(--sab,0px));transform:translateX(50%);width:max-content;max-width:432px;box-sizing:border-box}
 @media (prefers-reduced-motion:reduce){.msw,.msw::after{transition:none}}
 #splash{flex-direction:column;gap:20px}
 .spmsg{display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;padding:0 24px}

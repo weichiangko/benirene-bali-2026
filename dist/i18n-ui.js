@@ -10,7 +10,7 @@
     '一行一項，開頭寫「- 」；前面多空兩格就是上一行的子項，網站會排成可收合的分組': 'One item per line, starting with “- ”. Add two spaces in front to make it a sub-item of the line above; the site shows it as a collapsible group.',
     // 骨架
     '旅行行程': 'Travel itinerary', '往前捲動日期': 'Scroll days back', '往後捲動日期': 'Scroll days forward', '每日行程': 'Days', '搜尋行程': 'Search the itinerary', '搜尋餐廳、景點…': 'Search food, places…', '搜尋結果': 'Search results', '當日行程': 'Day plan', '行程地圖': 'Itinerary map', '收合行程清單': 'Collapse the list', '展開行程清單': 'Expand the list', '顯示行程清單': 'Show the list',
-    '雨天': 'Rain plan', '雨天安排': 'Rain plan', '雨天安排 ☂': 'Rain plan ☂', '全程範圍': 'Fit route', '放大地圖': 'Zoom in', '縮小地圖': 'Zoom out', '前一天': 'Previous day', '後一天': 'Next day', '選擇日期': 'Choose a day', '編輯模式': 'Edit mode', '看地圖': 'Map', '照片': 'Photos', '相簿': 'Gallery', '關閉照片': 'Close photo', '上一張': 'Previous photo', '下一張': 'Next photo', '照片來源 ↗': 'Photo source ↗', '檔案': 'File', '上一個檔案': 'Previous file', '下一個檔案': 'Next file', '分享或存檔': 'Share or save', '開啟原檔 ↗': 'Open original ↗', '第 {0}／{1} 頁': 'Page {0} of {1}', '第 {0} 頁': 'Page {0}', '這個檔案打不開，可能是網路不穩。': 'This file didn’t open. The connection may be unstable.', '這個檔案沒辦法在這裡預覽。': 'This file can’t be previewed here.', '關閉，不儲存': 'Close without saving', '刪除這天': 'Delete this day', '點地圖上的位置來設定地點': 'Tap the map to set the location', '語言': 'Language',
+    '雨天': 'Rain plan', '雨天安排': 'Rain plan', '雨天安排 ☂': 'Rain plan ☂', '全程範圍': 'Fit route', '放大地圖': 'Zoom in', '縮小地圖': 'Zoom out', '前一天': 'Previous day', '後一天': 'Next day', '選擇日期': 'Choose a day', '編輯模式': 'Edit mode', '看地圖': 'Map', '照片': 'Photos', '相簿': 'Gallery', '關閉照片': 'Close photo', '上一張': 'Previous photo', '下一張': 'Next photo', '照片來源 ↗': 'Photo source ↗', '檔案': 'File', '上一個檔案': 'Previous file', '下一個檔案': 'Next file', '分享或存檔': 'Share or save', '開啟原檔 ↗': 'Open original ↗', '第 {0}／{1} 頁': 'Page {0} of {1}', '第 {0} 頁': 'Page {0}', '這個檔案打不開，可能是網路不穩。': 'This file didn’t open. The connection may be unstable.', '這張照片打不開，可能是網路不穩。': 'This photo won’t open. The connection may be unstable.', '這個檔案沒辦法在這裡預覽。': 'This file can’t be previewed here.', '關閉，不儲存': 'Close without saving', '刪除這天': 'Delete this day', '點地圖上的位置來設定地點': 'Tap the map to set the location', '語言': 'Language',
     // 卡片
     '餐點': 'Food tips', '雨備': 'Rain plan', '放大照片：{0}': 'Enlarge photo: {0}', '在地圖上看': 'Show on map', 'Google 地圖': 'Google Maps', '印尼 e-Visa': 'Indonesia e-Visa', '導航': 'Directions', '導航 ↗': 'Directions ↗', '預訂方式': 'How to book', '吃什麼／必點': 'What to order', '當天注意事項': 'Good to know', '雨天／延誤怎麼換': 'If it rains or runs late', '上移「{0}」': 'Move “{0}” up', '下移「{0}」': 'Move “{0}” down', '參考連結': 'Links',
     '全天 {0} 站 · 點一站看路段': '{0} {0?stop:stops} · tap one to see its leg', 'DAY {0} · 全天路線': 'DAY {0} · Full route', '全天路線': 'Full route', '最後一站': 'Last stop', '第一站': 'First stop', '上一站': 'Previous stop', '下一站': 'Next stop', '第 {0} / {1} 站': 'Stop {0} / {1}', '第 {0}／{1} 站': 'Stop {0} of {1}', '第 {0}／{1} 站：{2}': 'Stop {0} of {1}: {2}', '第 {0} 站：{1}': 'Stop {0}: {1}', '全天 {0} 站': '{0} {0?stop:stops} today', '{0} 站': '{0} {0?stop:stops}',
@@ -18,7 +18,7 @@
     '每日行程': 'Day by day', '更多': 'More',
     '最後更新 {0}': 'Updated {0}', '行前預訂清單': 'Booking list', '回到 DAY 01': 'Go to DAY 01',
     // 地圖
-    '互動地圖暫時無法載入，請使用各項目的 Google 地圖連結。': 'The map can’t load right now. Use the Google Maps link on each item.', '拖動會一起移動這幾站': 'Dragging moves all of these stops', '拖動可移動位置': 'Drag to move', '開車': 'By car', '搭船': 'By boat', '搭飛機': 'By plane', '直線（查無道路）': 'Straight line (no road found)',
+    '互動地圖暫時無法載入，請使用各項目的 Google 地圖連結。': 'The map can’t load right now. Use the Google Maps link on each item.', '拖動會一起移動這幾站': 'Dragging moves all of these stops', '拖動可移動位置': 'Drag to move', '開車': 'By car', '搭船': 'By boat', '搭飛機': 'By plane', '示意路線（查無道路）': 'Approximate line (no road found)',
     // 封面
     '{0} 天 {1} 夜': '{0} {0?day:days}, {1} {1?night:nights}', '{0} 天': '{0} {0?day:days}', '天後出發': 'days to go', '旅程進行中': 'Happening now', '旅程已結束': 'Trip complete', '回憶': 'Memories', '✎ 編輯封面': '✎ Edit cover', '早餐｜{0}': 'Breakfast | {0}', '看今天的行程': 'See today’s plan', '從第一天開始': 'Start from day one', '行前準備 {0}/{1}': 'To-dos {0}/{1}', '分享給旅伴': 'Share the trip', '天數': 'Length', '地點': 'Places', '站': 'stops', '美食': 'Food', '家': 'spots', '行前準備': 'Prep', '旅程一覽': 'The trip at a glance', '{0} · 點選任一天看路線地圖與每站細節': '{0} · Pick a day to see its route and every stop', '＋ 新增一天': '+ Add a day',
     '封面・行前': 'Cover & prep', '封面・行前資料': 'Cover & prep', '旅程總覽': 'Trip overview', '{0} · 待辦與預訂': '{0} · To-dos & bookings', '選擇日期，目前第 {0} 天，{1}': 'Choose a day. Now showing day {0}, {1}', '選擇日期，目前為行前資料': 'Choose a day. Now showing trip prep', 'D{0} {1}｜{2}': 'D{0} {1} | {2}',
@@ -113,8 +113,8 @@
     '已關閉。{0} 存的還留著，打開會重新下載。': 'Off. The copy from {0} is still here. Switch on to download again.',
     '打開後，沒有網路也看得到行程、文件、照片和地圖。建議連 Wi-Fi。': 'Keeps the itinerary, documents, photos and map on this device. Best on Wi-Fi.',
     '更多，有內容還沒下載': 'More, some content isn’t saved offline yet',
-    '沒有下載完成，之前存好的還在。確認網路後，關掉再打開一次': 'Saving didn’t finish. Your earlier copy is still here. Check your connection, then switch it off and on',
-    '沒有下載完成。確認網路後，關掉再打開一次': 'Saving didn’t finish. Check your connection, then switch it off and on',
+    '沒下載完，之前存的還在。確認網路後，關掉再打開': 'Saving stopped; earlier copy kept. Reconnect, then switch off and on.',
+    '沒有下載完。確認網路後，關掉再打開': 'Saving stopped. Reconnect, then switch it off and on.',
     '有 {0} 個沒存到，關掉再打開會再試一次': '{0} not saved. Switch it off and on to try again',
     '網路不穩，有 {0} 個沒有重新下載，之前存好的還在': 'The connection dropped. {0} not refreshed, but your earlier copy is still here',
     '目前離線，連上網路後再打開': 'You’re offline. Connect first, then switch this on',

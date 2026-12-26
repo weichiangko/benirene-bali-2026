@@ -27,7 +27,7 @@ const ITEM_PROPS = {
   note: str('標題下方的一句簡短說明 ' + LINK_STYLE + ' 需要分項時也可以寫成巢狀清單（子項前面多空兩格）。'),
   reserve: str('預訂狀態，例如 "需訂位"、"待購買"、"已訂"。訂好後改成「已訂」或「已購買」。需要訂位／購票的事項請另外用 add_checklist_item 建一則待辦，把連結寫在說明裡'),
   booking_url: str('預訂連結'),
-  travel_mode: { type: 'string', enum: ['car', 'boat', 'plane'], description: '從前一個地點到這裡的交通方式：car 開車（預設，地圖沿道路畫實線）、boat 搭船、plane 搭飛機（地圖畫直線虛線）。例如到佩尼達島的快艇碼頭→島上第一站用 boat' },
+  travel_mode: { type: 'string', enum: ['car', 'boat', 'plane'], description: '從前一個地點到這裡的交通方式：car 開車（預設，地圖沿道路畫實線）、boat 搭船、plane 搭飛機（地圖畫弧形虛線）。例如到佩尼達島的快艇碼頭→島上第一站用 boat' },
   food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串 ' + LINK_STYLE + ARR_NEST },
   booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段 ' + LINK_STYLE + ARR_NEST },
   notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },

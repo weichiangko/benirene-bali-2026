@@ -677,8 +677,8 @@ function pinIcon(html,cls){return L.divIcon({className:'pinw',html:`<div class="
 function drawMap(){if(!map)return;map.invalidateSize(false);overlay.clearLayers();markers={};const d=day();
  if(!d&&S.day===0)return;
  if(!d){const ps=[];data.days.forEach(dd=>dd.pins.forEach(x=>{ps.push(x);const m=L.marker(x.pt.latlng,{icon:pinIcon('D'+dd.idx,'daypin'),keyboard:true,title:`D${dd.idx} ${x.pt.name}`}).addTo(overlay);m.bindTooltip(`<b>D${dd.idx} · ${esc(x.pt.name)}</b><br>${esc(x.pt.time)}`,{direction:'top',offset:[0,-16],className:'map-tip'});m.on('click',()=>{location.hash='d'+dd.idx;setTimeout(()=>select(x.id,{open:true,scroll:true,pan:true}),60)})}));if(ps.length)fitAll();return}
- ROUTE.legs={};ROUTE.split=false;if(d.routeGeometry)drawRoute(d.routeGeometry);
- else if(d.pins.length>1)L.polyline(d.pins.map(x=>x.pt.latlng),{color:cv('--gold'),weight:3,dashArray:'6 8',opacity:.9,interactive:false}).addTo(overlay);
+ ROUTE.legs={};ROUTE.split=false;ROUTE.arc=[];if(d.routeGeometry)drawRoute(d.routeGeometry);
+ else if(d.pins.length>1)L.polyline(d.pins.flatMap((x,i)=>{const p=i&&d.pins[i-1].pt.latlng,q=x.pt.latlng;if(!i||!isArc(x.pt.mode,p,q))return[q];const c=arcPts(p,q);ROUTE.arc.push(...c);return c}),{color:cv('--gold'),weight:3,dashArray:'6 8',opacity:.9,interactive:false}).addTo(overlay);
  d.pins.forEach(x=>{if(x.pt.key==='batur')L.circle(x.pt.latlng,{radius:1500,color:cv('--gold'),weight:1,fillOpacity:.07,dashArray:'5 6',interactive:false}).addTo(overlay)});
  // 同一個地點的站（例如起點和終點都是住宿）合成一個標記，標成「1·5」，不然後面的號碼會蓋住前面的
  const groups=[];d.pins.forEach(x=>{const g=groups.find(g=>L.latLng(g[0].pt.latlng).distanceTo(x.pt.latlng)<40);g?g.push(x):groups.push([x])});
@@ -692,13 +692,21 @@ function drawMap(){if(!map)return;map.invalidateSize(false);overlay.clearLayers(
  fitDay();updatePins()}
 // 開車：沿道路實線；搭船：長虛線；搭飛機：點線；算不出路線（straight）：短虛線
 const MODE_STYLE={car:null,boat:{dashArray:'12 9',weight:3},plane:{dashArray:'2 9',weight:3.5,lineCap:'round'},straight:{dashArray:'6 8',weight:3}};
-const MODE_NAME={car:'開車',boat:'搭船',plane:'搭飛機',straight:'直線（查無道路）'};
+const MODE_NAME={car:'開車',boat:'搭船',plane:'搭飛機',straight:'示意路線（查無道路）'};
+// 不沿道路走的路線（飛機、船、跨海或很遠又查不到道路）畫成弧線。一律往行進方向的右邊彎，去程和回程各走一邊，不會疊在一起
+const FAR_M=20000,ARC=.3;
+const isArc=(m,a,b)=>m==='plane'||m==='boat'||L.latLng(a).distanceTo(b)>FAR_M;
+function arcPts(a,b){const P=L.CRS.EPSG3857,A=P.project(L.latLng(a)),B=P.project(L.latLng(b)),x=(A.x+B.x)/2+(B.y-A.y)*ARC,y=(A.y+B.y)/2-(B.x-A.x)*ARC,n=96,out=[];
+ for(let i=0;i<=n;i++){const t=i/n,u=1-t,q=P.unproject(L.point(u*u*A.x+2*u*t*x+t*t*B.x,u*u*A.y+2*u*t*y+t*t*B.y));out.push([q.lat,q.lng])}return out}
+// 資料庫存的是起點到終點的直線，畫的時候才換成弧線，已經存在手機裡的行程也適用
+function arcFeature(f){const m=f.properties&&f.properties.mode,c=f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];if(!m||m==='car'||c.length!==2)return f;
+ const[a,b]=c.map(p=>[p[1],p[0]]);if(!isArc(m,a,b))return f;const pts=arcPts(a,b);ROUTE.arc.push(...pts);return{...f,geometry:{type:'LineString',coordinates:pts.map(p=>[p[1],p[0]])}}}
 // ROUTE.legs[k]：第 k 段（第 k+1 站到第 k+2 站）的圖層；舊資料沒有 leg 編號時 split=false，整條一起亮
-const ROUTE={legs:{},split:false};
+const ROUTE={legs:{},split:false,arc:[]};
 function drawRoute(g){const feats=g.type==='FeatureCollection'?g.features:[{type:'Feature',properties:{mode:'car'},geometry:g}];
  ROUTE.legs={};ROUTE.split=feats.length>0&&feats.every(f=>f.properties&&Number.isInteger(f.properties.leg));
  const add=(f,style,op,tip)=>{const l=L.geoJSON(f,{style:{...style,opacity:op},interactive:!!tip});if(tip)l.bindTooltip(tip,{sticky:true,className:'map-tip'});l.addTo(overlay);const k=ROUTE.split?f.properties.leg:-1;(ROUTE.legs[k]=ROUTE.legs[k]||[]).push({l,op})};
- feats.forEach(f=>{const m=(f.properties&&f.properties.mode)||'car',st=m in MODE_STYLE?MODE_STYLE[m]:MODE_STYLE.straight;
+ feats.map(arcFeature).forEach(f=>{const m=(f.properties&&f.properties.mode)||'car',st=m in MODE_STYLE?MODE_STYLE[m]:MODE_STYLE.straight;
   // 路線要跟底圖道路分得開：白色光暈 → 深色描邊 → 強調色主線
   const R={lineJoin:'round',lineCap:'round',interactive:false};
   if(!st){add(f,{...R,color:cv('--paper'),weight:12},.9);add(f,{...R,color:cv('--brown'),weight:7.5},1);add(f,{...R,color:cv('--gold'),weight:4.5},1)}
@@ -713,7 +721,7 @@ function styleRoute(){const k=ROUTE.split?activeLeg(day()):-1;
  if(k>=0&&ROUTE.legs[k])ROUTE.legs[k].forEach(({l})=>l.bringToFront())}
 function routeCoords(g){if(!g)return[];const fs=g.type==='FeatureCollection'?g.features.map(f=>f.geometry):[g];return fs.flatMap(x=>x.coordinates.map(c=>[c[1],c[0]]))}
 function updatePins(){const d=day();if(!d)return;const st=new Map();d.pins.forEach(x=>{const m=markers[x.id];if(!m)return;const o=st.get(m)||{sel:false,rain:false};o.sel=o.sel||x.id===S.sel;o.rain=o.rain||!!x.hasRain;st.set(m,o)});st.forEach((o,m)=>{const el=m.getElement();if(!el)return;const p=el.firstChild;p.classList.toggle('sel',o.sel);p.classList.toggle('dim',S.rain&&!o.rain);el.classList.toggle('on',o.sel)});styleRoute()}
-function fitDay(){const d=day();if(!map||!d)return fitAll();const ps=d.pins.map(x=>x.pt.latlng),i=insets();if(ps.length>1)map.fitBounds(L.latLngBounds(ps),{paddingTopLeft:i.tl,paddingBottomRight:i.br,maxZoom:14});else if(ps.length)map.setView(ps[0],14);else map.setView([-8.55,115.2],10)}
+function fitDay(){const d=day();if(!map||!d)return fitAll();const ps=d.pins.map(x=>x.pt.latlng),i=insets();if(ps.length>1)map.fitBounds(L.latLngBounds([...ps,...ROUTE.arc]),{paddingTopLeft:i.tl,paddingBottomRight:i.br,maxZoom:14});else if(ps.length)map.setView(ps[0],14);else map.setView([-8.55,115.2],10)}
 function fitAll(){if(!map)return;const ps=data.days.flatMap(d=>d.pins.map(x=>x.pt.latlng)),i=insets();if(ps.length)map.fitBounds(L.latLngBounds(ps),{paddingTopLeft:i.tl,paddingBottomRight:i.br});else map.setView([-8.55,115.2],10)}
 // 選站時把「這站到下一站」那段整段放進畫面：已經完整可見、而且夠大就不動；否則縮放到剛好看得見
 function focusLeg(){const d=day(),k=ROUTE.split?activeLeg(d):-1;if(!map||k<0||!ROUTE.legs[k])return false;
@@ -822,8 +830,23 @@ async function resolveMapLink(u){const ll=parseLatLng(u),name=nameFromLink(u);if
 let toastT;
 // 面板（modal dialog）開著時，提示要放進面板裡才看得到、按得到「復原」；面板重畫或關閉前後都要重新放好
 const TOAST=$('#toast');
-function placeToast(){const d=$('#ps'),to=d&&d.open?d:document.body;if(TOAST.parentNode!==to)to.appendChild(TOAST)}
-function toast(msg,undo){const t=TOAST;placeToast();t.innerHTML=`<span>${esc($t(String(msg)))}</span>${undo?`<button type="button" id="toastUndo">${$t('復原')}</button>`:''}`;t.hidden=false;clearTimeout(toastT);
+// 提示一律出現在最上面那一層的頂端：開著抽屜、面板或視窗時放在它的標題列（只蓋標題文字，讓開兩旁的按鈕）；
+// 沒開的時候放在網站上方按鈕列旁邊的空位。內容、選單和按鈕都不會被蓋住
+function placeToast(){const t=TOAST,to=['#pw','#ed','#lb','#ps'].map(s=>$(s)).find(d=>d&&d.open)||document.body;if(t.parentNode!==to)to.appendChild(t);if(t.hidden)return;
+ const box=e=>e.getBoundingClientRect(),body=to===document.body,H=body?{left:0,top:0,right:innerWidth}:box(to),sat=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sat'))||0;
+ let l=H.left+16,r=H.right-16,y=0,mid=true,start=false; // y：mid 時是中線，否則是上緣
+ const between=(row,at)=>{const m=box(at),q=box(row);l=q.left;r=q.right;y=(q.top+q.bottom)/2;start=true;for(const b of row.querySelectorAll('button')){if(!b.offsetParent)continue;const c=box(b);if(c.left<m.left)l=Math.max(l,c.right+6);else r=Math.min(r,c.left-8)}};
+ const head=!body&&to.querySelector('.pshr,.edh');
+ if(head)between(head,head.querySelector('h2'));
+ else if(to.id==='lb'){const n=box($('#lbN')),x=box($('#lbX'));l=n.right+12;r=x.left-12;y=(x.top+x.bottom)/2}
+ else if(!body){l=16;r=innerWidth-16;y=sat+16;mid=false}
+ else if(layout!=='desk'){const m=box($('.mtop'));y=m.bottom+12;mid=false}
+ else if(S.day){const a=box($('#togglePanel')),b=box($('.ov-tr')),m=box($('.mapwrap'));if(b.left-a.right>=344){l=a.right+12;r=b.left-12;y=(a.top+a.bottom)/2}else{l=m.left+16;r=m.right-16;y=a.bottom+12;mid=false}}
+ else{y=box($('.topbar')).bottom+16;mid=false}
+ t.style.cssText=`position:${body||to.id==='pw'?'fixed':'absolute'};left:0;top:0;max-width:${Math.round(Math.min(440,r-l))}px`;
+ const w=t.offsetWidth,h=t.offsetHeight,o=to.id==='pw'?{left:0,top:0}:H;t.style.left=Math.round((start?l:l+(r-l-w)/2)-o.left)+'px';t.style.top=Math.round(Math.max(mid?y-h/2:y,H.top+6)-o.top)+'px'}
+document.addEventListener('close',()=>{if(!TOAST.hidden)placeToast()},true);
+function toast(msg,undo){const t=TOAST;t.innerHTML=`<span>${esc($t(String(msg)))}</span>${undo?`<button type="button" id="toastUndo">${$t('復原')}</button>`:''}`;t.hidden=false;placeToast();clearTimeout(toastT);
  if(undo)$('#toastUndo').onclick=async()=>{t.hidden=true;try{await undo();toast($t('已復原'))}catch(e){toast($t('復原失敗：')+(e.message||e))}};
  toastT=setTimeout(()=>{t.hidden=true},undo?8000:3500)}
 
@@ -1190,27 +1213,36 @@ $('#mprev').onclick=()=>{setDayMenu(false);if(S.day===0)return;location.hash=S.d
 $('#mapbtn').onclick=()=>goSnap('peek');
 async function toggleEdit(){if(!S.edit){if(!guard())return;if(!(await unlock()))return}S.edit=!S.edit;lsSet('bali-edit',S.edit?'1':'0');renderChrome();renderPanel();drawMap();const d=$('#ps');if(!d||!d.open)toast(S.edit?$t('編輯模式：每個項目下方可編輯、排序、刪除；地圖標記可拖動'):$t('已離開編輯模式'))}
 $('#editT').onclick=toggleEdit;$('#editM').onclick=toggleEdit;
+/* 照片和附件（PDF、截圖）共用同一個檢視器，操作完全一樣：
+   內容用滿整個畫面，頁數、說明和按鈕是浮在上面的半透明小框。點一下收起或叫回小框，點兩下或兩指縮放，左右滑換下一個，返回鍵關閉 */
 // 相簿：當天所有照片，從點的那張開始；手機左右滑、電腦方向鍵或箭頭切換
 const LB={list:[],i:0};
-function lightbox(id,i){const x=findItem(id);if(!x)return;const list=x.day.items.flatMap(it=>(it.photos||[]).map((p,k)=>({p,it,k})));if(!list.length)return;
+function lightbox(id,i){const x=findItem(id);if(!x)return;const list=x.day.items.flatMap(it=>(it.photos||[]).map((p,k)=>({p,it,k,photo:true,kind:'img',z:1,pages:[]})));if(!list.length)return;
  LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.it.id===id&&o.k===i));lbMode('photo');
- $('#lbStage').innerHTML=list.map((o,j)=>`<div class="lbslide" role="group" aria-label="${j+1} / ${list.length}"><img src="${esc(o.p.image)}" alt="${esc(o.p.title||o.it.ttl)}" ${Math.abs(j-LB.i)>1?'loading="lazy"':''} decoding="async" draggable="false"></div>`).join('');
- const dlg=$('#lb');if(!dlg.open)dlg.showModal();const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true})}
-function lbCap(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?' · ':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
+ $('#lbStage').innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"><div class="lbpgs raw"><img src="${esc(o.p.image)}" alt="${esc(o.p.title||o.it.ttl)}" ${Math.abs(j-LB.i)>1?'loading="lazy"':''} decoding="async" draggable="false"></div></div></div>`).join('');
+ list.forEach((o,j)=>{o.box=$('#lbStage').children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>requestAnimationFrame(()=>fileFit(o)));o.ro.observe(o.box);photoReady(o)});
+ const dlg=$('#lb');if(!dlg.open)dlg.showModal();history.pushState({...(history.state||{}),lb:1},'');const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true})}
+// 知道照片大小之後才能放大；讀不到時跟附件一樣說明原因，可以再試
+function photoReady(o){const im=o.box.querySelector('img'),ready=()=>{if(!im.naturalWidth)return bad();o.w=im.naturalWidth;o.h=im.naturalHeight;o.pgs=im.parentNode;o.pgs.classList.remove('raw');fileFit(o)},
+ bad=()=>fileMsg(o,$t('這張照片打不開，可能是網路不穩。'),()=>{o.box.innerHTML='<div class="lbpgs raw"></div>';const n=im.cloneNode();n.loading='eager';o.box.firstChild.append(n);n.src=o.p.image;photoReady(o)});
+ if(im.complete&&im.naturalWidth)ready();else{im.onload=ready;im.onerror=bad}}
+const lbBare=on=>$('#lb').classList.toggle('bare',on); // 收起浮動小框
+function lbCap(){lbText();$('#lb').style.setProperty('--lbi',$('#lb .lbf').offsetHeight+'px')} // 說明框多高，長文件的最後就多留多少
+function lbText(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?'\n':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
 function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,LB.i+k));if(j===LB.i)return;st.scrollTo({left:j*st.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
-$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){LB.i=j;lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
+$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){const old=LB.list[LB.i];LB.i=j;if(old)fileZoom(old,1);lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
-$('#lb').addEventListener('keydown',e=>{if(LB.mode==='file'&&fileKey(e))return;if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
+$('#lb').addEventListener('keydown',e=>{if(e.key==='Tab')lbBare(false);if(fileKey(e))return;if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
 addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}});
-$('#lbX').onclick=()=>$('#lb').close();$('#lb').onclick=e=>{if(e.target===$('#lb')||(e.target.classList.contains('lbslide')&&!$('#lb').classList.contains('zoomed')))$('#lb').close()};
-/* ---------- 文件檢視：PDF 與截圖用同一個相簿視窗打開 ----------
+$('#lbX').onclick=()=>$('#lb').close();
+/* ---------- 文件檢視：PDF 與截圖用同一個相簿視窗打開（照片的縮放也在這裡） ----------
    從主畫面打開的網站沒有瀏覽器按鍵，直接連到 PDF 會整頁空白又回不來，所以一律在網站裡看。
    檔案照舊向 /file/ 拿（伺服器會先檢查密碼）；PDF 由 pdf.js 一頁一頁畫，iPhone 上也看得到每一頁。 */
 const PDFLIB='vendor/pdfjs/';let pdfLib=null;
 const pdfOpt=base=>({cMapUrl:base+'cmaps/',cMapPacked:true,standardFontDataUrl:base+'fonts/',isEvalSupported:false,useWorkerFetch:false}); // 字型對照表由網頁自己拿，離線時 service worker 才接得住
 const loadPdf=()=>pdfLib||(pdfLib=import('./'+PDFLIB+'pdf.min.mjs').then(m=>{m.GlobalWorkerOptions.workerSrc=new URL(PDFLIB+'pdf.worker.min.mjs',document.baseURI).href;return m}).catch(e=>{pdfLib=null;throw e}));
 const FZ_MAX=5,FZ_TAP=2.5;
-function lbMode(m){const f=m==='file';LB.mode=m;const d=$('#lb');d.classList.remove('zoomed');d.setAttribute('aria-label',f?$t('檔案'):$t('照片'));d.setAttribute('aria-roledescription',f?$t('附件'):$t('相簿'));
+function lbMode(m){const f=m==='file';LB.mode=m;const d=$('#lb');d.classList.remove('zoomed','bare');d.setAttribute('aria-label',f?$t('檔案'):$t('照片'));d.setAttribute('aria-roledescription',f?$t('附件'):$t('相簿'));
  $('#lbX').setAttribute('aria-label',f?$t('關閉'):$t('關閉照片'));$('#lbPrev').setAttribute('aria-label',f?$t('上一個檔案'):$t('上一張'));$('#lbNext').setAttribute('aria-label',f?$t('下一個檔案'):$t('下一張'));$('#lbS').textContent=f?$t('開啟原檔 ↗'):$t('照片來源 ↗');$('#lbD').textContent=$t('分享或存檔');$('#lbD').hidden=true}
 // 說明小字：行程的附件顯示哪一天哪一站，其他顯示所在的區塊
 function fileCtx(a,path){const day=x=>`DAY ${pad(x.day.idx)} · ${x.ttl}`,r=a.closest('.row[id^="r-"]'),x=r&&findItem(r.id.slice(2));if(x)return day(x);
@@ -1221,7 +1253,7 @@ function openFile(a,path){const root=a.closest('.files')||a.closest('details.det
  for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,far:l.origin===location.origin?'':l.href,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),kind:/\.pdf$/i.test(p)?'pdf':'img',z:1,pages:[]})}
  if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');
  const st=$('#lbStage');st.innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"></div></div>`).join('');
- list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>fileFit(o));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
+ list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>requestAnimationFrame(()=>fileFit(o)));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
  const d=$('#lb');if(!d.open)d.showModal();history.pushState({...(history.state||{}),lb:1},'');
  st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true});fileLoad(list[LB.i])}
 function filePage(o){const m=o.box.getBoundingClientRect(),y=m.top+m.height/2;let k=0;o.pages.forEach((p,i)=>{if(p.el.getBoundingClientRect().top<=y)k=i});return k+1}
@@ -1231,7 +1263,7 @@ function fileCap(o){$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lb
  const f=layout!=='desk'&&navigator.canShare&&o.file&&navigator.canShare({files:[o.file]});$('#lbD').hidden=!f;const far=o.st==='err'&&o.far;$('#lbS').hidden=!!f||(layout!=='desk'&&!far&&(standalone()||!o.st||o.st==='load'));$('#lbS').href=far||o.path;
  $('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1;$('#lb').classList.toggle('zoomed',o.z>1)}
 $('#lbD').onclick=()=>{const o=LB.list[LB.i];if(o&&o.file)navigator.share({files:[o.file]}).catch(()=>{})};
-const fileMsg=(o,t,retry)=>{o.box.innerHTML=`<div class="lbst" role="status">${retry===null?'<i aria-hidden="true"></i>':''}<span>${t}</span>${retry?`<button type="button" class="chip">${$t('再試一次')}</button>`:''}</div>`;if(retry)o.box.querySelector('button').onclick=()=>{o.st='';fileLoad(o)}};
+const fileMsg=(o,t,retry)=>{o.box.innerHTML=`<div class="lbst" role="status">${retry===null?'<i aria-hidden="true"></i>':''}<span>${t}</span>${retry?`<button type="button" class="chip">${$t('再試一次')}</button>`:''}</div>`;if(retry)o.box.querySelector('button').onclick=typeof retry==='function'?retry:()=>{o.st='';fileLoad(o)}};
 async function fileLoad(o){if(o.st)return;o.st='load';const live=()=>LB.list.includes(o)&&$('#lb').open;fileMsg(o,$t('載入中…'),null);
  try{const r=await fetch(API+o.path,{credentials:'same-origin'});if(!live())return;
   if(r.status===401){$('#lb').close();lockout();return}
@@ -1257,38 +1289,41 @@ async function pageDraw(o,p){const want=o.base*o.z*p.w/o.w*Math.min(3,devicePixe
  const v=p.p.getViewport({scale:s}),c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);
  const job=p.job=p.p.render({canvasContext:c.getContext('2d'),viewport:v});p.s=s;
  try{await job.promise;if(p.job!==job)return;p.job=null;const old=p.el.firstChild;p.el.replaceChildren(c);if(old)old.width=old.height=0}catch(e){if(p.job===job){p.job=null;p.s=0}}}
-// 1 倍：單頁整張放進畫面（跟照片一樣），多頁或特別長的配合寬度往下捲
-function fileFit(o){if(!o||!o.pgs)return;const w=o.box.clientWidth,h=o.box.clientHeight,r=o.w/o.h;o.base=o.pages.length<2&&r>=.45?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
+// 1 倍：單頁整張放進畫面，照片和文件都一樣；多頁或特別長的配合寬度往下捲（long：頭尾多留一段，捲到底時不會被浮動小框壓住）
+function fileFit(o){if(!o||!o.pgs)return;const b=o.box,cs=getComputedStyle(b),w=b.clientWidth,h=b.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),r=o.w/o.h,one=o.pages.length<2&&(o.photo||r>=.45);b.classList.toggle('long',!one);
+ o.base=one?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w*1.6);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
 function fileSharp(o){clearTimeout(o.rt);o.rt=setTimeout(()=>o.pages.forEach(p=>{if(p.on)pageDraw(o,p)}),160)}
 // 以手指或游標的位置為中心縮放
 function fileZoom(o,z,x,y){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
- const a=o.pgs.getBoundingClientRect(),fx=(x-a.left)/a.width,fy=(y-a.top)/a.height;o.z=z;o.pgs.style.width=o.base*z+'px';
+ const a=o.pgs.getBoundingClientRect(),fx=(x-a.left)/a.width,fy=(y-a.top)/a.height;if(o===LB.list[LB.i]&&(z>1)!==(o.z>1))lbBare(z>1);o.z=z;o.pgs.style.width=o.base*z+'px';
  const n=o.pgs.getBoundingClientRect();o.box.scrollLeft+=n.left+fx*n.width-x;o.box.scrollTop+=n.top+fy*n.height-y;$('#lb').classList.toggle('zoomed',z>1);fileSharp(o)}
-function fileGestures(o){const b=o.box;let pin=null,tap=null,drag=null;
+function fileGestures(o){const b=o.box;let pin=null,tap=null,drag=null,by='',one=0;
  const two=t=>({d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
- b.addEventListener('touchstart',e=>{if(e.touches.length===2){pin={...two(e.touches),z:o.z};tap=null;e.preventDefault()}},{passive:false});
+ b.addEventListener('touchstart',e=>{if(e.touches.length===2){pin={...two(e.touches),z:o.z};tap=null;clearTimeout(one);e.preventDefault()}},{passive:false});
  b.addEventListener('touchmove',e=>{if(!pin||e.touches.length<2)return;if(e.cancelable)e.preventDefault();const t=two(e.touches);b.scrollLeft-=t.x-pin.x;b.scrollTop-=t.y-pin.y;pin.x=t.x;pin.y=t.y;fileZoom(o,pin.z*t.d/pin.d,t.x,t.y)},{passive:false});
  b.addEventListener('touchend',e=>{if(pin&&e.touches.length<2){pin=null;tap=null}});b.addEventListener('touchcancel',()=>{pin=null});
  // 觸控點兩下、滑鼠點一下：放大／還原；滑鼠放大後可以拖著看
- b.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'){if(e.button===0&&o.pgs&&o.pgs.contains(e.target))drag={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop,m:false}}});
+ b.addEventListener('pointerdown',e=>{by=e.pointerType;if(by==='mouse'){if(e.button===0&&o.pgs&&o.pgs.contains(e.target))drag={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop,m:false}}});
  b.addEventListener('pointermove',e=>{if(!drag||!(e.buttons&1))return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)drag.m=true;if(drag.m&&o.z>1){b.scrollLeft=drag.l-dx;b.scrollTop=drag.t-dy}});
- b.addEventListener('click',e=>{const on=o.pgs&&o.pgs.contains(e.target);if(e.target===b){if(o.z===1)$('#lb').close();return}if(!on)return;
-  if(e.pointerType==='mouse'||(!e.pointerType&&layout==='desk')){const m=drag&&drag.m;drag=null;if(!m)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY);return}
-  const n=performance.now();if(tap&&n-tap.t<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<40){tap=null;fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else tap={t:n,x:e.clientX,y:e.clientY}});
+ b.addEventListener('click',e=>{if(e.target.closest('button,a'))return;const on=!!o.pgs&&o.pgs.contains(e.target),pt=e.pointerType||by;
+  if(pt==='mouse'||(!pt&&layout==='desk')){const m=drag&&drag.m;drag=null;if(m)return;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY);else if(o.z===1)$('#lb').close();return}
+  // 手指：等一下看有沒有第二下，沒有才收起或叫回小框
+  const n=performance.now(),two=tap&&n-tap.t<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<40;clearTimeout(one);
+  if(two){tap=null;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else{tap={t:n,x:e.clientX,y:e.clientY};one=setTimeout(()=>{tap=null;lbBare(!$('#lb').classList.contains('bare'))},300)}});
  b.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();fileZoom(o,o.z*Math.exp(-e.deltaY/120),e.clientX,e.clientY)},{passive:false})}
 // 鍵盤：上下捲動、＋－縮放；放大時左右鍵改成移動畫面
 function fileKey(e){const o=LB.list[LB.i],b=o&&o.box;if(!b||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a')&&(e.key===' '||e.key==='Enter')))return false;const h=b.clientHeight*.85;
  const mv={ArrowUp:[0,-80],ArrowDown:[0,80],PageUp:[0,-h],PageDown:[0,h],' ':[0,e.shiftKey?-h:h],...(o.z>1?{ArrowLeft:[-80,0],ArrowRight:[80,0]}:{})}[e.key];
  if(mv)b.scrollBy(mv[0],mv[1]);else if(e.key==='+'||e.key==='=')fileZoom(o,o.z*1.5);else if(e.key==='-')fileZoom(o,o.z/1.5);else if(e.key==='0')fileZoom(o,1);else return false;e.preventDefault();return true}
-$('#lb').addEventListener('close',()=>{if(LB.mode!=='file')return;for(const o of LB.list){clearTimeout(o.rt);if(o.io)o.io.disconnect();o.ro.disconnect();o.pages.forEach(pageDrop);if(o.task)o.task.destroy();if(o.url)URL.revokeObjectURL(o.url)}
- LB.list=[];$('#lbStage').innerHTML='';$('#lb').classList.remove('zoomed');if(history.state&&history.state.lb){psSkip=true;history.back()}});
+$('#lb').addEventListener('close',()=>{for(const o of LB.list){clearTimeout(o.rt);if(o.io)o.io.disconnect();o.ro.disconnect();o.pages.forEach(pageDrop);if(o.task)o.task.destroy();if(o.url)URL.revokeObjectURL(o.url)}
+ LB.list=[];$('#lbStage').innerHTML='';$('#lb').classList.remove('zoomed','bare');if(history.state&&history.state.lb){psSkip=true;history.back()}});
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return;const a=e.target.closest&&e.target.closest('a[href]');if(!a||a.closest('#lb'))return;const p=filePath(a);if(!p)return;e.preventDefault();openFile(a,p)});
 // iOS PWA（透明狀態列）回報的視窗高度會少一個狀態列高，底部因此空出一塊；改用實際螢幕高度
 function fitApp(){const r=document.documentElement;if(!(navigator.standalone||matchMedia('(display-mode: standalone)').matches)){r.style.removeProperty('--apph');return}const el=document.getElementById('sat')||document.body.appendChild(Object.assign(document.createElement('div'),{id:'sat'}));el.style.cssText='position:fixed;visibility:hidden;pointer-events:none;padding-top:var(--sat)';const top=parseFloat(getComputedStyle(el).paddingTop)||0,ih=innerHeight,sh=innerWidth>ih?Math.min(screen.width,screen.height):Math.max(screen.width,screen.height);if(sh>ih&&sh-ih<=top+4)r.style.setProperty('--apph',sh+'px');else r.style.removeProperty('--apph')}
-function relayout(){fitApp();const nl=L_(),changed=nl!==layout;layout=nl;document.documentElement.classList.toggle('touch',layout!=='desk');document.documentElement.classList.toggle('tab',layout==='tab');document.documentElement.classList.toggle('phone',layout==='phone');if(changed&&S._init){S.snap=defSnap();renderChrome();renderPanel()}applySnap(false);if(map){const before=map.getSize();map.invalidateSize(false);const after=map.getSize();if(changed||before.x!==after.x||before.y!==after.y)S.day?fitDay():fitAll()}}
+function relayout(){fitApp();const nl=L_(),changed=nl!==layout;layout=nl;document.documentElement.classList.toggle('touch',layout!=='desk');document.documentElement.classList.toggle('tab',layout==='tab');document.documentElement.classList.toggle('phone',layout==='phone');if(changed&&S._init){S.snap=defSnap();renderChrome();renderPanel()}applySnap(false);if(map){const before=map.getSize();map.invalidateSize(false);const after=map.getSize();if(changed||before.x!==after.x||before.y!==after.y)S.day?fitDay():fitAll()}placeToast()}
 let rt;const onResize=()=>{clearTimeout(rt);rt=setTimeout(relayout,120)};addEventListener('resize',onResize);if(window.visualViewport)visualViewport.addEventListener('resize',onResize);
 addEventListener('hashchange',()=>{closeSheet(true,true);route()});
-addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&LB.mode==='file'&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps)){if(S.sheetBack&&!d.classList.contains('closing')){backToMore();history.pushState({...(history.state||{}),ps:1},'');return}closeSheet(true)}});
+addEventListener('popstate',()=>{if(psSkip){psSkip=false;return}if($('#lb').open&&!(history.state&&history.state.lb)){$('#lb').close();return}const d=$('#ps');if(d&&d.open&&!(history.state&&history.state.ps)){if(S.sheetBack&&!d.classList.contains('closing')){backToMore();history.pushState({...(history.state||{}),ps:1},'');return}closeSheet(true)}});
 (()=>{const d=$('#ps');if(!d)return;
  d.addEventListener('cancel',e=>{e.preventDefault();if(S.sheetBack&&!d.classList.contains('closing'))backToMore();else closeSheet()}); // Esc：先回選單，再關閉
  d.addEventListener('click',e=>{if(e.target!==d)return;const b=d.getBoundingClientRect();if(e.clientX<b.left||e.clientX>b.right||e.clientY<b.top||e.clientY>b.bottom)closeSheet()});
@@ -1400,7 +1435,7 @@ async function offSave({force=false,auto=false}={}){if(OFF.busy)return;if(!offOK
   if(jobs.some(j=>j.k==='map'&&j.ok))caches.delete('tiles-v1').catch(()=>{});
   bad=todo.filter(j=>!j.ok&&!j.gone).length;
   offSet({bytes:await offBytes(jobs),gone:jobs.filter(j=>j.gone).map(j=>j.id),...(bad&&had?{}:{at:Date.now()})})}
- catch(e){console.error(e);if(!auto)toast(had?$t('沒有下載完成，之前存好的還在。確認網路後，關掉再打開一次'):$t('沒有下載完成。確認網路後，關掉再打開一次'));OFF.fail=true}
+ catch(e){console.error(e);if(!auto)toast(had?$t('沒下載完，之前存的還在。確認網路後，關掉再打開'):$t('沒有下載完。確認網路後，關掉再打開'));OFF.fail=true}
  finally{const stop=OFF.stop;OFF.busy=OFF.stop=false;if(stop)OFF.fail=true;if(locked){lockout();return}if($('#gate')){caches.delete('files-v1').catch(()=>{});return}await offScan()}
  const miss=offMiss().length;if(miss)OFF.wait=Math.min(OFF.wait*3,36e5);else OFF.wait=60000;
  if(auto){if(miss)offTick()}else if(!OFF.fail)toast(full&&miss?$t('這台裝置空間不夠，有 {0} 個沒存到',miss):miss?$t('有 {0} 個沒存到，關掉再打開會再試一次',miss):bad?$t('網路不穩，有 {0} 個沒有重新下載，之前存好的還在',bad):$t('存好了，沒有網路也看得到'))}
