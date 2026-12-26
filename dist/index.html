@@ -1278,7 +1278,7 @@ dialog#lb::backdrop{background:#0c0e0d}
 .lbdoc{flex:1;min-width:0;display:flex;box-sizing:border-box;padding:var(--sat,0px) 0 var(--sab,0px);overflow:auto;overscroll-behavior:contain;outline:none;touch-action:pan-x pan-y;scrollbar-color:rgba(255,255,255,.35) transparent;-webkit-user-select:none;user-select:none}
 .lbdoc.long{flex-direction:column}
 .lbdoc.long::before,.lbdoc.long::after{content:"";flex:none;height:72px}
-.lbdoc.long::after{height:128px}
+.lbdoc.long::after{height:calc(var(--lbi,104px) + 24px)}
 html.touch .lbdoc{scrollbar-width:none}
 html.touch .lbdoc::-webkit-scrollbar{display:none}
 dialog#lb:not(.zoomed) .lbdoc{overscroll-behavior-x:auto}
@@ -1308,6 +1308,7 @@ dialog#lb .lbf p{margin:0;white-space:pre-line;font-size:14px;line-height:1.45;c
 dialog#lb .lbf p:empty,dialog#lb .lbf small:empty{display:none}
 dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
 dialog#lb .lbf .chip[hidden]{display:none}
+@media (max-width:359px){dialog#lb .lbf{flex-direction:column;align-items:flex-start}dialog#lb .lbf>div{width:100%}}
 dialog#lb.bare .lbn,dialog#lb.bare .lbx,dialog#lb.bare .lbnav,dialog#lb.bare .lbf{opacity:0;visibility:hidden}
 /* 滑鼠操作沒有「點一下叫回」，關閉和左右箭頭一直留著 */
 @media (hover:hover) and (pointer:fine){dialog#lb.bare .lbx,dialog#lb.bare .lbnav{opacity:1;visibility:visible}dialog#lb.bare .lbnav:disabled{opacity:.35}}

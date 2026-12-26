@@ -1220,14 +1220,15 @@ const LB={list:[],i:0};
 function lightbox(id,i){const x=findItem(id);if(!x)return;const list=x.day.items.flatMap(it=>(it.photos||[]).map((p,k)=>({p,it,k,photo:true,kind:'img',z:1,pages:[]})));if(!list.length)return;
  LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.it.id===id&&o.k===i));lbMode('photo');
  $('#lbStage').innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"><div class="lbpgs raw"><img src="${esc(o.p.image)}" alt="${esc(o.p.title||o.it.ttl)}" ${Math.abs(j-LB.i)>1?'loading="lazy"':''} decoding="async" draggable="false"></div></div></div>`).join('');
- list.forEach((o,j)=>{o.box=$('#lbStage').children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>fileFit(o));o.ro.observe(o.box);photoReady(o)});
+ list.forEach((o,j)=>{o.box=$('#lbStage').children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>requestAnimationFrame(()=>fileFit(o)));o.ro.observe(o.box);photoReady(o)});
  const dlg=$('#lb');if(!dlg.open)dlg.showModal();history.pushState({...(history.state||{}),lb:1},'');const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true})}
 // 知道照片大小之後才能放大；讀不到時跟附件一樣說明原因，可以再試
 function photoReady(o){const im=o.box.querySelector('img'),ready=()=>{if(!im.naturalWidth)return bad();o.w=im.naturalWidth;o.h=im.naturalHeight;o.pgs=im.parentNode;o.pgs.classList.remove('raw');fileFit(o)},
  bad=()=>fileMsg(o,$t('這張照片打不開，可能是網路不穩。'),()=>{o.box.innerHTML='<div class="lbpgs raw"></div>';const n=im.cloneNode();n.loading='eager';o.box.firstChild.append(n);n.src=o.p.image;photoReady(o)});
  if(im.complete&&im.naturalWidth)ready();else{im.onload=ready;im.onerror=bad}}
 const lbBare=on=>$('#lb').classList.toggle('bare',on); // 收起浮動小框
-function lbCap(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?'\n':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
+function lbCap(){lbText();$('#lb').style.setProperty('--lbi',$('#lb .lbf').offsetHeight+'px')} // 說明框多高，長文件的最後就多留多少
+function lbText(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?'\n':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
 function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,LB.i+k));if(j===LB.i)return;st.scrollTo({left:j*st.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
 $('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){const old=LB.list[LB.i];LB.i=j;if(old)fileZoom(old,1);lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
@@ -1252,7 +1253,7 @@ function openFile(a,path){const root=a.closest('.files')||a.closest('details.det
  for(const l of root.querySelectorAll('a[href]')){const p=filePath(l);if(!p||seen.has(p))continue;seen.add(p);const n=l.querySelector('span:not([aria-hidden])'),t=l.classList.contains('fchip')&&n?n.textContent:l.textContent.replace(/↗\s*$/,'');list.push({path:p,far:l.origin===location.origin?'':l.href,title:t.trim()||$t('檔案'),note:l.classList.contains('fchip')&&l.title!==t?l.title:'',ctx:fileCtx(l,p),kind:/\.pdf$/i.test(p)?'pdf':'img',z:1,pages:[]})}
  if(!list.length)return;LB.list=list;LB.i=Math.max(0,list.findIndex(o=>o.path===path));lbMode('file');
  const st=$('#lbStage');st.innerHTML=list.map((o,j)=>`<div class="lbslide lbfile" role="group" aria-label="${j+1} / ${list.length}"><div class="lbdoc"></div></div>`).join('');
- list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>fileFit(o));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
+ list.forEach((o,j)=>{o.box=st.children[j].firstChild;fileGestures(o);o.ro=new ResizeObserver(()=>requestAnimationFrame(()=>fileFit(o)));o.ro.observe(o.box);o.box.addEventListener('scroll',()=>{if(o===LB.list[LB.i]&&o.pages.length>1)fileCap(o)},{passive:true})});
  const d=$('#lb');if(!d.open)d.showModal();history.pushState({...(history.state||{}),lb:1},'');
  st.scrollLeft=LB.i*st.clientWidth;lbCap();st.focus({preventScroll:true});fileLoad(list[LB.i])}
 function filePage(o){const m=o.box.getBoundingClientRect(),y=m.top+m.height/2;let k=0;o.pages.forEach((p,i)=>{if(p.el.getBoundingClientRect().top<=y)k=i});return k+1}
@@ -1434,7 +1435,7 @@ async function offSave({force=false,auto=false}={}){if(OFF.busy)return;if(!offOK
   if(jobs.some(j=>j.k==='map'&&j.ok))caches.delete('tiles-v1').catch(()=>{});
   bad=todo.filter(j=>!j.ok&&!j.gone).length;
   offSet({bytes:await offBytes(jobs),gone:jobs.filter(j=>j.gone).map(j=>j.id),...(bad&&had?{}:{at:Date.now()})})}
- catch(e){console.error(e);if(!auto)toast(had?$t('沒有下載完成，之前存好的還在。確認網路後，關掉再打開一次'):$t('沒有下載完成。確認網路後，關掉再打開一次'));OFF.fail=true}
+ catch(e){console.error(e);if(!auto)toast(had?$t('沒下載完，之前存的還在。確認網路後，關掉再打開'):$t('沒有下載完。確認網路後，關掉再打開'));OFF.fail=true}
  finally{const stop=OFF.stop;OFF.busy=OFF.stop=false;if(stop)OFF.fail=true;if(locked){lockout();return}if($('#gate')){caches.delete('files-v1').catch(()=>{});return}await offScan()}
  const miss=offMiss().length;if(miss)OFF.wait=Math.min(OFF.wait*3,36e5);else OFF.wait=60000;
  if(auto){if(miss)offTick()}else if(!OFF.fail)toast(full&&miss?$t('這台裝置空間不夠，有 {0} 個沒存到',miss):miss?$t('有 {0} 個沒存到，關掉再打開會再試一次',miss):bad?$t('網路不穩，有 {0} 個沒有重新下載，之前存好的還在',bad):$t('存好了，沒有網路也看得到'))}
