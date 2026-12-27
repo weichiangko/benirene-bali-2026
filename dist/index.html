@@ -1293,7 +1293,6 @@ dialog#lb.pinch .lbstage,dialog#lb.pinch .lbdoc{overflow:hidden}
 dialog#lb .lbpgs>img{display:block;width:100%;height:auto;max-width:none;max-height:none;object-fit:contain;background:none;user-select:none;-webkit-user-select:none;-webkit-user-drag:none}
 .lbpgs.raw{width:100%;height:100%;justify-content:center}
 dialog#lb .lbpgs.raw>img{width:auto;max-width:100%;max-height:100%}
-html:not(.touch) .lbpgs{cursor:zoom-in}
 html:not(.touch) dialog#lb.zoomed .lbpgs{cursor:grab}
 .lbn,dialog#lb .lbx,.lbnav,dialog#lb .lbf{background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(1.3);backdrop-filter:blur(18px) saturate(1.3);border:1px solid rgba(255,255,255,.14);color:#fff;transition:opacity .2s,visibility .2s}
 .lbn{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(12px + var(--sat,0px));height:44px;box-sizing:border-box;display:flex;align-items:center;padding:0 16px;border-radius:999px;font-size:14px;letter-spacing:.06em;font-variant-numeric:tabular-nums;pointer-events:none}
@@ -1314,8 +1313,6 @@ dialog#lb .lbf .chip{flex-shrink:0;background:transparent;color:#fff;border-colo
 dialog#lb .lbf .chip[hidden]{display:none}
 @media (max-width:359px){dialog#lb .lbf{flex-direction:column;align-items:flex-start}dialog#lb .lbf>div{width:100%}}
 dialog#lb.bare .lbn,dialog#lb.bare .lbx,dialog#lb.bare .lbnav,dialog#lb.bare .lbf{opacity:0;visibility:hidden}
-/* 滑鼠操作沒有「點一下叫回」，關閉和左右箭頭一直留著 */
-@media (hover:hover) and (pointer:fine){dialog#lb.bare .lbx,dialog#lb.bare .lbnav{opacity:1;visibility:visible}dialog#lb.bare .lbnav:disabled{opacity:.35}}
 @media (prefers-reduced-motion:reduce){.lbn,dialog#lb .lbx,.lbnav,dialog#lb .lbf{transition:none}}
 .lbst{margin:auto;padding:24px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center;font-size:var(--fs-body,15px);line-height:1.6;color:rgba(255,255,255,.8)}
 .lbst i{width:28px;height:28px;border-radius:50%;border:2.5px solid rgba(255,255,255,.25);border-top-color:#fff;animation:lbSpin .8s linear infinite}

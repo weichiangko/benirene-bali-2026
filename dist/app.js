@@ -1226,11 +1226,11 @@ function lightbox(id,i){const x=findItem(id);if(!x)return;const list=x.day.items
 function photoReady(o){const im=o.box.querySelector('img'),ready=()=>{if(!im.naturalWidth)return bad();o.w=im.naturalWidth;o.h=im.naturalHeight;o.pgs=im.parentNode;o.pgs.classList.remove('raw');fileFit(o)},
  bad=()=>fileMsg(o,$t('這張照片打不開，可能是網路不穩。'),()=>{o.box.innerHTML='<div class="lbpgs raw"></div>';const n=im.cloneNode();n.loading='eager';o.box.firstChild.append(n);n.src=o.p.image;photoReady(o)});
  if(im.complete&&im.naturalWidth)ready();else{im.onload=ready;im.onerror=bad}}
-const lbBare=on=>$('#lb').classList.toggle('bare',on); // 收起浮動小框
+const lbBare=on=>{const d=$('#lb'),a=document.activeElement;if(on&&a&&a!==d&&d.contains(a)&&a.closest('button,a'))$('#lbStage').focus({preventScroll:true});d.classList.toggle('bare',on)}; // 收起浮動小框：縮放時收起，放大期間不會自己跑出來；點一下叫出或收起，回到原本大小就自動出現
 function lbCap(){lbText();$('#lb').style.setProperty('--lbi',$('#lb .lbf').offsetHeight+'px')} // 說明框多高，長文件的最後就多留多少
 function lbText(){const o=LB.list[LB.i];if(!o)return;if(LB.mode==='file'){fileCap(o);return}const p=o.p,t=p.title||o.it.ttl;$('#lbN').textContent=`${LB.i+1} / ${LB.list.length}`;$('#lbI').textContent=t===o.it.ttl?`DAY ${pad(o.it.day.idx)}`:`DAY ${pad(o.it.day.idx)} · ${o.it.ttl}`;$('#lbT').textContent=t;$('#lbC').textContent=(p.caption||'')+(p.credit?(p.caption?'\n':'')+p.credit:'');$('#lbS').hidden=!p.source;$('#lbS').href=p.source||'#';$('#lb').classList.toggle('zoomed',o.z>1);$('#lbPrev').disabled=LB.i===0;$('#lbNext').disabled=LB.i===LB.list.length-1}
 function lbGo(k){const st=$('#lbStage'),j=Math.max(0,Math.min(LB.list.length-1,LB.i+k));if(j===LB.i)return;st.scrollTo({left:j*st.clientWidth,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
-$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){const old=LB.list[LB.i];LB.i=j;if(old)fileZoom(old,1);lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
+$('#lbStage').addEventListener('scroll',()=>{const st=$('#lbStage'),j=Math.round(st.scrollLeft/Math.max(1,st.clientWidth));if(j!==LB.i&&LB.list[j]){const old=LB.list[LB.i];LB.i=j;if(old){if(old.z>1)lbBare(false);fileZoom(old,1)}lbCap();if(LB.mode==='file')fileLoad(LB.list[j])}},{passive:true});
 $('#lbPrev').onclick=()=>lbGo(-1);$('#lbNext').onclick=()=>lbGo(1);
 $('#lb').addEventListener('keydown',e=>{if(e.key==='Tab')lbBare(false);if(fileKey(e))return;if(e.key==='ArrowLeft'){e.preventDefault();lbGo(-1)}else if(e.key==='ArrowRight'){e.preventDefault();lbGo(1)}else if(e.key==='Home'){e.preventDefault();lbGo(-LB.i)}else if(e.key==='End'){e.preventDefault();lbGo(LB.list.length)}});
 addEventListener('resize',()=>{if($('#lb').open){const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}});
@@ -1296,17 +1296,18 @@ function fileSharp(o){clearTimeout(o.rt);o.rt=setTimeout(()=>o.pages.forEach(p=>
 // 以手指或游標的位置為中心縮放；at 是那個位置在內容裡的比例，觸控板連續縮放時整段沿用同一點，才不會越縮越偏
 const fileAt=(o,x,y)=>{const a=o.pgs.getBoundingClientRect();return[(x-a.left)/a.width,(y-a.top)/a.height]};
 function fileZoom(o,z,x,y,at){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z&&!at)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
- const[fx,fy]=at||fileAt(o,x,y);if(o===LB.list[LB.i]&&(z>1)!==(o.z>1))lbBare(z>1);if(z!==o.z){o.z=z;o.pgs.style.width=o.base*z+'px';fileSharp(o)}
+ const[fx,fy]=at||fileAt(o,x,y);if(z!==o.z){if(o===LB.list[LB.i])lbBare(z>1);o.z=z;o.pgs.style.width=o.base*z+'px';fileSharp(o)}
  const n=o.pgs.getBoundingClientRect();o.box.scrollLeft+=n.left+fx*n.width-x;o.box.scrollTop+=n.top+fy*n.height-y;$('#lb').classList.toggle('zoomed',z>1)}
-const TAP={last:null,one:0}; // 手指點一下：等一下看有沒有第二下。開始兩指縮放就不算
+const TAP={last:null,one:0,touch:-1e9,pinch:-1e9}; // 手指點一下：等一下看有沒有第二下。開始兩指縮放就不算
 function fileGestures(o){const b=o.box;let drag=null,by='';
- // 觸控點兩下、滑鼠點一下：放大／還原；滑鼠放大後可以拖著看
+ // 滑鼠放大後可以拖著看
  b.addEventListener('pointerdown',e=>{by=e.pointerType;if(by==='mouse'){if(e.button===0&&o.pgs&&o.pgs.contains(e.target))drag={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop,m:false}}});
  b.addEventListener('pointermove',e=>{if(!drag||!(e.buttons&1))return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)drag.m=true;if(drag.m&&o.z>1){b.scrollLeft=drag.l-dx;b.scrollTop=drag.t-dy}});
- b.addEventListener('click',e=>{if(e.target.closest('button,a'))return;const on=!!o.pgs&&o.pgs.contains(e.target),pt=e.pointerType||by;
-  if(pt==='mouse'||(!pt&&layout==='desk')){const m=drag&&drag.m;drag=null;if(m)return;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY);else if(o.z===1)$('#lb').close();return}
-  // 手指：等一下看有沒有第二下，沒有才收起或叫回小框
-  const n=performance.now(),p=TAP.last,two=p&&n-p.t<350&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<40;clearTimeout(TAP.one);
+ // 點一下只收起或叫回小框，倍率不動；點兩下才放大或還原。手指、滑鼠、觸控板都一樣
+ b.addEventListener('click',e=>{if(e.target.closest('button,a'))return;const m=drag&&drag.m,n=performance.now();drag=null;if(m||n-TAP.pinch<250)return;const on=!!o.pgs&&o.pgs.contains(e.target),off=$('#lb').classList.contains('bare');
+  if(by==='mouse'&&n-TAP.touch>1000&&!on&&o.z===1&&!off){$('#lb').close();return} // 滑鼠點內容旁邊的空白：關閉（手指點的有時也會被報成滑鼠，所以看剛剛有沒有手指碰過）
+  // 等一下看有沒有第二下，沒有才動小框，點兩下時小框就不會閃
+  const p=TAP.last,two=p&&n-p.t<350&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<40;clearTimeout(TAP.one);
   if(two){TAP.last=null;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else{TAP.last={t:n,x:e.clientX,y:e.clientY};TAP.one=setTimeout(()=>{TAP.last=null;lbBare(!$('#lb').classList.contains('bare'))},300)}})}
 /* 兩指縮放：手機、平板的手指，和筆電的觸控板，照片和檔案都一樣。
    全部掛在檢視器最外層：手指或游標落在浮動小框上、或內容還在載入時，也不會變成放大整個網頁 */
@@ -1319,7 +1320,7 @@ function fileGestures(o){const b=o.box;let drag=null,by='';
  // 手指：兩指一放上去就停掉原生捲動（第一指可能已經在滑了），全部離開才放回來；中途剩一指就改成拖著看
  const mid=t=>t.length>1?{d:Math.max(1,Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}:{d:0,x:t[0].clientX,y:t[0].clientY};
  const grab=t=>{const m=mid(t),s=start(m.x,m.y);pin={d:m.d,g:s}};
- const touch=e=>{const t=e.touches;fingers=t.length;if(!t.length||(e.type==='touchstart'&&t.length===1)){if(pin)end(pin.g);pin=null;d.classList.remove('pinch');return}
+ const touch=e=>{const t=e.touches;fingers=t.length;TAP.touch=performance.now();if(pin&&!fingers)TAP.pinch=TAP.touch;if(!t.length||(e.type==='touchstart'&&t.length===1)){if(pin)end(pin.g);pin=null;d.classList.remove('pinch');return}
   if(e.type==='touchstart'&&t.length>1){if(e.cancelable)e.preventDefault();TAP.last=null;clearTimeout(TAP.one);if(!pin){d.classList.add('pinch');const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}}
   if(pin||t.length>1)grab(t)};
  ['touchstart','touchend','touchcancel'].forEach(t=>d.addEventListener(t,touch,{passive:false}));
