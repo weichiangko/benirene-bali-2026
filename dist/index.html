@@ -1283,6 +1283,10 @@ html.touch .lbdoc{scrollbar-width:none}
 html.touch .lbdoc::-webkit-scrollbar{display:none}
 dialog#lb:not(.zoomed) .lbdoc{overscroll-behavior-x:auto}
 dialog#lb.zoomed .lbstage{overflow-x:hidden}
+dialog#lb,dialog#lb *{touch-action:pan-x pan-y}
+/* 重畫 PDF 時會換掉畫布：手指要是正按在上面，後面的動作就收不到了，所以讓外層的頁面來接 */
+.lbpg canvas,.lbst span,.lbst i{pointer-events:none}
+dialog#lb.pinch .lbstage,dialog#lb.pinch .lbdoc{overflow:hidden}
 .lbpgs{flex:none;margin:auto;display:flex;flex-direction:column;align-items:center;gap:12px}
 .lbpg{position:relative;flex:none;background:#fff;border-radius:4px;overflow:hidden}
 .lbpg canvas{display:block;width:100%;height:100%}
