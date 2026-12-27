@@ -73,7 +73,8 @@ const T={
   const W2=F.contentWindow;await run(W2,n,w,h);ok(n+'no errors '+er,!er.length);await net(true);F.remove()}
   async function run(W,n,w,h){const D=W.document,LB=W.eval('LB'),lb=D.querySelector('#lb');
    W.lightbox('d1-s0',0);ok(n+'photo history',W.history.state&&W.history.state.lb===1);await battery(W,n+'photo: ',w,h);
-   const o=LB.list[0];W.fileZoom(o,3);W.lbGo(1);await wait(()=>LB.i===1);await sl(700);ok(n+'photo: next one resets zoom',o.z===1&&!lb.classList.contains('zoomed'));W.lbGo(-1);await wait(()=>LB.i===0);await sl(500);
+   if(D.querySelector('#lbNext').offsetParent){D.querySelector('#lbX').focus();W.fileZoom(LB.list[0],2);ok(n+'keys still work after the buttons hide',D.activeElement.id==='lbStage');W.fileZoom(LB.list[0],1)}
+   const o=LB.list[0];W.fileZoom(o,3);W.lbGo(1);await wait(()=>LB.i===1);await sl(700);ok(n+'photo: next one resets zoom, boxes back',!bare(W)&&o.z===1&&!lb.classList.contains('zoomed'));W.lbGo(-1);await wait(()=>LB.i===0);await sl(500);
    D.querySelector('#lbX').click();await sl(300);ok(n+'photo: X closes',!lb.open&&!(W.history.state&&W.history.state.lb)&&W.location.hash==='#d1');
    W.lightbox('d1-s0',0);await sl(300);W.history.back();await sl(400);ok(n+'photo: back closes, stays on the day',!lb.open&&W.location.hash==='#d1');
    for(const[i,k]of [[0,'pdf: '],[1,'5 pages: '],[2,'screenshot: ']]){D.querySelectorAll('.fchip')[i].click();await wait(()=>lb.open);await battery(W,n+k,w,h);D.querySelector('#lbX').click();await sl(300);ok(n+k+'closed clean',!lb.open&&!D.querySelector('#lbStage').children.length)}}},
