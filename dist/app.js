@@ -1293,24 +1293,46 @@ async function pageDraw(o,p){const want=o.base*o.z*p.w/o.w*Math.min(3,devicePixe
 function fileFit(o){if(!o||!o.pgs)return;const b=o.box,cs=getComputedStyle(b),w=b.clientWidth,h=b.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),r=o.w/o.h,one=o.pages.length<2&&(o.photo||r>=.45);b.classList.toggle('long',!one);
  o.base=one?Math.min(w,h*r):Math.min(w,900);if(o.kind==='img')o.base=Math.min(o.base,o.w*1.6);o.base=Math.floor(o.base);o.pgs.style.width=o.base*o.z+'px';fileSharp(o)}
 function fileSharp(o){clearTimeout(o.rt);o.rt=setTimeout(()=>o.pages.forEach(p=>{if(p.on)pageDraw(o,p)}),160)}
-// 以手指或游標的位置為中心縮放
-function fileZoom(o,z,x,y){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
- const a=o.pgs.getBoundingClientRect(),fx=(x-a.left)/a.width,fy=(y-a.top)/a.height;if(o===LB.list[LB.i]&&(z>1)!==(o.z>1))lbBare(z>1);o.z=z;o.pgs.style.width=o.base*z+'px';
- const n=o.pgs.getBoundingClientRect();o.box.scrollLeft+=n.left+fx*n.width-x;o.box.scrollTop+=n.top+fy*n.height-y;$('#lb').classList.toggle('zoomed',z>1);fileSharp(o)}
-function fileGestures(o){const b=o.box;let pin=null,tap=null,drag=null,by='',one=0;
- const two=t=>({d:Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2});
- b.addEventListener('touchstart',e=>{if(e.touches.length===2){pin={...two(e.touches),z:o.z};tap=null;clearTimeout(one);e.preventDefault()}},{passive:false});
- b.addEventListener('touchmove',e=>{if(!pin||e.touches.length<2)return;if(e.cancelable)e.preventDefault();const t=two(e.touches);b.scrollLeft-=t.x-pin.x;b.scrollTop-=t.y-pin.y;pin.x=t.x;pin.y=t.y;fileZoom(o,pin.z*t.d/pin.d,t.x,t.y)},{passive:false});
- b.addEventListener('touchend',e=>{if(pin&&e.touches.length<2){pin=null;tap=null}});b.addEventListener('touchcancel',()=>{pin=null});
+// 以手指或游標的位置為中心縮放；at 是那個位置在內容裡的比例，觸控板連續縮放時整段沿用同一點，才不會越縮越偏
+const fileAt=(o,x,y)=>{const a=o.pgs.getBoundingClientRect();return[(x-a.left)/a.width,(y-a.top)/a.height]};
+function fileZoom(o,z,x,y,at){if(!o||!o.pgs)return;z=Math.max(1,Math.min(FZ_MAX,z));if(z<1.02)z=1;if(z===o.z&&!at)return;const b=o.box.getBoundingClientRect();if(x==null){x=b.left+b.width/2;y=b.top+b.height/2}
+ const[fx,fy]=at||fileAt(o,x,y);if(o===LB.list[LB.i]&&(z>1)!==(o.z>1))lbBare(z>1);if(z!==o.z){o.z=z;o.pgs.style.width=o.base*z+'px';fileSharp(o)}
+ const n=o.pgs.getBoundingClientRect();o.box.scrollLeft+=n.left+fx*n.width-x;o.box.scrollTop+=n.top+fy*n.height-y;$('#lb').classList.toggle('zoomed',z>1)}
+const TAP={last:null,one:0}; // 手指點一下：等一下看有沒有第二下。開始兩指縮放就不算
+function fileGestures(o){const b=o.box;let drag=null,by='';
  // 觸控點兩下、滑鼠點一下：放大／還原；滑鼠放大後可以拖著看
  b.addEventListener('pointerdown',e=>{by=e.pointerType;if(by==='mouse'){if(e.button===0&&o.pgs&&o.pgs.contains(e.target))drag={x:e.clientX,y:e.clientY,l:b.scrollLeft,t:b.scrollTop,m:false}}});
  b.addEventListener('pointermove',e=>{if(!drag||!(e.buttons&1))return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>5)drag.m=true;if(drag.m&&o.z>1){b.scrollLeft=drag.l-dx;b.scrollTop=drag.t-dy}});
  b.addEventListener('click',e=>{if(e.target.closest('button,a'))return;const on=!!o.pgs&&o.pgs.contains(e.target),pt=e.pointerType||by;
   if(pt==='mouse'||(!pt&&layout==='desk')){const m=drag&&drag.m;drag=null;if(m)return;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY);else if(o.z===1)$('#lb').close();return}
   // 手指：等一下看有沒有第二下，沒有才收起或叫回小框
-  const n=performance.now(),two=tap&&n-tap.t<350&&Math.hypot(e.clientX-tap.x,e.clientY-tap.y)<40;clearTimeout(one);
-  if(two){tap=null;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else{tap={t:n,x:e.clientX,y:e.clientY};one=setTimeout(()=>{tap=null;lbBare(!$('#lb').classList.contains('bare'))},300)}});
- b.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();fileZoom(o,o.z*Math.exp(-e.deltaY/120),e.clientX,e.clientY)},{passive:false})}
+  const n=performance.now(),p=TAP.last,two=p&&n-p.t<350&&Math.hypot(e.clientX-p.x,e.clientY-p.y)<40;clearTimeout(TAP.one);
+  if(two){TAP.last=null;if(on)fileZoom(o,o.z>1?1:FZ_TAP,e.clientX,e.clientY)}else{TAP.last={t:n,x:e.clientX,y:e.clientY};TAP.one=setTimeout(()=>{TAP.last=null;lbBare(!$('#lb').classList.contains('bare'))},300)}})}
+/* 兩指縮放：手機、平板的手指，和筆電的觸控板，照片和檔案都一樣。
+   全部掛在檢視器最外層：手指或游標落在浮動小框上、或內容還在載入時，也不會變成放大整個網頁 */
+(()=>{const d=$('#lb');let g=null,idle=0,ges=null,pin=null,fingers=0;
+ // 每一段手勢記住兩指中間對到內容的哪一點，整段都讓那一點跟著手指走；z 是還沒取整的倍率，慢慢捏也累積得起來
+ const start=(x,y)=>{const o=LB.list[LB.i];return o&&o.pgs?{o,z:o.z,x,y,at:fileAt(o,x,y)}:null},ok=g=>g&&g.o===LB.list[LB.i]&&g.o.pgs;
+ const to=(g,z,x=g.x,y=g.y)=>{z=Math.max(1,Math.min(FZ_MAX,z));fileZoom(g.o,z,x,y,g.at);return z};
+ // 放手時只差一點點就回到 1 倍，才不會看起來沒放大卻滑不到下一張
+ const end=g=>{if(ok(g)&&g.o.z>1&&g.o.z<1.08)fileZoom(g.o,1)};
+ // 手指：兩指一放上去就停掉原生捲動（第一指可能已經在滑了），全部離開才放回來；中途剩一指就改成拖著看
+ const mid=t=>t.length>1?{d:Math.max(1,Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY)),x:(t[0].clientX+t[1].clientX)/2,y:(t[0].clientY+t[1].clientY)/2}:{d:0,x:t[0].clientX,y:t[0].clientY};
+ const grab=t=>{const m=mid(t),s=start(m.x,m.y);pin={d:m.d,g:s}};
+ const touch=e=>{const t=e.touches;fingers=t.length;if(!t.length||(e.type==='touchstart'&&t.length===1)){if(pin)end(pin.g);pin=null;d.classList.remove('pinch');return}
+  if(e.type==='touchstart'&&t.length>1){if(e.cancelable)e.preventDefault();TAP.last=null;clearTimeout(TAP.one);if(!pin){d.classList.add('pinch');const st=$('#lbStage');st.scrollLeft=LB.i*st.clientWidth}}
+  if(pin||t.length>1)grab(t)};
+ ['touchstart','touchend','touchcancel'].forEach(t=>d.addEventListener(t,touch,{passive:false}));
+ d.addEventListener('touchmove',e=>{if(!pin)return;if(e.cancelable)e.preventDefault();if(!ok(pin.g))return;const m=mid(e.touches);to(pin.g,pin.d&&m.d?pin.g.z*m.d/pin.d:pin.g.z,m.x,m.y)},{passive:false});
+ // 觸控板（和 Ctrl＋滾輪）：Chrome、Edge、Firefox 送來的是帶 ctrlKey 的 wheel。滑鼠滾輪一格很大，換成固定的一小步
+ d.addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefault();if(ges)return;clearTimeout(idle);idle=setTimeout(()=>{end(g);g=null},250);
+  if(!ok(g)||Math.hypot(e.clientX-g.x,e.clientY-g.y)>8)g=start(e.clientX,e.clientY);if(!g)return;
+  const y=e.deltaMode||Math.abs(e.deltaY)>=80?Math.sign(e.deltaY)*22:e.deltaY;g.z=to(g,g.z*Math.exp(-y/100))},{passive:false});
+ // Safari 的觸控板（Mac，和接觸控板的 iPad）是 gesture 事件。手指縮放時也會送，那邊上面已經處理，這裡只管沒有手指在螢幕上的時候
+ d.addEventListener('gesturestart',e=>{e.preventDefault();ges=fingers?null:start(e.clientX,e.clientY)},{passive:false});
+ d.addEventListener('gesturechange',e=>{e.preventDefault();if(!fingers&&ok(ges))to(ges,ges.z*e.scale)},{passive:false});
+ d.addEventListener('gestureend',e=>{e.preventDefault();end(ges);ges=null},{passive:false});
+ d.addEventListener('close',()=>{clearTimeout(idle);clearTimeout(TAP.one);TAP.last=null;g=ges=pin=null;fingers=0;d.classList.remove('pinch')})})();
 // 鍵盤：上下捲動、＋－縮放；放大時左右鍵改成移動畫面
 function fileKey(e){const o=LB.list[LB.i],b=o&&o.box;if(!b||e.metaKey||e.ctrlKey||e.altKey||(e.target.closest&&e.target.closest('button,a')&&(e.key===' '||e.key==='Enter')))return false;const h=b.clientHeight*.85;
  const mv={ArrowUp:[0,-80],ArrowDown:[0,80],PageUp:[0,-h],PageDown:[0,h],' ':[0,e.shiftKey?-h:h],...(o.z>1?{ArrowLeft:[-80,0],ArrowRight:[80,0]}:{})}[e.key];
