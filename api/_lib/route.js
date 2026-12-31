@@ -188,7 +188,7 @@ async function routeFor(pts, known = new Map()) {
 async function syncRoutes() {
   const [days, items] = await Promise.all([
     rest('days?select=id,position,route_sig,route_geometry&order=position,id'),
-    rest('items?select=day_id,position,id,time,type,lat,lng,travel_mode&order=position,id'),
+    rest('items?select=*&order=position,id'),
   ]);
   const done = [];
   for (const d of days) {

@@ -22,7 +22,7 @@ const ARR_NEST = ' 巢狀清單：子項是單獨一個字串、前面多空兩�
 const SUB_CHECK = '階層式待辦：給 parent_id 就是那個待辦底下的子待辦（子待辦也可以再當大項往下分層）。每個子待辦都有自己的勾選框；有子待辦的大項在網站上可以收合、顯示進度（例如 3/7），子待辦全部完成大項就自動完成，取消任何一個大項就變回未完成。要一項一項勾的清單（隨身物品、採買）只用子待辦，每一項各呼叫一次，不要寫在 detail。寫之前先用 get_itinerary 看那個待辦的 sub_items：已經有子待辦就直接改或增加子待辦，不要另外再寫一份。';
 const LINK_STYLE = '用 [名稱](https://…) 寫連結。句中連結與正文同字級、不撐行高；要顯示藥丸按鈕，就把連結放在沒有其他文字的獨立一行（陣列欄位可用單獨一個字串）。';
 const ITEM_PROPS = {
-  time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序。只有下雨才去的備案地點，寫跟原本那一站一樣的時段並加「（雨備）」，例如 "14:00–15:45（雨備）"：網站平常不顯示它，使用者打開雨天安排時才取代那一站。標題和說明不用再寫「雨備」'),
+  time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序。只寫時間；雨備用 rain_backup 設定，不要寫「雨備」或加括號註記'),
   type: str('類型，例如 景點、餐廳、咖啡、行程、交通、住宿、按摩、購物'),
   note: str('標題下方的一句簡短說明 ' + LINK_STYLE + ' 需要分項時也可以寫成巢狀清單（子項前面多空兩格）。'),
   reserve: str('預訂狀態，例如 "需訂位"、"待購買"、"已訂"。訂好後改成「已訂」或「已購買」。需要訂位／購票的事項請另外用 add_checklist_item 建一則待辦，把連結寫在說明裡'),
@@ -31,7 +31,9 @@ const ITEM_PROPS = {
   food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串 ' + LINK_STYLE + ARR_NEST },
   booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段 ' + LINK_STYLE + ARR_NEST },
   notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },
-  rain_plan: { type: 'array', items: { type: 'string' }, description: '下雨時這一站要怎麼改，每行一個字串；多件事用 "- " 條列。網站平常不顯示，打開雨天安排時才取代這一站的說明。只寫真的會受下雨影響的站；室內餐廳、按摩、早餐等不受影響的留空。跟下雨無關的提醒（客滿、延誤、供餐）寫在 notes_for_day。要換去別的地點時，另外用 add_place 新增一個時間加「（雨備）」的項目 ' + LINK_STYLE + ARR_NEST },
+  rain_plan: { type: 'array', items: { type: 'string' }, description: '下雨時這一站要怎麼改，每行一個字串；多件事用 "- " 條列。網站平常不顯示，打開雨天安排時才取代這一站的說明。只寫真的會受下雨影響的站；室內餐廳、按摩、早餐等不受影響的留空。跟下雨無關的提醒（客滿、延誤、供餐）寫在 notes_for_day。要換去別的地點時，另外用 add_place 新增那個地點並設 rain_backup: true ' + LINK_STYLE + ARR_NEST },
+  rain_backup: { type: 'boolean', description: 'true＝這是雨備：只有下雨才去的備案地點。網站平常不顯示它，使用者打開雨天安排時才取代原本那一站，並自動加上「雨備」標籤。false＝改回平常就會去的站。不給＝不變。時間、標題、說明都不要再寫「雨備」、「備用行程」或【】（）註記' },
+  rain_replaces: str('雨備要取代哪一站：同一天、平常會去的站的項目 id（給了就等於 rain_backup: true）。不給或空字串＝由網站選同一天時段重疊最多的那一站。add_place 沒給 time 時會沿用那一站的時間'),
 };
 const LOC_PROPS = {
   google_maps_url: str('Google 地圖連結（含 maps.app.goo.gl 短網址）。會自動帶入名稱與座標，最推薦'),
@@ -89,7 +91,7 @@ async function editStatus(_a, req) {
 }
 const TOOLS = [
   ['get_guide', '使用手冊（第一次修改前必讀）：卡片怎麼形成（有位置＝地圖上的一站，沒位置＝過場列）、交通的寫法與地圖線條、新增景點必備的資訊（位置、照片、訂位、必點、雨備、旅費）、分類用語、照片授權、金額格式與完成前的檢查清單。topic 可只讀一節，例如「交通」「4」「照片」。', obj({ topic: str('只讀某一節：節號或關鍵字，例如 3、交通、景點、照片、檢查；不給回傳整份') }), D.getGuide, true],
-  ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。', obj({ day: dayN }), itinerary, true],
+  ['get_itinerary', '讀取行程。不給 day 回傳封面摘要、全部天數的摘要、行前待辦清單與說明區塊；給 day 回傳那天每個項目的完整內容。編輯前先呼叫以取得 item id。雨備項目帶 rain_backup: true 與 rain_replaces（下雨時取代哪一站）；被取代的站帶 rain_backups。回答「接下來去哪」時，沒有特別說下雨就略過雨備。', obj({ day: dayN }), itinerary, true],
   ['get_trip', '讀取封面（旅程標題、日期、介紹、封面照片）、行前區塊的標題與說明、目前主題（配色、字體字族與字級、地圖風格），以及可用的主題、顏色欄位、字級欄位。typography_for_destination 是依目前目的地建議的字體，還沒寫進主題。', obj({}), ST.getTrip, true],
   ['update_trip', '修改封面與行前區塊：旅程標題、副標、同行的人、目的地、出發／結束日期（封面倒數用）、介紹文字、封面照片、行前區塊標題與說明、須知分頁開關（國內行程關掉、國外行程打開）。只傳要改的欄位。封面照片可用 cover_from_item（行程中某項目的照片）、cover_image_url（網路圖片或 /api/upload 回傳網址）、cover_image_base64。', obj({ ...tr('trip'),
     title: str('封面大標題，例如「峇里島跨年」'), subtitle: str('封面副標，一句話'), travelers: str('同行的人，例如「Ben & Irene」'), destination: str('目的地英文，例如「Bali, Indonesia」，顯示在封面小字'),
@@ -129,8 +131,8 @@ const TOOLS = [
   }), ST.setIcon],
   ['get_item', '讀取單一項目的完整內容。', obj({ item_id: str('項目 id') }, ['item_id']), T.getItem, true],
   ['search_itinerary', '用關鍵字搜尋所有項目（名稱、說明、餐點、預訂、雨備）。', obj({ query: str('關鍵字') }, ['query']), T.search, true],
-  ['add_place', '在某一天新增景點／餐廳／行程，或新增交通過場列（交通不要給位置）。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。新增景點時照 get_guide 第 4 節補齊照片、訂位、必點、雨備與前後交通。', obj({ ...tr('items', ['point_name']), day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
-  ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）。', obj({ ...tr('items', ['point_name']), item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
+  ['add_place', '在某一天新增景點／餐廳／行程，或新增交通過場列（交通不要給位置）。提供 google_maps_url 會自動帶入名稱與位置；title 可省略。下雨才去的備案地點設 rain_backup: true。新增景點時照 get_guide 第 4 節補齊照片、訂位、必點、雨備與前後交通。', obj({ ...tr('items', ['point_name']), day: dayN, title: str('名稱；有 google_maps_url 時可省略'), ...LOC_PROPS, ...ITEM_PROPS }, ['day']), T.addPlace],
+  ['update_item', '修改既有項目。只需提供要改的欄位；可改時間、名稱、位置、搬到另一天（day）、設成或取消雨備（rain_backup、rain_replaces）。', obj({ ...tr('items', ['point_name']), item_id: str('項目 id'), day: { ...dayN, description: '搬到第幾天' }, title: str('名稱'), ...LOC_PROPS, clear_location: { type: 'boolean', description: 'true 表示移除地圖位置' }, ...ITEM_PROPS }, ['item_id']), T.updateItem],
   ['move_item', '把項目在當天的順序往前或往後移一格。', obj({ item_id: str('項目 id'), direction: { type: 'string', enum: ['up', 'down'] } }, ['item_id', 'direction']), T.moveItem],
   ['delete_item', '刪除項目（可用 undo_change 還原）。', obj({ item_id: str('項目 id') }, ['item_id']), T.deleteItem],
   ['update_day', '修改某一天的日期、標題、區域、摘要、早餐。', obj({ ...tr('days', ['map_note']), day: dayN, date: str('例如 "12/26 六"'), title: str('標題'), area: str('區域'), summary: str('一兩句：這天是什麼樣的一天、要先知道什麼。不列時間（行程裡已有）、不寫購買狀態（放待辦）'), breakfast: str('早餐安排') }, ['day']), T.updateDay],
@@ -198,7 +200,7 @@ const TOOLS = [
 ];
 const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程';
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
-**修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條（走路過去設 walk）、新增景點必須補上照片（附授權）、訂位、必點、受天氣影響才寫的雨備與旅費，完成前照手冊的檢查清單自我檢查。
+**修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條（走路過去設 walk）、新增景點必須補上照片（附授權）、訂位、必點、受天氣影響才寫的雨備與旅費，完成前照手冊的檢查清單自我檢查。雨備是獨立的設定（rain_backup、rain_replaces），網站會自己加標籤，不要把「雨備」或【】（）註記寫進標題、時間、說明；工具裡沒有這兩個參數，代表工具清單是舊的，請使用者重新連線這個連接器或開新對話。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item（要一項一項勾的清單只用 add_checklist_item 的 parent_id 建子待辦，大項會自動收合並顯示進度；寫之前先看現有的 sub_items，已經有子待辦就改子待辦，不要在大項的 detail 再寫一份，會被拒絕；待辦的標題與 detail 不用 ** 這類符號），說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。

@@ -24,11 +24,21 @@ const one = rows => (Array.isArray(rows) ? rows[0] : rows);
 const enc = encodeURIComponent;
 
 /* ---------- 讀取 ---------- */
-// 雨備項目附上：平常不顯示，雨天取代哪一站（規則在 dist/plan.js）
+// 雨備：附上取代哪一站；被取代的站附上有哪些雨備（規則在 dist/plan.js）
+const itemKey = v => L.I.keyOf('h', v);
 function tagBackups(items) {
-  const l = PLAN.links(items);
-  items.forEach(x => { if (PLAN.isBackup(x)) x.rain_backup = { hidden_unless_rain: true, replaces: l[x.id] || null }; });
+  const l = PLAN.links(items), by = Object.fromEntries(items.map(x => [x.id, x]));
+  items.forEach(x => {
+    if (!PLAN.isBackup(x)) return;
+    const o = by[l[x.id]];
+    x.backup = { rain_backup: true, rain_replaces: o ? o.id : null, ...(o ? { rain_replaces_title: toText(o.title) } : {}) };
+    if (o) (o.backups = o.backups || []).push(x.id);
+  });
 }
+const backupOut = x => ({ ...(x.backup || {}), ...(x.backups ? { rain_backups: x.backups } : {}) });
+// 讀出來的時間、標題（含譯文）不帶舊寫法的「（雨備）」「【雨備】」：是不是雨備看 rain_backup
+const neat = x => (PLAN.isBackup(x) ? { ...x, ...PLAN.tidy(x, itemKey) } : x);
+
 async function loadAll() {
   const [days, items, checks, notes] = await Promise.all([
     rest('days?select=*&order=position,id'),
@@ -50,12 +60,14 @@ async function dayByNumber(n) {
 }
 const minutes = s => { const m = toText(s).match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 function itemBrief(x) {
-  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}), ...(x.rain_backup ? { rain_backup: x.rain_backup } : {}) };
+  x = neat(x);
+  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}), ...backupOut(x) };
 }
 function itemFull(x, days) {
+  x = neat(x);
   const d = days && days.find(d => d.id === x.day_id);
   return {
-    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), ...(x.rain_backup ? { rain_backup: x.rain_backup } : {}),
+    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), ...backupOut(x),
     location: x.lat != null ? { lat: x.lat, lng: x.lng } : null, travel_mode: x.travel_mode || 'car', google_maps_url: x.map_url || (x.lat != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : ''),
     reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toMultilineText), booking: x.booking.map(toMultilineText), notes_for_day: x.extra.map(toMultilineText), rain_plan: x.rain.map(toMultilineText),
     photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), translations: L.current('items', x), link: `${SITE}/#${x.id}`,
@@ -130,24 +142,63 @@ function itemPatch(args) {
   for (const [k, [col, f]] of Object.entries(ITEM_FIELDS)) if (args[k] !== undefined) p[col] = f(args[k]);
   return p;
 }
-async function addPlace(args) {
-  const { d } = await dayByNumber(args.day);
+/* 雨備參數 → 要存的欄位。
+   rain_backup：true＝只有下雨才去，false＝改回一般的站；rain_replaces：取代哪一站的 id，不給就由時段判斷。
+   照舊習慣把「（雨備）」寫進時間或標題的，也一樣存成雨備，文字拿掉。
+   資料庫還沒跑過 17_rain_backup.sql（沒有欄位可存）時，照舊把記號寫在時間裡。 */
+const OLD_COL = rows => rows.length > 0 && rows[0].backup_for === undefined;
+function cleanMarks(args) {
+  const t = v => ({ ...v, ...(typeof v.time === 'string' ? { time: PLAN.cleanTime(v.time) } : {}), ...(typeof v.title === 'string' ? { title: PLAN.cleanTitle(v.title) } : {}) });
+  const tr = args.translations;
+  return { ...t(args), ...(tr && typeof tr === 'object' && !Array.isArray(tr) ? { translations: Object.fromEntries(Object.entries(tr).map(([l, v]) => [l, v && typeof v === 'object' ? t(v) : v])) } : {}) };
+}
+function backupPatch(args, cur, dayItems, oldCol) {
+  const target = args.rain_replaces === undefined ? undefined : String(args.rain_replaces || '').trim();
+  let on = args.rain_backup;
+  if (on === false && target) throw new Error('rain_backup: false（一般的站）不能同時給 rain_replaces');
+  if (on === undefined && (target || PLAN.isBackup({ time: args.time, title: args.title }))) on = true;
+  // 還是舊寫法的雨備：讀出來已經沒有記號了，改任何欄位都順便換成新的存法，不然改個時間就變成一般的站
+  if (on === undefined && cur && PLAN.isBackup(cur) && (target === '' || !cur.backup_for)) on = true;
+  const others = dayItems.filter(x => !cur || x.id !== cur.id), can = others.filter(PLAN.replaceable);
+  if (target && !can.some(x => x.id === target)) {
+    throw new Error(`rain_replaces 要填同一天、平常會去的站的 id，「${target}」不是。這天可以選：${can.map(x => `${x.id}（${[toText(x.time), toText(x.title)].filter(Boolean).join(' ')}）`).join('、') || '沒有'}`);
+  }
+  if (on === undefined) {
+    // 只是搬到另一天：原本指定的那一站不在那天，改由時段判斷
+    if (cur && cur.backup_for && cur.backup_for !== 'auto' && args.day !== undefined && !can.some(x => x.id === cur.backup_for)) return { backup_for: 'auto' };
+    return {};
+  }
+  const tidy = cur ? PLAN.tidy(cur, itemKey) : {};
+  if (!on) return oldCol ? tidy : { ...tidy, backup_for: null };
+  if (oldCol) { const time = PLAN.cleanTime(args.time !== undefined ? plainIn(args.time) : (cur && cur.time) || ''); return { ...tidy, time: `${time}（雨備）` }; }
+  const keep = target === undefined && cur && can.some(x => x.id === cur.backup_for) ? cur.backup_for : 'auto';
+  return { ...tidy, backup_for: target || keep };
+}
+async function addPlace(raw) {
+  const { d, days } = await dayByNumber(raw.day), oldCol = OLD_COL(days.flatMap(x => x.items));
+  // 沒寫時間的雨備：跟它取代的那一站同一個時段（只帶時刻，不帶「已訂位」這類附註）
+  const same = !raw.time && raw.rain_replaces && d.items.find(x => x.id === String(raw.rain_replaces).trim());
+  if (same) raw = { ...raw, time: (toText(same.time).match(/\d{1,2}:\d{2}/g) || []).slice(0, 2).join('–') };
+  const bk = backupPatch(raw, null, d.items, oldCol), args = cleanMarks(raw);
   const loc = await locate(args);
   const title = args.title || (loc && loc.name) || args.place_name;
   if (!title) throw new Error('請提供 title、place_name 或 google_maps_url 其中之一');
-  const row = { day_id: d.id, title: plainIn(title), ...itemPatch({ ...args, title: undefined }) };
+  const row = { day_id: d.id, title: plainIn(title), ...itemPatch({ ...args, title: undefined }), ...bk };
   if (loc && loc.latlng) { row.lat = loc.latlng[0]; row.lng = loc.latlng[1]; }
   row.map_url = (loc && loc.url) || '';
   row.position = posForTime(d.items, row.time || '', null);
   const saved = one(await rest('items', { method: 'POST', body: await L.withTr('items', row, null, args.translations), prefer: 'return=representation' }));
+  d.items.forEach(i => { delete i.backup; delete i.backups; });
   tagBackups([...d.items, saved]);
   return { added: itemBrief(saved), day: d.number, location: loc && loc.latlng ? { lat: saved.lat, lng: saved.lng, approximate: !!loc.approx } : null, link: `${SITE}/#${saved.id}`, ...(loc && loc.approx ? { warning: '位置是依名稱搜尋的結果，請確認是否正確' } : {}), ...(!loc || !loc.latlng ? { warning: '沒有找到位置，這個項目不會出現在地圖上；可再用 update_item 提供 google_maps_url 或 lat/lng' } : {}) };
 }
-async function updateItem(args) {
+async function updateItem(raw) {
   const all = await loadAll();
-  const x = all.items.find(x => x.id === args.item_id);
-  if (!x) throw new Error(`找不到項目 ${args.item_id}`);
-  const p = itemPatch(args);
+  const x = all.items.find(x => x.id === raw.item_id);
+  if (!x) throw new Error(`找不到項目 ${raw.item_id}`);
+  const to = raw.day !== undefined && all.days[Number(raw.day) - 1];
+  const bk = backupPatch(raw, x, (to || all.days.find(d => d.id === x.day_id)).items, OLD_COL(all.items)), args = Object.keys(bk).length ? cleanMarks(raw) : raw;
+  const p = { ...bk, ...itemPatch(args), ...(bk.time && PLAN.isBackup({ time: bk.time }) ? { time: bk.time } : {}) };
   if (args.google_maps_url !== undefined || args.place_name !== undefined || (args.lat != null && args.lng != null)) {
     const loc = await locate(args);
     if (loc && loc.latlng) { p.lat = loc.latlng[0]; p.lng = loc.latlng[1]; }
@@ -158,8 +209,9 @@ async function updateItem(args) {
   if (args.day !== undefined) { const d = all.days[Number(args.day) - 1]; if (!d) throw new Error(`沒有第 ${args.day} 天`); p.day_id = d.id; dayItems = d.items; }
   if (p.day_id !== undefined || p.time !== undefined) p.position = posForTime(dayItems, p.time ?? x.time, x.id);
   if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');
-  const saved = one(await rest(`items?id=eq.${enc(x.id)}`, { method: 'PATCH', body: await L.withTr('items', p, x, args.translations), prefer: 'return=representation' }));
-  tagBackups([...dayItems.filter(i => i.id !== saved.id), saved]);
+  const saved = one(await rest(`items?id=eq.${enc(x.id)}`, { method: 'PATCH', body: await L.withTr('items', p, { ...x, ...bk }, args.translations), prefer: 'return=representation' }));
+  const rest_ = dayItems.filter(i => i.id !== saved.id); rest_.forEach(i => { delete i.backup; delete i.backups; });
+  tagBackups([...rest_, saved]);
   return { updated: itemFull(saved, all.days) };
 }
 async function moveItem({ item_id, direction }) {
