@@ -22,7 +22,7 @@ const ARR_NEST = ' 巢狀清單：子項是單獨一個字串、前面多空兩�
 const SUB_CHECK = '階層式待辦：給 parent_id 就是那個待辦底下的子待辦（子待辦也可以再當大項往下分層）。每個子待辦都有自己的勾選框；有子待辦的大項在網站上可以收合、顯示進度（例如 3/7），子待辦全部完成大項就自動完成，取消任何一個大項就變回未完成。要一項一項勾的清單（隨身物品、採買）只用子待辦，每一項各呼叫一次，不要寫在 detail。寫之前先用 get_itinerary 看那個待辦的 sub_items：已經有子待辦就直接改或增加子待辦，不要另外再寫一份。';
 const LINK_STYLE = '用 [名稱](https://…) 寫連結。句中連結與正文同字級、不撐行高；要顯示藥丸按鈕，就把連結放在沒有其他文字的獨立一行（陣列欄位可用單獨一個字串）。';
 const ITEM_PROPS = {
-  time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序'),
+  time: str('時間，例如 "19:00" 或 "約 19:00–20:00"。會依時間自動排序。只有下雨才去的備案地點，寫跟原本那一站一樣的時段並加「（雨備）」，例如 "14:00–15:45（雨備）"：網站平常不顯示它，使用者打開雨天安排時才取代那一站。標題和說明不用再寫「雨備」'),
   type: str('類型，例如 景點、餐廳、咖啡、行程、交通、住宿、按摩、購物'),
   note: str('標題下方的一句簡短說明 ' + LINK_STYLE + ' 需要分項時也可以寫成巢狀清單（子項前面多空兩格）。'),
   reserve: str('預訂狀態，例如 "需訂位"、"待購買"、"已訂"。訂好後改成「已訂」或「已購買」。需要訂位／購票的事項請另外用 add_checklist_item 建一則待辦，把連結寫在說明裡'),
@@ -31,7 +31,7 @@ const ITEM_PROPS = {
   food: { type: 'array', items: { type: 'string' }, description: '吃什麼／必點，每行一個字串 ' + LINK_STYLE + ARR_NEST },
   booking: { type: 'array', items: { type: 'string' }, description: '預訂方式，每行一個字串。分組條列："**訂單**"、"- 項目"、"**集合與聯絡**"…，不要寫成一大段 ' + LINK_STYLE + ARR_NEST },
   notes_for_day: { type: 'array', items: { type: 'string' }, description: '當天注意事項，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },
-  rain_plan: { type: 'array', items: { type: 'string' }, description: '雨天／延誤的替代方案，每行一個字串；多件事用 "- " 條列 ' + LINK_STYLE + ARR_NEST },
+  rain_plan: { type: 'array', items: { type: 'string' }, description: '下雨時這一站要怎麼改，每行一個字串；多件事用 "- " 條列。網站平常不顯示，打開雨天安排時才取代這一站的說明。只寫真的會受下雨影響的站；室內餐廳、按摩、早餐等不受影響的留空。跟下雨無關的提醒（客滿、延誤、供餐）寫在 notes_for_day。要換去別的地點時，另外用 add_place 新增一個時間加「（雨備）」的項目 ' + LINK_STYLE + ARR_NEST },
 };
 const LOC_PROPS = {
   google_maps_url: str('Google 地圖連結（含 maps.app.goo.gl 短網址）。會自動帶入名稱與座標，最推薦'),
@@ -198,7 +198,7 @@ const TOOLS = [
 ];
 const tripLabel = t => [t && t.travelers, t && t.title].filter(Boolean).join(' ') || '旅行行程';
 const instructions = label => `這是「${label}」（${T.SITE}）的編輯介面。行程按天排列，每天有多個項目（景點、餐廳、交通等）。
-**修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條（走路過去設 walk）、新增景點必須補上照片（附授權）、訂位、必點、雨備與旅費，完成前照手冊的檢查清單自我檢查。
+**修改任何內容前，先呼叫 get_guide 讀使用手冊**（也在 ${T.SITE}/skill.md）：有位置的項目是地圖上的一站、交通寫成沒有位置的過場列並用下一站的 travel_mode 決定線條（走路過去設 walk）、新增景點必須補上照片（附授權）、訂位、必點、受天氣影響才寫的雨備與旅費，完成前照手冊的檢查清單自我檢查。
 先用 get_itinerary 了解現況並取得 id，再用 add_place / update_item 等工具修改。新增地點時優先使用 Google 地圖連結。
 網站第一頁是封面＋行前資料：封面與行前說明用 update_trip，待辦用 *_checklist_item（要一項一項勾的清單只用 add_checklist_item 的 parent_id 建子待辦，大項會自動收合並顯示進度；寫之前先看現有的 sub_items，已經有子待辦就改子待辦，不要在大項的 detail 再寫一份，會被拒絕；待辦的標題與 detail 不用 ** 這類符號），說明區塊用 save_note_section，旅費用 get_budget / save_expense / set_budget（金額記原幣、附匯率日期，未知報價不捏造）；整站配色、字體、地圖風格用 set_theme；網站圖示（favicon、手機主畫面）預設跟著主題自動產生，要專屬圖示用 set_icon。
 規劃新的旅程（例如「幫我規劃羅馬 7 天」）時，網站要跟著目的地變：用 update_trip 換標題、日期、介紹與一張有代表性且有授權的封面照片，再用 set_theme 依目的地文化與封面照片自己設計配色、字體（字族與字級）與地圖風格。字體跟顏色一樣看目的地：例如土耳其用赭褐配 Libre Baskerville，英國用藍、黑或紅配 Playfair Display。標籤與按鈕至少 14px，內文約 15px，而且要能顯示繁體中文。取代現有行程前先跟使用者確認。

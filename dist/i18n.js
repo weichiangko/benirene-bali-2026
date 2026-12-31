@@ -44,7 +44,7 @@
       // 預設標題
       '行前資料與預訂清單': 'Before you go', '入境與須知': 'Entry & essentials', '出發須知': 'Essentials', '第一天': 'Day one', '憑證': 'Voucher',
       // 時間附註
-      '交通預留': 'travel buffer', '跨年交通預留': 'NYE travel buffer', '含交通與報到緩衝': 'incl. travel & check-in buffer', '含上下車緩衝': 'incl. buffer', '暫定': 'tentative', '隨團': 'with the group', '建議班次': 'suggested train', '晚餐後': 'after dinner', '午後': 'Afternoon', '傍晚': 'Early evening', '早上': 'Morning', '上午': 'Morning', '下午': 'Afternoon', '中午': 'Midday', '晚上': 'Evening', '全天': 'All day', '待確認': 'to be confirmed'
+      '雨備': 'rain backup', '交通預留': 'travel buffer', '跨年交通預留': 'NYE travel buffer', '含交通與報到緩衝': 'incl. travel & check-in buffer', '含上下車緩衝': 'incl. buffer', '暫定': 'tentative', '隨團': 'with the group', '建議班次': 'suggested train', '晚餐後': 'after dinner', '午後': 'Afternoon', '傍晚': 'Early evening', '早上': 'Morning', '上午': 'Morning', '下午': 'Afternoon', '中午': 'Midday', '晚上': 'Evening', '全天': 'All day', '待確認': 'to be confirmed'
     }
   };
   // 時間欄位裡的常見說法（先比對較長的）；一句裡有任何認不得的中文，就整句交給 AI 翻
@@ -76,7 +76,7 @@
     s = String(s);
     var m = s.match(/^(\d{1,2}\/\d{1,2})\s+(Sun|Mon|Tue|Wed|Thu|Fri|Sat)\w*$/i);
     if (m) return m[1] + ' ' + '日一二三四五六'['sunmontuewedthufrisat'.indexOf(m[2].toLowerCase()) / 3];
-    return s.replace(/(?:~|\babout\s+)\s*(?=\d)/gi, '約 ').replace(/(\d{1,2}:\d{2})\s*onwards/gi, '$1 起').replace(/\bbefore\s+(\d{1,2}:\d{2})/gi, '$1 前').replace(/\s*\(travel buffer\)/gi, '（交通預留）');
+    return s.replace(/(?:~|\babout\s+)\s*(?=\d)/gi, '約 ').replace(/(\d{1,2}:\d{2})\s*onwards/gi, '$1 起').replace(/\bbefore\s+(\d{1,2}:\d{2})/gi, '$1 前').replace(/\s*\(travel buffer\)/gi, '（交通預留）').replace(/\s*[（(]rain backup[）)]/gi, '（雨備）');
   }
 
   /* ---------- 查翻譯 ---------- */

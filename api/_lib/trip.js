@@ -6,6 +6,7 @@ const { toHtml, toText, toMultilineText, plainIn, listIn } = require('./text');
 const CT = require('./checktext');
 const L = require('./i18n');
 
+const PLAN = require('../../dist/plan.js');
 const A = require('./actor');
 const { SITE, SB_URL: URL_, SB_WRITE: KEY } = require('./env');
 
@@ -23,6 +24,11 @@ const one = rows => (Array.isArray(rows) ? rows[0] : rows);
 const enc = encodeURIComponent;
 
 /* ---------- 讀取 ---------- */
+// 雨備項目附上：平常不顯示，雨天取代哪一站（規則在 dist/plan.js）
+function tagBackups(items) {
+  const l = PLAN.links(items);
+  items.forEach(x => { if (PLAN.isBackup(x)) x.rain_backup = { hidden_unless_rain: true, replaces: l[x.id] || null }; });
+}
 async function loadAll() {
   const [days, items, checks, notes] = await Promise.all([
     rest('days?select=*&order=position,id'),
@@ -30,7 +36,10 @@ async function loadAll() {
     rest('checks?select=*&order=position,id'),
     rest('notes?select=*&order=position,id'),
   ]);
-  days.forEach((d, i) => { d.number = i + 1; d.items = items.filter(x => x.day_id === d.id); });
+  days.forEach((d, i) => {
+    d.number = i + 1; d.items = items.filter(x => x.day_id === d.id);
+    tagBackups(d.items);
+  });
   return { days, items, checks, notes };
 }
 async function dayByNumber(n) {
@@ -41,12 +50,12 @@ async function dayByNumber(n) {
 }
 const minutes = s => { const m = toText(s).match(/(\d{1,2}):(\d{2})/); return m ? +m[1] * 60 + +m[2] : null; };
 function itemBrief(x) {
-  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}) };
+  return { id: x.id, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), has_location: x.lat != null, ...(x.travel_mode && x.travel_mode !== 'car' ? { travel_mode: x.travel_mode } : {}), ...(x.reserve ? { reserve: toText(x.reserve) } : {}), ...(x.rain_backup ? { rain_backup: x.rain_backup } : {}) };
 }
 function itemFull(x, days) {
   const d = days && days.find(d => d.id === x.day_id);
   return {
-    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note),
+    id: x.id, day: d ? d.number : undefined, time: toText(x.time), title: toText(x.title), type: toText(x.type), note: toMultilineText(x.note), ...(x.rain_backup ? { rain_backup: x.rain_backup } : {}),
     location: x.lat != null ? { lat: x.lat, lng: x.lng } : null, travel_mode: x.travel_mode || 'car', google_maps_url: x.map_url || (x.lat != null ? `https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}` : ''),
     reserve: toText(x.reserve), booking_url: x.book_url, food: x.food.map(toMultilineText), booking: x.booking.map(toMultilineText), notes_for_day: x.extra.map(toMultilineText), rain_plan: x.rain.map(toMultilineText),
     photos: (x.photos || []).map((p, i) => ({ index: i + 1, title: p.title || '', caption: p.caption || '', credit: p.credit || '', url: /^https?:/.test(p.image) ? p.image : `${SITE}/${p.image}` })), files: fileList(x.files), translations: L.current('items', x), link: `${SITE}/#${x.id}`,
@@ -131,6 +140,7 @@ async function addPlace(args) {
   row.map_url = (loc && loc.url) || '';
   row.position = posForTime(d.items, row.time || '', null);
   const saved = one(await rest('items', { method: 'POST', body: await L.withTr('items', row, null, args.translations), prefer: 'return=representation' }));
+  tagBackups([...d.items, saved]);
   return { added: itemBrief(saved), day: d.number, location: loc && loc.latlng ? { lat: saved.lat, lng: saved.lng, approximate: !!loc.approx } : null, link: `${SITE}/#${saved.id}`, ...(loc && loc.approx ? { warning: '位置是依名稱搜尋的結果，請確認是否正確' } : {}), ...(!loc || !loc.latlng ? { warning: '沒有找到位置，這個項目不會出現在地圖上；可再用 update_item 提供 google_maps_url 或 lat/lng' } : {}) };
 }
 async function updateItem(args) {
@@ -149,6 +159,7 @@ async function updateItem(args) {
   if (p.day_id !== undefined || p.time !== undefined) p.position = posForTime(dayItems, p.time ?? x.time, x.id);
   if (!Object.keys(p).length && !args.translations) throw new Error('沒有要修改的欄位');
   const saved = one(await rest(`items?id=eq.${enc(x.id)}`, { method: 'PATCH', body: await L.withTr('items', p, x, args.translations), prefer: 'return=representation' }));
+  tagBackups([...dayItems.filter(i => i.id !== saved.id), saved]);
   return { updated: itemFull(saved, all.days) };
 }
 async function moveItem({ item_id, direction }) {

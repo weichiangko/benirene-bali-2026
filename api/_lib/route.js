@@ -1,6 +1,7 @@
 // 依當天地點順序計算開車與步行路線（OSRM），存進 days.route_geometry。
 // route_sig 記錄計算時的地點組合；網頁比對不符時才會改畫虛線。
 const { SB_URL: URL_, SB_WRITE: KEY, UA } = require('./env');
+const PLAN = require('../../dist/plan.js');
 const OSRM = 'https://router.project-osrm.org/route/v1/driving/';
 // 步行：上面那台只有開車資料（網址寫 foot 也回開車路線），步行改用 FOSSGIS 的步行伺服器。
 // 使用規定：每秒最多一次、要有可辨識的 User-Agent、地圖上標示 OpenStreetMap 與「修正地圖」連結（app.js 的 walkAttr）。
@@ -115,11 +116,32 @@ function knownWalks(g, sig) {
     const p = f.properties || {}, a = pts[p.leg], b = pts[p.leg + 1];
     if (isWalk(f) && p.via && !p.retry && a && b) m.set(legKey(a, b), f);
   }
+  for (const f of (g && g.alt) || []) if (isWalk(f) && f.properties.via && !f.properties.retry) m.set(f.properties.key.split('@')[0].replace('>', ';'), f);
   return m;
 }
 // 要再算一次的：之前伺服器沒回應的，以及還沒檢查過有沒有繞路的（沒有 via）
 const again = f => !!f.properties && (f.properties.retry ? f.properties.retry <= Date.now() : isWalk(f) && !f.properties.via);
 const needRetry = g => !!g && g.type === 'FeatureCollection' && g.features.some(again);
+/* 雨備平常不走、雨天才取代原本那一站（規則在 dist/plan.js），所以平常和雨天各有一條路線。
+   features 照舊是「當天所有站依序相連」（舊版網頁也讀得懂）；其中沒有、但平常或雨天會走到的路段另外存在 alt，用 key（起點>終點@交通方式）找。 */
+async function altLegs(rows, pts, g, known) {
+  const have = new Set(PLAN.legKeys(pts)), old = new Map(((g && g.alt) || []).map(f => [f.properties.key, f])), out = new Map();
+  let changed = false;
+  for (const rain of [false, true]) {
+    const p = PLAN.points(PLAN.order(rows, rain));
+    for (let i = 1; i < p.length; i++) {
+      const key = PLAN.legKey(p[i - 1], p[i]);
+      if (have.has(key) || out.has(key)) continue;
+      let f = old.get(key);
+      if (!f || again(f)) {
+        const [n] = (await routeFor([p[i - 1], p[i]], known)).features;
+        f = { ...n, properties: { ...n.properties, key } }; delete f.properties.leg; changed = true;
+      }
+      out.set(key, f);
+    }
+  }
+  return { alt: [...out.values()], changed: changed || out.size !== old.size };
+}
 // 只補那幾段步行，其他段保留原樣
 async function retryFoot(g, pts) {
   const features = [];
@@ -166,17 +188,20 @@ async function routeFor(pts, known = new Map()) {
 async function syncRoutes() {
   const [days, items] = await Promise.all([
     rest('days?select=id,position,route_sig,route_geometry&order=position,id'),
-    rest('items?select=day_id,position,id,lat,lng,travel_mode&lat=not.is.null&order=position,id'),
+    rest('items?select=day_id,position,id,time,type,lat,lng,travel_mode&order=position,id'),
   ]);
   const done = [];
   for (const d of days) {
-    const pts = items.filter(x => x.day_id === d.id && x.lng != null).map(x => [x.lat, x.lng, x.travel_mode || 'car']);
+    const rows = items.filter(x => x.day_id === d.id), pts = rows.filter(x => x.lat != null && x.lng != null).map(x => [x.lat, x.lng, x.travel_mode || 'car']);
     const sig = sigOf(pts);
     // 舊格式（連續開車路段合成一條、沒有 leg 編號）也要重算，網頁才能只亮選到的那一段
     const g = d.route_geometry, perLeg = !g || (g.type === 'FeatureCollection' && g.features.length > 0 && g.features.every(f => f.properties && Number.isInteger(f.properties.leg)));
     const same = sig === (d.route_sig || '') && perLeg;
-    if (same && !needRetry(g)) continue;
-    const geometry = pts.length < 2 ? null : same ? await retryFoot(g, pts) : await routeFor(pts, knownWalks(g, d.route_sig));
+    const known = knownWalks(g, d.route_sig), redo = !same || needRetry(g);
+    let geometry = pts.length < 2 ? null : !redo ? g : same ? await retryFoot(g, pts) : await routeFor(pts, known);
+    const { alt, changed } = geometry ? await altLegs(rows, pts, g, known) : { alt: [], changed: false };
+    if (!redo && !changed) continue;
+    if (geometry) { const { alt: _, ...rest } = geometry; geometry = alt.length ? { ...rest, alt } : rest; }
     await rest(`days?id=eq.${d.id}`, { method: 'PATCH', body: { route_geometry: geometry, route_sig: sig } });
     done.push({ day_id: d.id, points: pts.length, segments: geometry ? geometry.features.map(f => f.properties.mode) : [] });
   }
