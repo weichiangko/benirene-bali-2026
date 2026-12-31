@@ -55,30 +55,77 @@ async function foot(pts) {
     return { legs: legLines(j.routes[0]) };
   } catch { return { busy: true }; }
 }
+// 步行伺服器不走標成主要幹道（trunk）的路，但很多城鎮的大街就是這種路（例如烏布的 Jalan Raya Ubud），150 公尺會被畫成繞 800 公尺。
+// 繞得不合理時，改看街道：走路不受單行道限制，所以去程和回程都問，取短的那條；經過高速公路、收費道路或渡輪的不用。
+const metres = c => c.slice(1).reduce((n, b, i) => { const a = c[i], k = Math.cos((a[1] + b[1]) * Math.PI / 360); return n + 111195 * Math.hypot((b[0] - a[0]) * k, b[1] - a[1]); }, 0);
+let streetAt = 0;
+async function street(a, b) {
+  const at = Math.max(Date.now(), streetAt + FOOT_GAP); streetAt = at;
+  if (at > Date.now()) await new Promise(r => setTimeout(r, at - Date.now()));
+  try {
+    const p = x => `${x[1]},${x[0]}`;
+    const r = await fetch(`${OSRM}${p(a)};${p(b)};${p(a)}?overview=false&steps=true&geometries=geojson&continue_straight=false`, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(10000) });
+    const j = await r.json();
+    if (j.code !== 'Ok' || j.routes[0].legs.length !== 2) return { none: true };
+    const bad = leg => leg.steps.some(st => (st.intersections || []).some(x => (x.classes || []).some(c => /motorway|toll|ferry/.test(c))));
+    const [go, back] = legLines(j.routes[0]);
+    const lines = [bad(j.routes[0].legs[0]) ? null : go, bad(j.routes[0].legs[1]) || !back ? null : back.reverse()].filter(Boolean);
+    return lines.length ? { line: lines.sort((x, y) => metres(x) - metres(y))[0] } : { none: true };
+  } catch { return { busy: true }; }
+}
 // 一段步行存成的 feature。拿不到真正的步行路線時標成 straight（網頁畫短虛線），不把直線當成步行路線；
-// 只是伺服器暫時沒回應的，多記一個 retry（什麼時候可以再試）。
-function footFeature(r, k, a, b, leg) {
-  if (r.legs) return feature('walk', r.legs[k] || line(a, b), leg);
-  const f = feature('straight', line(a, b), leg);
-  if (r.busy) f.properties.retry = Date.now() + RETRY_MS;
+// 只是伺服器暫時沒回應的，多記一個 retry（什麼時候可以再試）。via：foot 步行圖資、street 改走街道。
+async function footFeature(r, k, a, b, leg) {
+  if (!r.legs) {
+    const f = feature('straight', line(a, b), leg);
+    if (r.busy) f.properties.retry = Date.now() + RETRY_MS;
+    return f;
+  }
+  const c = r.legs[k] || line(a, b), f = feature('walk', c, leg), far = metres(c);
+  f.properties.via = 'foot';
+  if (far <= metres(line(a, b)) * 1.5 + 200) return f;
+  const s = await street(a, b);
+  if (s.line && metres(s.line) * 1.3 < far) { f.geometry.coordinates = s.line; f.properties.via = 'street'; }
+  if (s.busy) f.properties.retry = Date.now() + RETRY_MS;
   return f;
 }
-async function footLegs(chain, first) {
-  const all = await foot(chain), out = [];
-  for (let k = 0; k < chain.length - 1; k++) {
-    // 其中一段走不到時整串都沒有路線：改成一段一段問，走得到的照樣畫
-    const one = all.none && chain.length > 2 ? await foot([chain[k], chain[k + 1]]) : null;
-    out.push(footFeature(one || all, one ? 0 : k, chain[k], chain[k + 1], first + k));
+// known：上次算好的步行路段（起訖點 → 座標），兩站都沒動就直接沿用，不重問伺服器
+const legKey = (a, b) => sigOf([[a[0], a[1]], [b[0], b[1]]]);
+async function footLegs(chain, first, known) {
+  const out = [];
+  for (let k = 0; k < chain.length - 1;) {
+    const old = known.get(legKey(chain[k], chain[k + 1]));
+    if (old) { out.push({ ...old, properties: { ...old.properties, leg: first + k } }); k++; continue; }
+    let e = k + 1;
+    while (e < chain.length - 1 && !known.has(legKey(chain[e], chain[e + 1]))) e++;
+    const all = await foot(chain.slice(k, e + 1));
+    for (let i = k; i < e; i++) {
+      // 其中一段走不到時整串都沒有路線：改成一段一段問，走得到的照樣畫
+      const one = all.none && e - k > 1 ? await foot([chain[i], chain[i + 1]]) : null;
+      out.push(await footFeature(one || all, one ? 0 : i - k, chain[i], chain[i + 1], first + i));
+    }
+    k = e;
   }
   return out;
 }
-const needRetry = g => !!g && g.type === 'FeatureCollection' && g.features.some(f => f.properties && f.properties.retry && f.properties.retry <= Date.now());
-// 只補之前沒拿到的步行路段，其他段保留原樣
+const isWalk = f => !!f.properties && f.properties.mode === 'walk';
+function knownWalks(g, sig) {
+  const m = new Map(), pts = String(sig || '').split(';').map(x => x.split('@')[0].split(',').map(Number));
+  if (g && g.type === 'FeatureCollection') for (const f of g.features) {
+    const p = f.properties || {}, a = pts[p.leg], b = pts[p.leg + 1];
+    if (isWalk(f) && p.via && !p.retry && a && b) m.set(legKey(a, b), f);
+  }
+  return m;
+}
+// 要再算一次的：之前伺服器沒回應的，以及還沒檢查過有沒有繞路的（沒有 via）
+const again = f => !!f.properties && (f.properties.retry ? f.properties.retry <= Date.now() : isWalk(f) && !f.properties.via);
+const needRetry = g => !!g && g.type === 'FeatureCollection' && g.features.some(again);
+// 只補那幾段步行，其他段保留原樣
 async function retryFoot(g, pts) {
   const features = [];
   for (const f of g.features) {
-    const { retry, leg } = f.properties;
-    features.push(retry && retry <= Date.now() && pts[leg + 1] ? footFeature(await foot([pts[leg], pts[leg + 1]]), 0, pts[leg], pts[leg + 1], leg) : f);
+    const { leg } = f.properties, a = pts[leg], b = pts[leg + 1];
+    features.push(again(f) && b ? await footFeature(await foot([a, b]), 0, a, b, leg) : f);
   }
   return { ...g, features };
 }
@@ -88,7 +135,7 @@ const feature = (mode, coordinates, leg) => ({ type: 'Feature', properties: { mo
 
 // 每一段的交通方式 = 抵達那一站的 travel_mode。
 // 連續的開車（或步行）路段一起丟給 OSRM；搭船／飛機畫直線；算不出來的那段標成 straight（網頁畫虛線）。每一段各存一個 feature。
-async function routeFor(pts) {
+async function routeFor(pts, known = new Map()) {
   const feats = [];
   let i = 0;
   while (i < pts.length - 1) {
@@ -96,7 +143,7 @@ async function routeFor(pts) {
     if (mode === 'walk') {
       let j = i + 1;
       while (j < pts.length - 1 && pts[j + 1][2] === 'walk') j++;
-      feats.push(...await footLegs(pts.slice(i, j + 1), i));
+      feats.push(...await footLegs(pts.slice(i, j + 1), i, known));
       i = j; continue;
     }
     if (mode !== 'car') { feats.push(feature(mode, line(pts[i], pts[i + 1]), i)); i++; continue; }
@@ -129,7 +176,7 @@ async function syncRoutes() {
     const g = d.route_geometry, perLeg = !g || (g.type === 'FeatureCollection' && g.features.length > 0 && g.features.every(f => f.properties && Number.isInteger(f.properties.leg)));
     const same = sig === (d.route_sig || '') && perLeg;
     if (same && !needRetry(g)) continue;
-    const geometry = pts.length < 2 ? null : same ? await retryFoot(g, pts) : await routeFor(pts);
+    const geometry = pts.length < 2 ? null : same ? await retryFoot(g, pts) : await routeFor(pts, knownWalks(g, d.route_sig));
     await rest(`days?id=eq.${d.id}`, { method: 'PATCH', body: { route_geometry: geometry, route_sig: sig } });
     done.push({ day_id: d.id, points: pts.length, segments: geometry ? geometry.features.map(f => f.properties.mode) : [] });
   }
