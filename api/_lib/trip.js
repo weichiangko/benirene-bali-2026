@@ -114,7 +114,7 @@ function posForTime(items, time, selfId) {
 /* ---------- 寫入 ---------- */
 const ITEM_FIELDS = {
   time: ['time', plainIn], title: ['title', plainIn], type: ['type', plainIn], note: ['note', toHtml], reserve: ['reserve', plainIn],
-  booking_url: ['book_url', v => String(v || '').trim()], travel_mode: ['travel_mode', v => { const m = String(v || 'car').trim(); if (!['car', 'boat', 'plane'].includes(m)) throw new Error('travel_mode 只能是 car、boat、plane'); return m; }], food: ['food', listIn], booking: ['booking', listIn], notes_for_day: ['extra', listIn], rain_plan: ['rain', listIn],
+  booking_url: ['book_url', v => String(v || '').trim()], travel_mode: ['travel_mode', v => { const m = String(v || 'car').trim(); if (!['car', 'walk', 'boat', 'plane'].includes(m)) throw new Error('travel_mode 只能是 car、walk、boat、plane'); return m; }], food: ['food', listIn], booking: ['booking', listIn], notes_for_day: ['extra', listIn], rain_plan: ['rain', listIn],
 };
 function itemPatch(args) {
   const p = {};

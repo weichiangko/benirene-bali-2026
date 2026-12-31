@@ -72,7 +72,7 @@ function build(r){
   const x={id:row.id,row:row._r,day:d,time:row.time,title:row.title,type:row.type,note:row.note,reserve:row.reserve,bookUrl:row.book_url,food:row.food||[],booking:row.booking||[],extra:row.extra||[],rain:row.rain||[],photos:row.photos||[],files:row.files||[],latlng:ll,map:row.map_url||(ll?mapsQ(ll):'')};
   Object.assign(x,splitTime(x.time));x.ttl=plain(x.title);x.nt=plain(x.note);x.hasRain=x.rain.length>0;
   x.pt=ll?{name:row.point_name||x.ttl,time:plain(row.time),latlng:ll,key:row.coord_key,mode:row.travel_mode||'car'}:null;
-  x.dir=ll?'https://www.google.com/maps/dir/?api=1&destination='+ll.join(',')+'&travelmode=driving':'';
+  x.dir=ll?'https://www.google.com/maps/dir/?api=1&destination='+ll.join(',')+'&travelmode='+(row.travel_mode==='walk'?'walking':'driving'):'';
   x.expandable=true;d.items.push(x)});
  days.forEach(d=>{let n=0;d.items.forEach(x=>{x.n=x.pt?++n:0});d.pins=d.items.filter(x=>x.n);
   const g=d.row.route_geometry;d.routeGeometry=g&&d.row.route_sig&&d.row.route_sig===pinSig(d)?g:null});
@@ -117,7 +117,9 @@ let refT=null,refBusy=false,refForce=false;
 function refresh(delay=250,quiet=false){if(!quiet)refForce=true;clearTimeout(refT);refT=setTimeout(async()=>{if(refBusy){refresh(400,true);return}refBusy=true;const quiet=!refForce;refForce=false;try{const nr=await fetchRemote();const same=quiet&&JSON.stringify(nr)===JSON.stringify(raw);if(!S.day&&coverOf(nr)!==coverOf(raw))await preCover(coverOf(nr),3000);raw=nr;synced=new Date();online=true;if(VM.dead&&Date.now()-VM.dead>18e4){VM.dead=0;vmCheck()}if(same)updateStatus();else{cacheRaw();rebuild();offTick()}}catch(e){if(e.locked){lockout();return}if(!navigator.onLine)online=false;updateStatus()}finally{refBusy=false}},delay)}
 // 有天的地點變了、路線還沒重算 → 請伺服器重算（結果會透過即時同步回來）
 let routeT=null,routeAt=0;
-function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
+// 步行路線伺服器上次沒回應的那幾段（retry），時間到了再請伺服器試一次
+const reTry=g=>!!g&&g.type==='FeatureCollection'&&g.features.some(f=>f.properties&&f.properties.retry<=Date.now());
+function needRoutes(){if(!sb||!online||!raw)return;const oldFmt=g=>!!g&&!(g.type==='FeatureCollection'&&g.features.length&&g.features.every(f=>f.properties&&Number.isInteger(f.properties.leg)));const bad=data.days.some(d=>(d.row.route_sig||'')!==pinSig(d)||oldFmt(d.row.route_geometry)||reTry(d.row.route_geometry));if(!bad)return;clearTimeout(routeT);routeT=setTimeout(()=>{if(Date.now()-routeAt<15000)return;routeAt=Date.now();fetch(API+'/api/route',{method:'POST'}).catch(()=>{})},1200)}
 function rebuild(){build(raw);if(S.day>data.days.length)S.day=data.days.length||0;const d=day();if(d&&S.sel&&!d.items.some(x=>x.id===S.sel))S.sel=null;renderChrome();renderPanel();drawMap();updateStatus();needRoutes()}
 
 /* ---------- 狀態 ---------- */
@@ -690,27 +692,29 @@ function drawMap(){if(!map)return;map.invalidateSize(false);overlay.clearLayers(
   m.on('dragend',()=>{const p=m.getLatLng(),ll=[+p.lat.toFixed(6),+p.lng.toFixed(6)];g.forEach(y=>moveItemTo(y,ll))});
   g.forEach(y=>markers[y.id]=m)});
  fitDay();updatePins()}
-// 開車：沿道路實線；搭船：長虛線；搭飛機：點線；算不出路線（straight）：短虛線
-const MODE_STYLE={car:null,boat:{dashArray:'12 9',weight:3},plane:{dashArray:'2 9',weight:3.5,lineCap:'round'},straight:{dashArray:'6 8',weight:3}};
-const MODE_NAME={car:'開車',boat:'搭船',plane:'搭飛機',straight:'示意路線（查無道路）'};
+// 開車：沿道路實線；步行：沿步行路線的主色圓點；搭船：長虛線；搭飛機：點線；算不出路線（straight）：短虛線
+const MODE_STYLE={car:null,walk:{dashArray:'0.1 10.5',weight:5.5,lineCap:'round',tone:'--green'},boat:{dashArray:'12 9',weight:3},plane:{dashArray:'2 9',weight:3.5,lineCap:'round'},straight:{dashArray:'6 8',weight:3}};
+// 步行路線的資料來源標示（字要短，手機一行放得下）：步行伺服器（FOSSGIS）的使用規定要求標 OpenStreetMap，並附「修正地圖」連結；有畫步行路線時才出現
+const walkAttr=()=>`&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noopener">${$t('修正地圖')}</a>`;
+const MODE_NAME={car:'開車',walk:'步行',boat:'搭船',plane:'搭飛機',straight:'示意路線（查無道路）'};
 // 不沿道路走的路線（飛機、船、跨海或很遠又查不到道路）畫成弧線。一律往行進方向的右邊彎，去程和回程各走一邊，不會疊在一起
 const FAR_M=20000,ARC=.3;
 const isArc=(m,a,b)=>m==='plane'||m==='boat'||L.latLng(a).distanceTo(b)>FAR_M;
 function arcPts(a,b){const P=L.CRS.EPSG3857,A=P.project(L.latLng(a)),B=P.project(L.latLng(b)),x=(A.x+B.x)/2+(B.y-A.y)*ARC,y=(A.y+B.y)/2-(B.x-A.x)*ARC,n=96,out=[];
  for(let i=0;i<=n;i++){const t=i/n,u=1-t,q=P.unproject(L.point(u*u*A.x+2*u*t*x+t*t*B.x,u*u*A.y+2*u*t*y+t*t*B.y));out.push([q.lat,q.lng])}return out}
 // 資料庫存的是起點到終點的直線，畫的時候才換成弧線，已經存在手機裡的行程也適用
-function arcFeature(f){const m=f.properties&&f.properties.mode,c=f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];if(!m||m==='car'||c.length!==2)return f;
+function arcFeature(f){const m=f.properties&&f.properties.mode,c=f.geometry&&f.geometry.type==='LineString'?f.geometry.coordinates:[];if(!m||m==='car'||m==='walk'||c.length!==2)return f;
  const[a,b]=c.map(p=>[p[1],p[0]]);if(!isArc(m,a,b))return f;const pts=arcPts(a,b);ROUTE.arc.push(...pts);return{...f,geometry:{type:'LineString',coordinates:pts.map(p=>[p[1],p[0]])}}}
 // ROUTE.legs[k]：第 k 段（第 k+1 站到第 k+2 站）的圖層；舊資料沒有 leg 編號時 split=false，整條一起亮
 const ROUTE={legs:{},split:false,arc:[]};
 function drawRoute(g){const feats=g.type==='FeatureCollection'?g.features:[{type:'Feature',properties:{mode:'car'},geometry:g}];
  ROUTE.legs={};ROUTE.split=feats.length>0&&feats.every(f=>f.properties&&Number.isInteger(f.properties.leg));
- const add=(f,style,op,tip)=>{const l=L.geoJSON(f,{style:{...style,opacity:op},interactive:!!tip});if(tip)l.bindTooltip(tip,{sticky:true,className:'map-tip'});l.addTo(overlay);const k=ROUTE.split?f.properties.leg:-1;(ROUTE.legs[k]=ROUTE.legs[k]||[]).push({l,op})};
+ const add=(f,style,op,tip,attribution)=>{const l=L.geoJSON(f,{style:{...style,opacity:op},interactive:!!tip,attribution});if(tip)l.bindTooltip(tip,{sticky:true,className:'map-tip'});l.addTo(overlay);const k=ROUTE.split?f.properties.leg:-1;(ROUTE.legs[k]=ROUTE.legs[k]||[]).push({l,op})};
  feats.map(arcFeature).forEach(f=>{const m=(f.properties&&f.properties.mode)||'car',st=m in MODE_STYLE?MODE_STYLE[m]:MODE_STYLE.straight;
   // 路線要跟底圖道路分得開：白色光暈 → 深色描邊 → 強調色主線
   const R={lineJoin:'round',lineCap:'round',interactive:false};
   if(!st){add(f,{...R,color:cv('--paper'),weight:12},.9);add(f,{...R,color:cv('--brown'),weight:7.5},1);add(f,{...R,color:cv('--gold'),weight:4.5},1)}
-  else{add(f,{...R,color:cv('--paper'),weight:st.weight+7},.85);add(f,{color:cv('--gold'),...st,weight:st.weight+1.5,lineCap:st.lineCap||'butt'},1,$t(MODE_NAME[m]))}})}
+  else{const{tone,...sty}=st;add(f,{...R,color:cv('--paper'),weight:st.weight+7},.85);add(f,{color:cv(tone||'--gold'),...sty,weight:st.weight+1.5,lineCap:st.lineCap||'butt'},1,$t(MODE_NAME[m]),m==='walk'?walkAttr():undefined)}})}
 // 選到某站：亮它到下一站那段（最後一站亮抵達那段）；選到交通等沒有位置的項目：亮它所在的那段；沒選：整條都亮
 function activeLeg(d){if(!d||!S.sel||d.pins.length<2)return -1;const n=d.pins.length,p=d.pins.findIndex(x=>x.id===S.sel);
  if(p>=0)return p<n-1?p:p-1;
@@ -998,13 +1002,13 @@ const FORMS={
   {k:'point_name',label:'地圖上的名稱',ph:'留空則用標題'},
   {k:'reserve',label:'預訂狀態',ph:'例：需訂位、建議提前、已訂'},
   {k:'book_url',label:'預訂連結',type:'url',ph:'https://…'},
-  {k:'travel_mode',label:'怎麼到這裡（從前一站出發）',type:'select',options:[['car','開車（地圖沿道路畫線）'],['boat','搭船（地圖畫虛線）'],['plane','搭飛機（地圖畫點線）']]},
+  {k:'travel_mode',label:'怎麼到這裡（從前一站出發）',type:'select',options:[['car','開車（地圖沿道路畫線）'],['walk','步行（地圖沿走路的路線畫圓點）'],['boat','搭船（地圖畫虛線）'],['plane','搭飛機（地圖畫點線）']]},
   {k:'food',label:'吃什麼／必點',type:'area',hint:LINKHINT},
   {k:'booking',label:'預訂方式',type:'area',hint:LINKHINT},
   {k:'extra',label:'當天注意事項',type:'area',hint:LINKHINT},
   {k:'rain',label:'雨天／延誤怎麼換',type:'area',hint:LINKHINT}],
   toForm:r=>({...r,travel_mode:r.travel_mode||'car',time:plain(r.time),title:plain(r.title),type:plain(r.type),note:toEditText(r.note),point_name:plain(r.point_name),reserve:plain(r.reserve),loc:r.lat!=null?`${r.lat}, ${r.lng}`:'',food:linesOut(r.food),booking:linesOut(r.booking),extra:linesOut(r.extra),rain:linesOut(r.rain)}),
-  fromForm:(f,r)=>{const ll=parseLatLng(f.loc);return{...r,travel_mode:['car','boat','plane'].includes(f.travel_mode)?f.travel_mode:'car',day_id:+f.day_id,time:plainIn(f.time),title:plainIn(f.title),type:plainIn(f.type),note:fromEditText(f.note),map_url:f.map_url.trim(),point_name:plainIn(f.point_name),reserve:plainIn(f.reserve),book_url:f.book_url.trim(),lat:ll?ll[0]:null,lng:ll?ll[1]:null,food:linesIn(f.food),booking:linesIn(f.booking),extra:linesIn(f.extra),rain:linesIn(f.rain)}},
+  fromForm:(f,r)=>{const ll=parseLatLng(f.loc);return{...r,travel_mode:['car','walk','boat','plane'].includes(f.travel_mode)?f.travel_mode:'car',day_id:+f.day_id,time:plainIn(f.time),title:plainIn(f.title),type:plainIn(f.type),note:fromEditText(f.note),map_url:f.map_url.trim(),point_name:plainIn(f.point_name),reserve:plainIn(f.reserve),book_url:f.book_url.trim(),lat:ll?ll[0]:null,lng:ll?ll[1]:null,food:linesIn(f.food),booking:linesIn(f.booking),extra:linesIn(f.extra),rain:linesIn(f.rain)}},
   check:f=>f.title.trim()?'':$t('請填名稱，或先貼上 Google 地圖連結')},
  day:{title:r=>r.id?$t('編輯這天'):$t('新增一天'),fields:[
   {k:'date',label:'日期',ph:'例：12/26 六'},{k:'title',label:'標題',ph:'例：抵達 Payangan'},{k:'area',label:'區域',ph:'例：Payangan / Ubud'},
